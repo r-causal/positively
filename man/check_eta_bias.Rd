@@ -202,11 +202,23 @@ one per non-reference level \eqn{a}. A saturated model restricts nothing, so
 that summary imposes nothing; an exposure coded 0/1 is the two-level case and
 its one contrast is \eqn{\psi_1}. A continuous exposure has no levels to
 saturate. Its counterfactual mean curve
-\eqn{\frac{1}{n}\sum_i \bar{Q}_n(a, W_i)} is evaluated over the unique deciles
-of the observed exposure and projected by least squares onto the working model
-\code{msm_formula} sets, and the truth is the coefficients of that projection of
-the observed fit. Equal weights on a decile grid weight the projection by the
-marginal density of the exposure.
+\eqn{\mu_n(a) = \frac{1}{n}\sum_i \bar{Q}_n(a, W_i)} is projected by least
+squares onto the working model \code{msm_formula} sets, weighting each exposure
+value by the normal density \eqn{f_n(a)} with the mean and variance of the
+bootstrap exposure: the mean of \eqn{m_n(W_i)} and the variance of
+\eqn{m_n(W_i)} plus \eqn{\sigma_n^2}, both over the observed rows. For the
+default treatment model those are the mean and maximum-likelihood variance of
+the observed exposure. The truth is the coefficients of that projection, the
+minimizer of \eqn{\int f_n(a) \{\mu_n(a) - h(a)^\top \beta\}^2 \, da} for the
+working-model basis \eqn{h(a)}, which a 64-node Gauss-Hermite rule evaluates.
+It is the target the stabilized-weight estimator converges to in the
+bootstrap world. That estimator's numerator is the normal density fitted to
+the exposure, so the weights reweight each draw toward a pseudo-population in
+which the exposure follows \eqn{f_n} independently of the covariates, and
+its weighted least-squares fit converges to the projection under \eqn{f_n}.
+Projecting under any other law would make the gap between two definitions of
+the estimand part of the reported bias whenever \eqn{\mu_n(a)} is not exactly in
+the working model, as it is not for a binary outcome.
 
 Second, it draws \code{n_boot} bootstrap datasets. Each resamples the covariate
 rows with replacement, draws a bootstrap exposure \eqn{A^*} from the
@@ -222,7 +234,11 @@ data-generating mechanism, so the bootstrap exposure is always drawn from the
 untruncated mechanism.
 
 Third, it refits both nuisance models on each bootstrap dataset and applies
-the candidate estimator, truncating what that estimator divides by.
+the candidate estimator, truncating what that estimator divides by. For a
+continuous exposure both built-in estimators read the normal marginal off the
+drawn exposure, its mean and maximum-likelihood variance: inverse probability
+weighting as the numerator of its stabilized weight, and G-computation as the
+law its projection of the refit counterfactual mean curve is taken under.
 \code{ETA.Bias} is the mean of the bootstrap estimates minus \code{truth}, and its
 Monte Carlo standard error is the standard deviation of the bootstrap
 estimates divided by the square root of the number of retained draws. A
@@ -242,6 +258,16 @@ the stabilized weight \eqn{f_n(A) / f_n(A \mid W)} at its \eqn{1 - g}
 quantile, read once from the observed fit and held fixed across the bootstrap
 draws.
 
+A stabilized normal density ratio has a finite variance only while the
+marginal variance of the exposure stays below twice its conditional variance,
+that is while the treatment model explains less than half of the exposure's
+variance. The bootstrap world is the fitted mechanism, so whether its weights
+cross that line is known exactly, and an uncapped inverse probability
+weighting run that crosses it says so. Past the line the bootstrap estimates
+are heavy-tailed: their mean, standard deviation, and Monte Carlo error all
+settle slowly however large \code{n_boot} is, and a truncation level that caps the
+weight is the reading that stays stable.
+
 The three estimators behave differently under positivity violations.
 G-computation ignores the treatment mechanism entirely, so its ETA.Bias is
 Monte Carlo noise around zero and is flat across a truncation grid. Inverse
@@ -256,9 +282,10 @@ bootstrap draws and nuisance refits, so the sweep isolates the effect of the
 truncation bound alone: the inverse-probability-weighting bias rises and its
 bootstrap spread shrinks as the bound tightens.
 
-A continuous estimand is defined by the working model rather than approximated
-by it, so two analyses of the same data under different \code{msm_formula} values
-are aimed at different targets and report different biases. That is a property
+A continuous estimand is defined by the working model and the marginal law
+it is projected under rather than approximated by them, so two analyses of
+the same data under different \code{msm_formula} values are aimed at different
+targets and report different biases. That is a property
 of the estimand and not an inconsistency: the bias reported is the bias of
 estimating the working model the analysis actually uses.
 

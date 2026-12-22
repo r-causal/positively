@@ -394,3 +394,10 @@
       Truth: 0.581
       ETA.Bias: -0.331 (MC SE 0)
 
+# the infinite weight variance note is stable
+
+    Code
+      res <- fit_eta(data, "ipw", exposure_type = "continuous", n_boot = 5)
+    Message
+      i The stabilized weights have no finite variance under the fitted treatment mechanism: the marginal variance of the exposure, 3.05, is at least twice the conditional variance, 1.13. Uncapped inverse probability weighting estimates are heavy-tailed, so their bias and spread settle slowly as `n_boot` grows; a `truncation_grid` level caps the weight.
+

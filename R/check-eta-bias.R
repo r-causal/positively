@@ -75,11 +75,23 @@ eta_bias_result <- new_class(
 #' that summary imposes nothing; an exposure coded 0/1 is the two-level case and
 #' its one contrast is \eqn{\psi_1}. A continuous exposure has no levels to
 #' saturate. Its counterfactual mean curve
-#' \eqn{\frac{1}{n}\sum_i \bar{Q}_n(a, W_i)} is evaluated over the unique deciles
-#' of the observed exposure and projected by least squares onto the working model
-#' `msm_formula` sets, and the truth is the coefficients of that projection of
-#' the observed fit. Equal weights on a decile grid weight the projection by the
-#' marginal density of the exposure.
+#' \eqn{\mu_n(a) = \frac{1}{n}\sum_i \bar{Q}_n(a, W_i)} is projected by least
+#' squares onto the working model `msm_formula` sets, weighting each exposure
+#' value by the normal density \eqn{f_n(a)} with the mean and variance of the
+#' bootstrap exposure: the mean of \eqn{m_n(W_i)} and the variance of
+#' \eqn{m_n(W_i)} plus \eqn{\sigma_n^2}, both over the observed rows. For the
+#' default treatment model those are the mean and maximum-likelihood variance of
+#' the observed exposure. The truth is the coefficients of that projection, the
+#' minimizer of \eqn{\int f_n(a) \{\mu_n(a) - h(a)^\top \beta\}^2 \, da} for the
+#' working-model basis \eqn{h(a)}, which a 64-node Gauss-Hermite rule evaluates.
+#' It is the target the stabilized-weight estimator converges to in the
+#' bootstrap world. That estimator's numerator is the normal density fitted to
+#' the exposure, so the weights reweight each draw toward a pseudo-population in
+#' which the exposure follows \eqn{f_n} independently of the covariates, and
+#' its weighted least-squares fit converges to the projection under \eqn{f_n}.
+#' Projecting under any other law would make the gap between two definitions of
+#' the estimand part of the reported bias whenever \eqn{\mu_n(a)} is not exactly in
+#' the working model, as it is not for a binary outcome.
 #'
 #' Second, it draws `n_boot` bootstrap datasets. Each resamples the covariate
 #' rows with replacement, draws a bootstrap exposure \eqn{A^*} from the
@@ -95,7 +107,11 @@ eta_bias_result <- new_class(
 #' untruncated mechanism.
 #'
 #' Third, it refits both nuisance models on each bootstrap dataset and applies
-#' the candidate estimator, truncating what that estimator divides by.
+#' the candidate estimator, truncating what that estimator divides by. For a
+#' continuous exposure both built-in estimators read the normal marginal off the
+#' drawn exposure, its mean and maximum-likelihood variance: inverse probability
+#' weighting as the numerator of its stabilized weight, and G-computation as the
+#' law its projection of the refit counterfactual mean curve is taken under.
 #' `ETA.Bias` is the mean of the bootstrap estimates minus `truth`, and its
 #' Monte Carlo standard error is the standard deviation of the bootstrap
 #' estimates divided by the square root of the number of retained draws. A
@@ -115,6 +131,16 @@ eta_bias_result <- new_class(
 #' quantile, read once from the observed fit and held fixed across the bootstrap
 #' draws.
 #'
+#' A stabilized normal density ratio has a finite variance only while the
+#' marginal variance of the exposure stays below twice its conditional variance,
+#' that is while the treatment model explains less than half of the exposure's
+#' variance. The bootstrap world is the fitted mechanism, so whether its weights
+#' cross that line is known exactly, and an uncapped inverse probability
+#' weighting run that crosses it says so. Past the line the bootstrap estimates
+#' are heavy-tailed: their mean, standard deviation, and Monte Carlo error all
+#' settle slowly however large `n_boot` is, and a truncation level that caps the
+#' weight is the reading that stays stable.
+#'
 #' The three estimators behave differently under positivity violations.
 #' G-computation ignores the treatment mechanism entirely, so its ETA.Bias is
 #' Monte Carlo noise around zero and is flat across a truncation grid. Inverse
@@ -129,9 +155,10 @@ eta_bias_result <- new_class(
 #' truncation bound alone: the inverse-probability-weighting bias rises and its
 #' bootstrap spread shrinks as the bound tightens.
 #'
-#' A continuous estimand is defined by the working model rather than approximated
-#' by it, so two analyses of the same data under different `msm_formula` values
-#' are aimed at different targets and report different biases. That is a property
+#' A continuous estimand is defined by the working model and the marginal law
+#' it is projected under rather than approximated by them, so two analyses of
+#' the same data under different `msm_formula` values are aimed at different
+#' targets and report different biases. That is a property
 #' of the estimand and not an inconsistency: the bias reported is the bias of
 #' estimating the working model the analysis actually uses.
 #'
@@ -914,7 +941,8 @@ resolve_eta_formulas <- function(
 #' model, so summarizing its counterfactual means is a contrast against the
 #' reference level and imposes nothing. A binary exposure is the two-level case.
 #' A continuous exposure has no levels to saturate, so the working model is a
-#' genuine restriction and the grid is the exposure's own deciles.
+#' genuine restriction, and the counterfactual mean curve is read at quadrature
+#' nodes of a normal marginal rather than at a fixed grid.
 #'
 #' @param exposure_vec The exposure column, before coding.
 #' @param exposure_type `"binary"`, `"categorical"`, or `"continuous"`.
@@ -926,11 +954,12 @@ resolve_eta_formulas <- function(
 #'   working model is written in.
 #' @param call The calling environment, used to build the error's call.
 #'
-#' @return A list with the coded exposure `a`, the `grid` of exposure values, and
-#'   the coefficient `terms`. A discrete specification adds the level `labels`,
-#'   their count `k`, and the `reference` index; a continuous one adds the
-#'   working-model `design()` closure, the `grid_design` it builds over the grid,
-#'   and the `estimand` columns of that design.
+#' @return A list with the coded exposure `a` and the coefficient `terms`. A
+#'   discrete specification adds the `grid` of exposure codes, the level
+#'   `labels`, their count `k`, and the `reference` index; a continuous one adds
+#'   the working-model `design()` closure, the `estimand` columns of that design,
+#'   and the standard normal quadrature `nodes` and `node_weights` the
+#'   counterfactual mean curve is integrated over.
 #' @keywords internal
 #' @noRd
 eta_spec <- function(
@@ -974,15 +1003,17 @@ eta_spec <- function(
   )
 }
 
-#' Describe the grid and working model of a continuous exposure
+#' Describe the working model and quadrature rule of a continuous exposure
 #'
-#' The grid is the exposure's own deciles, deduplicated, so equal weights over it
-#' weight the working model by the marginal density of the exposure, the standard
-#' choice. The estimand is the working model's coefficients other than the
-#' intercept, which is what the counterfactual surface over that grid is projected
-#' onto. `k`, `labels`, and `reference` are the vocabulary of levels, which a
-#' continuous exposure has none of, so `k` is missing rather than one and any
-#' branch that reads it without checking the type fails loudly.
+#' The estimand is the working model's coefficients other than the intercept,
+#' fitted by least squares to the counterfactual mean curve under the normal
+#' marginal of the exposure that the stabilized weight reweights to. The
+#' projection is an integral against that normal law, which a Gauss-Hermite
+#' rule evaluates: the nodes and weights here are those of the standard normal,
+#' and each fit shifts and scales the nodes to its own marginal. `k`, `labels`,
+#' and `reference` are the vocabulary of levels, which a continuous exposure has
+#' none of, so `k` is missing rather than one and any branch that reads it
+#' without checking the type fails loudly.
 #'
 #' @inheritParams eta_spec
 #'
@@ -991,12 +1022,6 @@ eta_spec <- function(
 #' @noRd
 eta_spec_continuous <- function(exposure_vec, msm_formula, exposure_name) {
   a <- as.double(exposure_vec)
-  grid <- unique(stats::quantile(
-    a,
-    probs = seq(0.1, 0.9, by = 0.1),
-    names = FALSE,
-    type = 7
-  ))
   msm_formula <- msm_formula %||%
     stats::as.formula(paste0("~ `", exposure_name, "`"))
 
@@ -1007,23 +1032,94 @@ eta_spec_continuous <- function(exposure_vec, msm_formula, exposure_name) {
     )
     stats::model.matrix(attr(frame, "terms"), frame)
   }
-  grid_design <- design(grid)
+  columns <- colnames(design(a))
   # A working model written without an intercept contributes every column to the
   # estimand, so the columns are chosen by name rather than by dropping the first.
-  estimand <- which(colnames(grid_design) != "(Intercept)")
+  estimand <- which(columns != "(Intercept)")
+  rule <- eta_normal_quadrature()
 
   list(
     type = "continuous",
     a = a,
-    grid = grid,
     k = NA_integer_,
     labels = NULL,
     reference = NA_integer_,
-    terms = colnames(grid_design)[estimand],
+    terms = columns[estimand],
     design = design,
-    grid_design = grid_design,
-    estimand = estimand
+    estimand = estimand,
+    nodes = rule$nodes,
+    node_weights = rule$weights
   )
+}
+
+#' A Gauss-Hermite quadrature rule for the standard normal law
+#'
+#' The nodes and weights of the `k`-point rule for integrals against the
+#' standard normal density, from the eigendecomposition of the Jacobi matrix of
+#' the probabilists' Hermite polynomials (Golub and Welsch, 1969). The rule
+#' integrates every polynomial of degree below `2 * k` exactly, so a projection
+#' of a working model polynomial in the exposure onto a counterfactual mean curve
+#' that is itself polynomial is exact, and a smooth curve such as a logistic one
+#' converges geometrically in `k`. The default of 64 nodes keeps the relative
+#' error of a logistic projection below about `1e-4` even where the outcome
+#' odds change by a factor of several thousand per standard deviation of the
+#' exposure, and the outermost nodes sit about eleven standard deviations out.
+#'
+#' @param k The number of nodes.
+#'
+#' @return A list of `nodes`, in increasing order, and `weights`, which sum to
+#'   one.
+#' @keywords internal
+#' @noRd
+eta_normal_quadrature <- function(k = 64L) {
+  jacobi <- matrix(0, k, k)
+  off_diagonal <- sqrt(seq_len(k - 1L))
+  jacobi[cbind(seq_len(k - 1L), seq_len(k - 1L) + 1L)] <- off_diagonal
+  jacobi[cbind(seq_len(k - 1L) + 1L, seq_len(k - 1L))] <- off_diagonal
+  decomposition <- eigen(jacobi, symmetric = TRUE)
+  order <- order(decomposition$values)
+  weights <- decomposition$vectors[1L, order]^2
+  list(nodes = decomposition$values[order], weights = weights / sum(weights))
+}
+
+#' The normal marginal a set of exposure values is summarized by
+#'
+#' The mean and the maximum-likelihood standard deviation, which is the normal
+#' law the numerator of the stabilized weight fits to the exposure. Both
+#' continuous estimators read it off the drawn exposure, so G-computation and
+#' inverse probability weighting aim at the same projection in every draw.
+#'
+#' @param a The exposure vector.
+#'
+#' @return A list of `mean` and `sd`.
+#' @keywords internal
+#' @noRd
+eta_exposure_marginal <- function(a) {
+  centre <- mean(a)
+  list(mean = centre, sd = sqrt(mean((a - centre)^2)))
+}
+
+#' The normal marginal the fitted treatment mechanism draws the exposure from
+#'
+#' The bootstrap draws the exposure as `m_n(W*) + sigma_n Z` over resampled
+#' covariate rows, so the drawn exposure has mean `mean(m_n(W))` and variance
+#' `var(m_n(W)) + sigma_n^2`, both taken over the observed rows with divisor
+#' `n`. Those are the limits of the moments `eta_exposure_marginal()` reads off
+#' each draw, which makes the normal law with them the marginal the stabilized
+#' weight reweights the bootstrap world to, and so the one the truth is
+#' projected under. A linear treatment model with an intercept fitted by least
+#' squares makes them the mean and maximum-likelihood variance of the observed
+#' exposure, since the fitted values and the residuals are orthogonal.
+#'
+#' @param fitted The fitted conditional mean of the exposure.
+#' @param sigma The pooled residual standard deviation of the treatment model.
+#'
+#' @return A list of `mean` and `sd`.
+#' @keywords internal
+#' @noRd
+eta_mechanism_marginal <- function(fitted, sigma) {
+  centre <- mean(fitted)
+  list(mean = centre, sd = sqrt(mean((fitted - centre)^2) + sigma^2))
 }
 
 #' Resolve which level contrasts are taken against
@@ -1115,9 +1211,12 @@ eta_exposure_design <- function(a, spec) {
 #' The stabilized density ratio a continuous exposure weights by
 #'
 #' `f(A) / f(A | W)` under normal treatment mechanisms, mirroring
-#' `propensity:::ate_continuous()` exactly: both densities carry the
-#' maximum-likelihood variance rather than the `n - 1` estimate, the numerator's
-#' marginal fit as much as the denominator's conditional one.
+#' `propensity:::ate_continuous()` in versions of propensity later than 0.1.0:
+#' both densities carry the maximum-likelihood variance rather than the `n - 1`
+#' estimate, the numerator's marginal fit as much as the denominator's
+#' conditional one. propensity 0.1.0 standardizes both densities to Z-scores
+#' instead, which scales every weight by the same constant and leaves every
+#' estimate built from them unchanged.
 #'
 #' @param a The exposure vector.
 #' @param fitted The fitted conditional mean of the exposure.
@@ -1127,9 +1226,8 @@ eta_exposure_design <- function(a, spec) {
 #' @keywords internal
 #' @noRd
 eta_stabilized_weights <- function(a, fitted, sigma) {
-  centre <- mean(a)
-  stats::dnorm(a, centre, sqrt(mean((a - centre)^2))) /
-    stats::dnorm(a, fitted, sigma)
+  marginal <- eta_exposure_marginal(a)
+  stats::dnorm(a, marginal$mean, marginal$sd) / stats::dnorm(a, fitted, sigma)
 }
 
 #' Resolve the weight caps a continuous truncation sweep applies
@@ -1263,16 +1361,17 @@ eta_bias_bootstrap <- function(
   )
   continuous <- spec$type == "continuous"
   observed <- fitters$observed(a, y)
+  n <- length(a)
   # The truth is G-computation under the observed fit, which is exact because
-  # that fit is the truth of the bootstrap data-generating mechanism.
+  # that fit is the truth of the bootstrap data-generating mechanism. A
+  # continuous truth is projected under the marginal law the bootstrap draws the
+  # exposure from, which is the law the stabilized weight reweights to.
   truth <- if (continuous) {
-    eta_estimate_continuous(
-      estimator = "gcomp",
-      y = y,
-      qmat = observed$qmat,
-      design = NULL,
-      weights = NULL,
-      spec = spec
+    eta_gcomp_continuous(
+      observed$curve,
+      seq_len(n),
+      eta_mechanism_marginal(observed$ps_fitted, observed$ps_sigma),
+      spec
     )
   } else {
     eta_estimate(
@@ -1291,9 +1390,11 @@ eta_bias_bootstrap <- function(
       eta_stabilized_weights(a, observed$ps_fitted, observed$ps_sigma),
       levels$quantile
     )
+    if (estimator == "ipw" && is.null(estimator_fn)) {
+      eta_note_weight_variance(observed, levels$upper)
+    }
   }
 
-  n <- length(a)
   n_levels <- length(levels$lower)
   n_terms <- length(spec$terms)
   # An estimator of the caller's own reads the bootstrap dataset rather than a
@@ -1345,6 +1446,18 @@ eta_bias_bootstrap <- function(
       next
     }
     refit <- fitters$refit(idx, a_star, y_star)
+    if (continuous && estimator == "gcomp") {
+      # G-computation reads no weight, so every truncation level holds the same
+      # estimate and it is formed once per draw.
+      estimate <- eta_gcomp_continuous(
+        refit$curve,
+        idx,
+        eta_exposure_marginal(a_star),
+        spec
+      )
+      estimates[b, , ] <- rep(estimate, each = n_levels)
+      next
+    }
     if (continuous) {
       weights <- eta_stabilized_weights(
         a_star,
@@ -1355,10 +1468,8 @@ eta_bias_bootstrap <- function(
     }
     for (level in seq_len(n_levels)) {
       estimates[b, level, ] <- if (continuous) {
-        eta_estimate_continuous(
-          estimator = estimator,
+        eta_ipw_continuous(
           y = y_star,
-          qmat = refit$qmat,
           design = design_star,
           weights = pmin(weights, levels$upper[[level]]),
           spec = spec
@@ -1619,11 +1730,15 @@ eta_estimate_order <- function(value, terms, call = rlang::caller_env()) {
 #' and every covariate is numeric, and the general formula path otherwise. A
 #' factor, character, or logical covariate, or a user-supplied formula, takes the
 #' formula path, where [stats::glm()] expands non-numeric covariates into model
-#' terms. Both closures return `gmat`, the `n` by `K` matrix of fitted exposure
-#' probabilities, and `qmat`, the `n` by `K` matrix of outcome predictions over
-#' `spec$grid`, which are the only quantities the estimators consume. `observed()`
-#' adds the residuals and the residual standard deviation, which the bootstrap
-#' outcome draw needs.
+#' terms. For a discrete exposure both closures return `gmat`, the `n` by `K`
+#' matrix of fitted exposure probabilities, and `qmat`, the `n` by `K` matrix of
+#' outcome predictions over `spec$grid`, which are the only quantities the
+#' estimators consume. For a continuous exposure they return the normal
+#' mechanism's `ps_fitted` and `ps_sigma` and, in place of `qmat`, a `curve(idx,
+#' values)` closure giving the mean outcome prediction over the covariate rows
+#' `idx` at each exposure value. `observed()` adds the residuals and the residual
+#' standard deviation, which the bootstrap outcome draw needs, and for a
+#' continuous exposure the `predict_at(idx, values)` closure that draw reads.
 #'
 #' @inheritParams eta_bias_bootstrap
 #'
@@ -1717,6 +1832,7 @@ eta_fitters_matrix <- function(x_cov, q_family, spec) {
   intercept <- rep.int(1, n)
   binomial_family <- stats::binomial()
   gaussian_family <- stats::gaussian()
+  continuous <- spec$type == "continuous"
 
   # glm.fit warns on separation and near-degenerate fits, which are expected
   # under positivity violations, the very condition the diagnostic measures.
@@ -1758,19 +1874,48 @@ eta_fitters_matrix <- function(x_cov, q_family, spec) {
     )
     coef <- fit$coefficients
     coef[is.na(coef)] <- 0
-    counterfactual <- vapply(
-      spec$grid,
-      function(value) {
-        at_value <- cbind(
-          intercept,
-          eta_exposure_design(rep_len(value, n), spec),
-          x_cov_rows
-        )
-        q_family$linkinv(drop(at_value %*% coef))
-      },
-      numeric(nrow(x_cov_rows))
-    )
+    # A continuous exposure has no fixed grid to evaluate over; its estimators
+    # read the counterfactual mean curve through the closures below instead.
+    counterfactual <- if (!continuous) {
+      vapply(
+        spec$grid,
+        function(value) {
+          at_value <- cbind(
+            intercept,
+            eta_exposure_design(rep_len(value, n), spec),
+            x_cov_rows
+          )
+          q_family$linkinv(drop(at_value %*% coef))
+        },
+        numeric(nrow(x_cov_rows))
+      )
+    }
     list(coef = coef, rank = fit$rank, qmat = counterfactual)
+  }
+
+  # A continuous exposure enters the default outcome design as its own single
+  # column, second after the intercept, so the linear predictor at an exposure
+  # value is a per-row base plus the exposure coefficient times that value, and
+  # the whole curve is one outer sum rather than a design per value.
+  predict_with <- function(coef) {
+    force(coef)
+    function(idx, values) {
+      at_values <- cbind(1, values, x_cov[idx, , drop = FALSE])
+      q_family$linkinv(drop(at_values %*% coef))
+    }
+  }
+  curve_with <- function(coef) {
+    force(coef)
+    function(idx, values) {
+      base <- drop(cbind(1, x_cov[idx, , drop = FALSE]) %*% coef[-2L])
+      linear <- outer(base, coef[[2L]] * values, "+")
+      predictions <- matrix(
+        q_family$linkinv(linear),
+        nrow = length(idx),
+        ncol = length(values)
+      )
+      colMeans(predictions)
+    }
   }
 
   observed <- function(a, y) {
@@ -1786,13 +1931,9 @@ eta_fitters_matrix <- function(x_cov, q_family, spec) {
     fit$qmat <- q$qmat
     fit$residuals <- residuals
     fit$sigma <- sqrt(sum(residuals^2) / df_residual)
-    fit$predict_at <- function(idx, values) {
-      at_values <- cbind(
-        intercept,
-        eta_exposure_design(values, spec),
-        x_cov[idx, , drop = FALSE]
-      )
-      q_family$linkinv(drop(at_values %*% q$coef))
+    if (continuous) {
+      fit$predict_at <- predict_with(q$coef)
+      fit$curve <- curve_with(q$coef)
     }
     fit
   }
@@ -1800,7 +1941,12 @@ eta_fitters_matrix <- function(x_cov, q_family, spec) {
   refit <- function(idx, a_star, y_star) {
     x_rows <- x_cov[idx, , drop = FALSE]
     fit <- fit_ps(cbind(intercept, x_rows), a_star)
-    fit$qmat <- fit_q(x_rows, a_star, y_star)$qmat
+    q <- fit_q(x_rows, a_star, y_star)
+    if (continuous) {
+      fit$curve <- curve_with(q$coef)
+    } else {
+      fit$qmat <- q$qmat
+    }
     fit
   }
 
@@ -1924,20 +2070,48 @@ eta_fitters_formula <- function(
     }
   }
 
+  # Predictions at given covariate rows and exposure values, under one outcome
+  # fit. The response column only has to be present for the model frame to
+  # evaluate, so it is filled with the observed response recycled.
+  predict_with <- function(q_fit, response) {
+    force(q_fit)
+    force(response)
+    function(idx, values) {
+      at_values <- covariates[idx, , drop = FALSE]
+      at_values[[exposure_name]] <- exposure_column(values)
+      at_values[[outcome_name]] <- rep_len(response, length(idx))
+      predict_fit(q_fit, at_values)
+    }
+  }
+  curve_with <- function(q_fit, response) {
+    predict_at <- predict_with(q_fit, response)
+    function(idx, values) {
+      vapply(
+        values,
+        function(value) mean(predict_at(idx, rep_len(value, length(idx)))),
+        numeric(1)
+      )
+    }
+  }
+
   fit_pair <- function(frame, exposure) {
     fit <- fit_ps(frame, exposure)
     q_fit <- fit_glm(formulas$outcome, frame, q_family)
-    fit$qmat <- vapply(
-      spec$grid,
-      function(value) {
-        counterfactual_frame <- frame
-        counterfactual_frame[[exposure_name]] <- exposure_column(
-          rep_len(value, nrow(frame))
-        )
-        predict_fit(q_fit, counterfactual_frame)
-      },
-      numeric(nrow(frame))
-    )
+    # A continuous exposure has no fixed grid to evaluate over; its estimators
+    # read the counterfactual mean curve through a closure instead.
+    if (spec$type != "continuous") {
+      fit$qmat <- vapply(
+        spec$grid,
+        function(value) {
+          counterfactual_frame <- frame
+          counterfactual_frame[[exposure_name]] <- exposure_column(
+            rep_len(value, nrow(frame))
+          )
+          predict_fit(q_fit, counterfactual_frame)
+        },
+        numeric(nrow(frame))
+      )
+    }
     fit$q_fit <- q_fit
     fit
   }
@@ -1945,17 +2119,16 @@ eta_fitters_formula <- function(
   observed <- function(a, y) {
     frame <- assemble(a, y)
     fit <- fit_pair(frame, a)
-    # Bound outside `fit` so the prediction closure keeps the outcome fit after
+    # Bound outside `fit` so the prediction closures keep the outcome fit after
     # it is dropped from the returned list.
     q_fit <- fit$q_fit
     fit$q_fit <- NULL
     residuals <- y - predict_fit(q_fit, frame)
     fit$residuals <- residuals
     fit$sigma <- sqrt(sum(residuals^2) / q_fit$df_residual)
-    fit$predict_at <- function(idx, values) {
-      at_values <- assemble(values, y)
-      at_values[seq_along(covariates)] <- covariates[idx, , drop = FALSE]
-      predict_fit(q_fit, at_values)
+    if (spec$type == "continuous") {
+      fit$predict_at <- predict_with(q_fit, y)
+      fit$curve <- curve_with(q_fit, y)
     }
     fit
   }
@@ -1964,6 +2137,9 @@ eta_fitters_formula <- function(
     frame <- assemble(a_star, y_star)
     frame[seq_along(covariates)] <- covariates[idx, , drop = FALSE]
     fit <- fit_pair(frame, a_star)
+    if (spec$type == "continuous") {
+      fit$curve <- curve_with(fit$q_fit, y_star)
+    }
     fit$q_fit <- NULL
     fit
   }
@@ -2050,37 +2226,100 @@ eta_estimate <- function(estimator, a, y, gmat, qmat, spec) {
   estimates
 }
 
-#' Apply a causal estimator to a bootstrap dataset with a continuous exposure
+#' G-computation for a continuous exposure
 #'
 #' A continuous estimand is the working model's coefficients rather than a set of
-#' contrasts, so both estimators are a least-squares projection onto that model.
-#' G-computation projects the counterfactual surface, the mean outcome prediction
-#' at each grid value, with equal weight on every grid point; because the grid is
-#' a quantile grid, that weights by the marginal density of the exposure.
-#' Inverse probability weighting projects the observed outcomes at the exposure
-#' values actually drawn, weighted by the truncated stabilized density ratio.
+#' contrasts, so G-computation is a least-squares projection of the
+#' counterfactual mean curve, the mean outcome prediction at each exposure value,
+#' onto that model. The projection weights each exposure value by a normal
+#' marginal density, which is the law the stabilized weight reweights to, and
+#' the integral is evaluated by the Gauss-Hermite rule `spec` carries, shifted
+#' and scaled to `marginal`. Under the observed fit and the marginal the
+#' bootstrap draws from, this is the truth; on a bootstrap draw, with the
+#' marginal read off the drawn exposure, it is the estimator.
 #'
-#' @param estimator One of `"ipw"` or `"gcomp"`.
-#' @param y The bootstrap outcome.
-#' @param qmat The outcome predictions at each grid value, `n` by the grid size.
-#' @param design The working-model design at the drawn exposure, used by inverse
-#'   probability weighting alone.
-#' @param weights The truncated stabilized weights, used by inverse probability
-#'   weighting alone.
+#' @param curve A function of `(idx, values)` returning the mean outcome
+#'   prediction over the covariate rows `idx` at each of `values`.
+#' @param idx The covariate rows the curve averages over.
+#' @param marginal A list of the `mean` and `sd` of the normal marginal.
 #' @param spec The exposure specification from `eta_spec()`.
 #'
 #' @return A named numeric vector, one entry per coefficient.
 #' @keywords internal
 #' @noRd
-eta_estimate_continuous <- function(estimator, y, qmat, design, weights, spec) {
-  coefficients <- if (estimator == "gcomp") {
-    eta_msm_coefficients(spec$grid_design, colMeans(qmat))
-  } else {
-    eta_msm_coefficients(design, y, weights)
-  }
+eta_gcomp_continuous <- function(curve, idx, marginal, spec) {
+  values <- marginal$mean + marginal$sd * spec$nodes
+  coefficients <- eta_msm_coefficients(
+    spec$design(values),
+    curve(idx, values),
+    spec$node_weights
+  )
   estimates <- coefficients[spec$estimand]
   names(estimates) <- spec$terms
   estimates
+}
+
+#' Inverse probability weighting for a continuous exposure
+#'
+#' The weighted least-squares fit of the working model to the outcomes at the
+#' exposure values actually drawn, weighted by the truncated stabilized density
+#' ratio. The stabilized weight reweights the draw to the normal marginal its
+#' numerator fits, independent of the covariates, so the fit targets the same
+#' projection G-computation computes.
+#'
+#' @param y The bootstrap outcome.
+#' @param design The working-model design at the drawn exposure.
+#' @param weights The truncated stabilized weights.
+#' @param spec The exposure specification from `eta_spec()`.
+#'
+#' @return A named numeric vector, one entry per coefficient.
+#' @keywords internal
+#' @noRd
+eta_ipw_continuous <- function(y, design, weights, spec) {
+  estimates <- eta_msm_coefficients(design, y, weights)[spec$estimand]
+  names(estimates) <- spec$terms
+  estimates
+}
+
+#' Note a stabilized weight with no finite variance under the fitted mechanism
+#'
+#' The stabilized normal density ratio `f(A) / f(A | W)` has a finite second
+#' moment only while the marginal variance of the exposure stays below twice the
+#' conditional variance. The bootstrap world is the fitted mechanism, so whether
+#' its weights cross that line is known exactly rather than estimated: the
+#' marginal variance is that of the law the exposure is drawn from and the
+#' conditional variance is the fitted one. Past the line the uncapped inverse
+#' probability weighting estimates are heavy-tailed, and their mean, spread,
+#' and Monte Carlo error settle slowly however many draws are taken. A capped
+#' level bounds the weight and is unaffected, so the note is made only when
+#' some level is uncapped.
+#'
+#' @param observed The observed fit, carrying `ps_fitted` and `ps_sigma`.
+#' @param caps The weight cap at each truncation level.
+#'
+#' @return `NULL`, invisibly.
+#' @keywords internal
+#' @noRd
+eta_note_weight_variance <- function(observed, caps) {
+  marginal <- eta_mechanism_marginal(observed$ps_fitted, observed$ps_sigma)
+  marginal_variance <- marginal$sd^2
+  conditional_variance <- observed$ps_sigma^2
+  if (all(is.finite(caps)) || marginal_variance < 2 * conditional_variance) {
+    return(invisible(NULL))
+  }
+  marginal_shown <- signif(marginal_variance, 3)
+  conditional_shown <- signif(conditional_variance, 3)
+  # cli keeps the line breaks of a multi-line string in an alert, so the text
+  # is joined from single-line pieces.
+  alert_info(paste(
+    "The stabilized weights have no finite variance under the fitted",
+    "treatment mechanism: the marginal variance of the exposure,",
+    "{marginal_shown}, is at least twice the conditional variance,",
+    "{conditional_shown}. Uncapped inverse probability weighting estimates",
+    "are heavy-tailed, so their bias and spread settle slowly as",
+    "{.arg n_boot} grows; a {.arg truncation_grid} level caps the weight."
+  ))
+  invisible(NULL)
 }
 
 #' Fit a working model by weighted least squares

@@ -404,11 +404,19 @@ infusion_ipw
 
 The term is named `dose`, the one non-intercept coefficient of the default
 working model, and the truth is that coefficient under the observed fit: the
-counterfactual mean outcome is evaluated over the deciles of the observed dose
-and projected onto the working model by least squares. The bias is more than
-three quarters of the truth, which is what a mechanism this sharp does to a
-density-ratio weight. G-computation, reading the same fitted outcome model, sits
-on zero.
+counterfactual mean outcome curve is projected onto the working model by least
+squares, weighting each dose by the normal density with the mean and variance of
+the observed dose. That normal law is the marginal the stabilized weight
+reweights the data to, so the truth is the target the weighting estimator aims
+at. The outcome model here is linear in the dose, so the projection returns its
+dose coefficient whatever the weighting.
+
+The note above the printout says the weights themselves are the problem. A
+stabilized normal density ratio has a finite variance only while the marginal
+variance of the exposure stays below twice its conditional variance, and `x1`
+explains nine tenths of the dose. The bias is more than three quarters of the
+truth, which is what a mechanism this sharp does to a density-ratio weight.
+G-computation, reading the same fitted outcome model, sits on zero.
 
 ```{r infusion-gcomp, message = FALSE}
 set.seed(1)
