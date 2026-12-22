@@ -4,11 +4,11 @@
 \name{positively-package}
 \alias{positively}
 \alias{positively-package}
-\title{positively: Diagnose Positivity Violations and Extrapolation in Causal Inference}
+\title{positively: Diagnostics for Positivity and Extrapolation in Causal Inference}
 \description{
 \if{html}{\figure{logo.png}{options: style='float: right' alt='logo' width='120'}}
 
-Provides diagnostics for positivity violations and extrapolation in causal inference. Includes methods based on effective data points, positivity regression trees, hat values, highest density regions, density ratios, and parametric bootstrap bias estimates, covering binary, categorical, and continuous exposures as well as time-varying treatments. Each diagnostic returns a tidy result object and an optional plot.
+Provides diagnostics for positivity violations and extrapolation in causal inference. Includes effective data points (Ring and Schomaker (2026) \doi{10.1515/jci-2025-0007}), positivity regression trees (Danelian et al. (2023) \doi{10.1515/jci-2022-0032}) and their sequential form (Chatton et al. (2025) \doi{10.1097/EDE.0000000000001902}), hat values for continuous exposures (Moodie and Schulz (2025) \doi{10.1002/sim.70194}), highest density regions (Bao and Schomaker (2025) \doi{10.48550/arXiv.2502.14566}), convex hull and Gower distance checks for extrapolation (King and Zeng (2006) \doi{10.1093/pan/mpj004}), density ratio summaries, including those from 'lmtp' fits, and parametric bootstrap bias estimates (Petersen et al. (2012) \doi{10.1177/0962280210386207}). Covers binary, categorical, and continuous exposures as well as time-varying treatments. Each diagnostic returns a tidy result object and an optional 'ggplot2' plot.
 }
 \seealso{
 Useful links:
@@ -20,11 +20,11 @@ Useful links:
 
 }
 \author{
-\strong{Maintainer}: Malcolm Barrett \email{malcolmbarrett@gmail.com} (\href{https://orcid.org/0000-0003-0299-5825}{ORCID})
+\strong{Maintainer}: Malcolm Barrett \email{malcolmbarrett@gmail.com} (\href{https://orcid.org/0000-0003-0299-5825}{ORCID}) [copyright holder]
 
 Authors:
 \itemize{
-  \item Malcolm Barrett \email{malcolmbarrett@gmail.com} (\href{https://orcid.org/0000-0003-0299-5825}{ORCID})
+  \item Malcolm Barrett \email{malcolmbarrett@gmail.com} (\href{https://orcid.org/0000-0003-0299-5825}{ORCID}) [copyright holder]
 }
 
 }
