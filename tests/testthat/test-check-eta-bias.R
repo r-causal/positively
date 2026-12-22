@@ -2425,13 +2425,13 @@ test_that("the stabilized weights are the ratio of two normal densities", {
 })
 
 test_that("the stabilized weights match propensity::wt_ate()", {
-  # DESCRIPTION floors propensity at 0.1.0.9000 because 0.1.0 standardizes the
-  # stabilized ratio to Z-scores, dropping the 1/sigma constant from both
-  # densities, and agreement starts where they become normal densities in the
-  # exposure's own units. The constant cancels in every estimate the diagnostic
-  # reports, since the Hajek and weighted least squares forms are invariant to
-  # scaling the weights.
-  skip_if_not_installed("propensity")
+  # propensity 0.1.0 standardizes the stabilized ratio to Z-scores, dropping
+  # the 1/sigma constant from both densities, and agreement starts where they
+  # become normal densities in the exposure's own units. The constant cancels
+  # in every estimate the diagnostic reports, since the Hajek and weighted
+  # least squares forms are invariant to scaling the weights, so only this
+  # comparison needs the later version.
+  skip_if_not_installed("propensity", "0.1.0.9000")
   data <- sim_eta_continuous(n = 200, seed = 1)
   a <- data$a
   design <- cbind(1, data$x1, data$x2)
@@ -2446,15 +2446,20 @@ test_that("the stabilized weights match propensity::wt_ate()", {
   # multiplies by the marginal one, where the single quotient is the natural
   # spelling, so the two agree to floating-point tolerance rather than bit for
   # bit.
-  expect_equal(
-    internal,
-    as.numeric(propensity::wt_ate(
+  # This design has marginal variance above twice the conditional variance, so
+  # propensity informs that the stabilized weights have no finite variance. The
+  # comparison here is of the weights themselves, so only that notice is
+  # silenced.
+  external <- suppressMessages(
+    propensity::wt_ate(
       fitted,
       a,
       exposure_type = "continuous",
       stabilize = TRUE
-    ))
+    ),
+    classes = "propensity_density_variance_message"
   )
+  expect_equal(internal, as.numeric(external))
 })
 
 test_that("the default working model is linear in the exposure", {
