@@ -661,28 +661,24 @@ read_port_tree <- function(tree, n_total, alpha, beta) {
   low_support <- (prevalence < beta | prevalence > 1 - beta) &
     (size_fraction >= alpha)
 
-  collected <- integer(0)
+  # Returns the ids of the reported nodes in left-to-right order.
   visit <- function(node) {
     idx <- match(node, node_ids)
     node_is_root <- node == 1L
     if (node_is_root && is_leaf[idx]) {
-      collected <<- c(collected, node)
-      return(invisible())
+      return(node)
     }
     if (!node_is_root && (low_support[idx] || is_leaf[idx])) {
-      collected <<- c(collected, node)
-      return(invisible())
+      return(node)
     }
     left <- 2L * node
     right <- 2L * node + 1L
-    if (left %in% node_ids) {
-      visit(left)
-    }
-    if (right %in% node_ids) {
-      visit(right)
-    }
+    c(
+      if (left %in% node_ids) visit(left),
+      if (right %in% node_ids) visit(right)
+    )
   }
-  visit(1L)
+  collected <- as.integer(visit(1L))
 
   rows <- port_tree_rows(
     tree,

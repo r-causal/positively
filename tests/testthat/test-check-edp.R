@@ -1183,11 +1183,12 @@ test_that("a function returning one value is recycled over the observations", {
 
 test_that("an intervention function is called once on the whole exposure", {
   data <- sim_edp_gaussian(40)
-  calls <- 0L
-  received <- NULL
+  state <- new.env(parent = emptyenv())
+  state$calls <- 0L
+  state$received <- NULL
   shift <- function(.x) {
-    calls <<- calls + 1L
-    received <<- .x
+    state$calls <- state$calls + 1L
+    state$received <- .x
     .x - 5
   }
 
@@ -1202,10 +1203,10 @@ test_that("an intervention function is called once on the whole exposure", {
   # Checking the output and computing with it must share one invocation:
   # applying the function a second time would double any side effect the user
   # wrote and any cost they paid for.
-  expect_identical(calls, 1L)
+  expect_identical(state$calls, 1L)
   # The argument is the observed exposure in full, not one observation at a time
   # and not a subset.
-  expect_identical(received, data$exposure)
+  expect_identical(state$received, data$exposure)
   expect_identical(nrow(res@results), nrow(data))
 })
 

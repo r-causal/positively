@@ -224,14 +224,15 @@ test_that("a declared type the exposure cannot carry aborts before any child run
   # request that cannot succeed. Recording the dispatches pins that directly;
   # the condition class pins the source, since anything a child raised would
   # arrive wrapped as a composition error.
-  dispatched <- character()
+  state <- new.env(parent = emptyenv())
+  state$dispatched <- character()
   testthat::local_mocked_bindings(
     check_port = function(...) {
-      dispatched <<- c(dispatched, "port")
+      state$dispatched <- c(state$dispatched, "port")
       NULL
     },
     check_extrapolation = function(...) {
-      dispatched <<- c(dispatched, "extrapolation")
+      state$dispatched <- c(state$dispatched, "extrapolation")
       NULL
     }
   )
@@ -248,7 +249,7 @@ test_that("a declared type the exposure cannot carry aborts before any child run
   )
   expect_s3_class(cnd, "positively_exposure_type_error")
   expect_false(inherits(cnd, "positively_composition_error"))
-  expect_identical(dispatched, character())
+  expect_identical(state$dispatched, character())
 
   # port accepts every exposure type, so nothing about the requested set signals
   # the problem. Only the column's own structure does, and the gate must catch it
@@ -265,7 +266,7 @@ test_that("a declared type the exposure cannot carry aborts before any child run
   )
   expect_s3_class(cnd_port, "positively_exposure_type_error")
   expect_false(inherits(cnd_port, "positively_composition_error"))
-  expect_identical(dispatched, character())
+  expect_identical(state$dispatched, character())
 })
 
 test_that("the structural gate runs before the applicability check", {
@@ -277,10 +278,11 @@ test_that("the structural gate runs before the applicability check", {
   # other way round, the user is told which type would run hat_values, and the
   # column cannot carry that type either, so following the advice aborts again.
   # The condition class pins which guard spoke first.
-  dispatched <- character()
+  state <- new.env(parent = emptyenv())
+  state$dispatched <- character()
   testthat::local_mocked_bindings(
     check_hat_values = function(...) {
-      dispatched <<- c(dispatched, "hat_values")
+      state$dispatched <- c(state$dispatched, "hat_values")
       NULL
     }
   )
@@ -298,7 +300,7 @@ test_that("the structural gate runs before the applicability check", {
   expect_s3_class(cnd, "positively_exposure_type_error")
   expect_false(inherits(cnd, "positively_diagnostic_error"))
   expect_false(inherits(cnd, "positively_composition_error"))
-  expect_identical(dispatched, character())
+  expect_identical(state$dispatched, character())
 })
 
 test_that("a declared type the exposure can carry is honoured", {
@@ -482,15 +484,16 @@ test_that("the detection message is announced exactly once at default verbosity"
   # check_positivity() resolves the exposure type once and forwards it to every
   # child, so extrapolation receives a concrete type and never detects one for
   # itself. The announcement therefore has exactly one source.
-  messages <- character()
+  state <- new.env(parent = emptyenv())
+  state$messages <- character()
   withCallingHandlers(
     check_positivity(data, exposure, c(x1, x2), diagnostics = "extrapolation"),
     message = function(cnd) {
-      messages <<- c(messages, conditionMessage(cnd))
+      state$messages <- c(state$messages, conditionMessage(cnd))
       invokeRestart("muffleMessage")
     }
   )
-  detection <- grepl("Treating `.exposure` as", messages, fixed = TRUE)
+  detection <- grepl("Treating `.exposure` as", state$messages, fixed = TRUE)
   expect_equal(sum(detection), 1L)
 })
 

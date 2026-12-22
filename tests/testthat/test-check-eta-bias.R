@@ -3293,45 +3293,47 @@ test_that("the estimator argument rejects every other shape", {
 test_that("the estimator function is called once per bootstrap draw", {
   local_quiet()
   data <- sim_eta_good(n = 200, seed = 1)
-  calls <- 0L
-  seen <- NULL
+  state <- new.env(parent = emptyenv())
+  state$calls <- 0L
+  state$seen <- NULL
   capture <- function(.data) {
-    calls <<- calls + 1L
-    if (is.null(seen)) {
-      seen <<- .data
+    state$calls <- state$calls + 1L
+    if (is.null(state$seen)) {
+      state$seen <- .data
     }
     0.25
   }
   fit_eta(data, capture, n_boot = 12)
 
-  expect_identical(calls, 12L)
-  expect_true(is.data.frame(seen))
-  expect_identical(nrow(seen), 200L)
+  expect_identical(state$calls, 12L)
+  expect_true(is.data.frame(state$seen))
+  expect_identical(nrow(state$seen), 200L)
   # The covariates, the exposure, and the outcome, under the names the caller
   # supplied them under and with nothing else alongside them.
-  expect_setequal(names(seen), c("a", "y", "x1", "x2"))
+  expect_setequal(names(state$seen), c("a", "y", "x1", "x2"))
 
   # The covariate rows are a resample of the observed ones, and the exposure and
   # outcome are drawn from the fitted mechanisms rather than carried over.
-  expect_true(all(seen$x1 %in% data$x1))
-  expect_true(all(seen$x2 %in% data$x2))
-  expect_false(identical(as.character(seen$a), as.character(data$a)))
-  expect_false(identical(seen$y, data$y))
+  expect_true(all(state$seen$x1 %in% data$x1))
+  expect_true(all(state$seen$x2 %in% data$x2))
+  expect_false(identical(as.character(state$seen$a), as.character(data$a)))
+  expect_false(identical(state$seen$y, data$y))
 
   # A two-level exposure arrives as its own levels, which is a factor of the two
   # observed values rather than the codes the treatment mechanism is fitted on.
-  expect_s3_class(seen$a, "factor")
-  expect_identical(levels(seen$a), c("0", "1"))
+  expect_s3_class(state$seen$a, "factor")
+  expect_identical(levels(state$seen$a), c("0", "1"))
 })
 
 test_that("a categorical exposure reaches the function as its original levels", {
   local_quiet()
   skip_if_not_installed("nnet")
   data <- sim_eta_categorical(n = 200, seed = 1)
-  seen <- NULL
+  state <- new.env(parent = emptyenv())
+  state$seen <- NULL
   capture <- function(.data) {
-    if (is.null(seen)) {
-      seen <<- .data
+    if (is.null(state$seen)) {
+      state$seen <- .data
     }
     c(0.25, 0.5)
   }
@@ -3339,29 +3341,30 @@ test_that("a categorical exposure reaches the function as its original levels", 
 
   # The labels, not the 0-based codes the multinomial mechanism is fitted on,
   # and every level the observed exposure holds even where a draw missed one.
-  expect_s3_class(seen$a, "factor")
-  expect_identical(levels(seen$a), c("a", "b", "c"))
-  expect_true(all(as.character(seen$a) %in% c("a", "b", "c")))
+  expect_s3_class(state$seen$a, "factor")
+  expect_identical(levels(state$seen$a), c("a", "b", "c"))
+  expect_true(all(as.character(state$seen$a) %in% c("a", "b", "c")))
 })
 
 test_that("a continuous exposure reaches the function as the drawn values", {
   local_quiet()
   data <- sim_eta_continuous(n = 200, seed = 1)
-  seen <- NULL
+  state <- new.env(parent = emptyenv())
+  state$seen <- NULL
   capture <- function(.data) {
-    if (is.null(seen)) {
-      seen <<- .data
+    if (is.null(state$seen)) {
+      state$seen <- .data
     }
     0.25
   }
   fit_eta(data, capture, exposure_type = "continuous", n_boot = 5)
 
-  expect_type(seen$a, "double")
-  expect_length(seen$a, 200L)
+  expect_type(state$seen$a, "double")
+  expect_length(state$seen$a, 200L)
   # A continuous draw lands wherever the normal mechanism puts it, so it is
   # neither the observed column nor a resample of its values.
-  expect_false(identical(seen$a, data$a))
-  expect_false(all(seen$a %in% data$a))
+  expect_false(identical(state$seen$a, data$a))
+  expect_false(all(state$seen$a %in% data$a))
 })
 
 test_that("the estimator function's return value is checked on the first draw", {
@@ -3372,16 +3375,17 @@ test_that("the estimator function's return value is checked on the first draw", 
   # property of the data, so it is refused at the first draw rather than after
   # the whole bootstrap has run on it.
   refusal <- function(estimate) {
-    calls <- 0L
+    state <- new.env(parent = emptyenv())
+    state$calls <- 0L
     counted <- function(.data) {
-      calls <<- calls + 1L
+      state$calls <- state$calls + 1L
       estimate
     }
     expect_error(
       fit_eta(data, counted, n_boot = 10),
       class = "positively_estimator_error"
     )
-    expect_identical(calls, 1L)
+    expect_identical(state$calls, 1L)
   }
 
   # Too many values, too few, names that are not the terms, and a return that is
@@ -3442,10 +3446,11 @@ test_that("a named return is read by name whatever order it arrives in", {
 # An estimator that fails its first draw and returns `values` on every draw
 # after it.
 fails_first_draw <- function(values) {
-  calls <- 0L
+  state <- new.env(parent = emptyenv())
+  state$calls <- 0L
   function(.data) {
-    calls <<- calls + 1L
-    if (calls == 1L) {
+    state$calls <- state$calls + 1L
+    if (state$calls == 1L) {
       stop("no estimate on this draw")
     }
     values
@@ -3489,10 +3494,11 @@ test_that("names that are not the terms are refused on whatever draw carries the
   # The names are the estimator's own claim about which term each value belongs
   # to, so a claim on a term the estimand does not hold is refused rather than
   # read positionally, whether it arrives on the first draw or a later one.
-  calls <- 0L
+  state <- new.env(parent = emptyenv())
+  state$calls <- 0L
   drifting <- function(.data) {
-    calls <<- calls + 1L
-    if (calls < 3L) {
+    state$calls <- state$calls + 1L
+    if (state$calls < 3L) {
       c("b - a" = 0.25, "c - a" = 0.5)
     } else {
       c(zzz = 0.25, "c - a" = 0.5)
@@ -3504,7 +3510,7 @@ test_that("names that are not the terms are refused on whatever draw carries the
   )
 
   # Refused where it appeared, so the draws behind it were never offered.
-  expect_identical(calls, 3L)
+  expect_identical(state$calls, 3L)
 })
 
 test_that("named and unnamed returns may alternate across draws", {
@@ -3514,10 +3520,11 @@ test_that("named and unnamed returns may alternate across draws", {
   # Neither form settles anything for the draws behind it, so an estimator that
   # states the terms on some draws and leaves them to term order on the rest is
   # read correctly throughout.
-  calls <- 0L
+  state <- new.env(parent = emptyenv())
+  state$calls <- 0L
   alternating <- function(.data) {
-    calls <<- calls + 1L
-    if (calls %% 2L == 0L) {
+    state$calls <- state$calls + 1L
+    if (state$calls %% 2L == 0L) {
       c("c - a" = 0.5, "b - a" = 0.25)
     } else {
       c(0.25, 0.5)
@@ -3536,7 +3543,7 @@ test_that("named and unnamed returns may alternate across draws", {
     n_boot = 6
   )
 
-  expect_identical(calls, 6L)
+  expect_identical(state$calls, 6L)
   expect_equal(mixed@results, control@results)
   expect_equal(mixed@boot_estimates, control@boot_estimates)
 })
@@ -3634,10 +3641,11 @@ test_that("a function estimator reproduces the built-in binary gcomp run", {
 test_that("a draw the estimator function fails on is dropped", {
   local_quiet()
   data <- sim_eta_good(n = 150, seed = 1)
-  calls <- 0L
+  state <- new.env(parent = emptyenv())
+  state$calls <- 0L
   flaky <- function(.data) {
-    calls <<- calls + 1L
-    if (calls %% 5L == 0L) {
+    state$calls <- state$calls + 1L
+    if (state$calls %% 5L == 0L) {
       stop("no estimate on this draw")
     }
     0.25
@@ -3652,7 +3660,7 @@ test_that("a draw the estimator function fails on is dropped", {
 
   # Every draw is still offered to the estimator; a failure on one says nothing
   # about the next.
-  expect_identical(calls, 20L)
+  expect_identical(state$calls, 20L)
   expect_length(res@boot_estimates[[1]], 16L)
   expect_equal(res@results$boot_mean, 0.25)
   expect_identical(generics::glance(res)[["n_boot_used"]], 16L)

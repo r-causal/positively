@@ -668,17 +668,18 @@ test_that("no unclassed condition escapes a perfectly determined exposure", {
   # condition is classed. Nothing the diagnostic raises here may be unclassed.
   data <- sim_hdr_determined(200, seed = 1)
 
-  raised <- list()
+  state <- new.env(parent = emptyenv())
+  state$raised <- list()
   withCallingHandlers(
     check_hdr(data, exposure, x),
     warning = function(cnd) {
-      raised[[length(raised) + 1L]] <<- cnd
+      state$raised[[length(state$raised) + 1L]] <- cnd
       invokeRestart("muffleWarning")
     }
   )
 
-  expect_gt(length(raised), 0)
-  for (cnd in raised) {
+  expect_gt(length(state$raised), 0)
+  for (cnd in state$raised) {
     expect_s3_class(cnd, "positively_warning")
   }
 })

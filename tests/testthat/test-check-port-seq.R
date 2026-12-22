@@ -906,15 +906,16 @@ test_that("low_support_only keeps both type facets on a censoring run", {
 
 # Collect and muffle the risk-set warnings, since more than one wave may skip.
 collect_risk_set_warnings <- function(expr) {
-  seen <- character(0)
+  state <- new.env(parent = emptyenv())
+  state$seen <- character(0)
   value <- withCallingHandlers(
     expr,
     positively_risk_set_warning = function(w) {
-      seen <<- c(seen, conditionMessage(w))
+      state$seen <- c(state$seen, conditionMessage(w))
       invokeRestart("muffleWarning")
     }
   )
-  list(value = value, warnings = seen)
+  list(value = value, warnings = state$seen)
 }
 
 test_that("an all-treated prior wave is skipped with a classed warning", {
