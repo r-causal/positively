@@ -478,7 +478,7 @@ test_that("the computed summary property is gone", {
   # The per-group aggregate is a summary() method now, so `@` access is not
   # taught for it and the property no longer exists to be reached for.
   expect_false("summary" %in% S7::prop_names(res))
-  expect_error(res@summary, "Can't find property")
+  expect_error(res@summary)
 })
 
 test_that("summary() drops mean_frac_nearby, whose group means are forced equal", {

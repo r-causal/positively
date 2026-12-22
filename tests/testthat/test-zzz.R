@@ -13,3 +13,12 @@ test_that(".onLoad registers S7 methods without error", {
     )
   )
 })
+
+test_that("the re-exported generics are functions, not S7 placeholders", {
+  # Registering a method on an external generic leaves a placeholder in the
+  # namespace unless S7::S7_on_build() runs at build time, which would leave
+  # these exports unusable in an installed package.
+  expect_true(is.function(positively::tidy))
+  expect_true(is.function(positively::glance))
+  expect_true(is.function(positively::autoplot))
+})
