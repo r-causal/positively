@@ -312,6 +312,7 @@ test_that("the default reports nothing and infers nothing from a flag column", {
 })
 
 test_that("an empty result keeps its columns and can be filtered", {
+  skip_if_not_installed("dplyr")
   found <- sniff_violations(make_unclaimed_diagnostic())
 
   # An empty answer is the common case, so it behaves like a populated one
