@@ -82,16 +82,17 @@ eta_bias_result <- new_class(
 #' \eqn{m_n(W_i)} plus \eqn{\sigma_n^2}, both over the observed rows. For the
 #' default treatment model those are the mean and maximum-likelihood variance of
 #' the observed exposure. The truth is the coefficients of that projection, the
-#' minimizer of \eqn{\int f_n(a) \{\mu_n(a) - h(a)^\top \beta\}^2 \, da} for the
+#' \eqn{\beta} that minimizes
+#' \eqn{\int f_n(a) \{\mu_n(a) - h(a)^\top \beta\}^2 \, da} for the
 #' working-model basis \eqn{h(a)}, which a 64-node Gauss-Hermite rule evaluates.
 #' It is the target the stabilized-weight estimator converges to in the
 #' bootstrap world. That estimator's numerator is the normal density fitted to
 #' the exposure, so the weights reweight each draw toward a pseudo-population in
 #' which the exposure follows \eqn{f_n} independently of the covariates, and
 #' its weighted least-squares fit converges to the projection under \eqn{f_n}.
-#' Projecting under any other law would make the gap between two definitions of
-#' the estimand part of the reported bias whenever \eqn{\mu_n(a)} is not exactly in
-#' the working model, as it is not for a binary outcome.
+#' Projecting under any other law would make the gap between two definitions
+#' of the estimand part of the reported bias whenever \eqn{\mu_n(a)} is not
+#' exactly in the working model, as it is not for a binary outcome.
 #'
 #' Second, it draws `n_boot` bootstrap datasets. Each resamples the covariate
 #' rows with replacement, draws a bootstrap exposure \eqn{A^*} from the
@@ -169,9 +170,9 @@ eta_bias_result <- new_class(
 #' A continuous estimand is defined by the working model and the marginal law
 #' it is projected under rather than approximated by them, so two analyses of
 #' the same data under different `msm_formula` values are aimed at different
-#' targets and report different biases. That is a property
-#' of the estimand and not an inconsistency: the bias reported is the bias of
-#' estimating the working model the analysis actually uses.
+#' targets and report different biases. That is a property of the estimand and
+#' not an inconsistency: the bias reported is the bias of estimating the working
+#' model the analysis actually uses.
 #'
 #' ETA.Bias captures only the positivity, truncation, and sparsity component of
 #' bias and excludes model-misspecification bias by construction. It is a red
@@ -227,13 +228,24 @@ eta_bias_result <- new_class(
 #' @param exposure_formula An optional model formula for the treatment mechanism.
 #'   `NULL` (the default) fits a main-effects model of the exposure on the
 #'   covariates, logistic at two levels, a multinomial logit past two, and a
-#'   normal linear model for a continuous exposure.
+#'   normal linear model for a continuous exposure. Write the response as the
+#'   bare exposure column: the treatment model reads it in the coding it is
+#'   fitted on, 0 for the first level and 1 for the second at two levels, the
+#'   level indicators past two, and the exposure itself when continuous.
 #' @param outcome_formula An optional model formula for the outcome regression.
 #'   `NULL` (the default) fits a main-effects model of the outcome on the
-#'   exposure and covariates. Terms that recompute a data-dependent basis from
-#'   the exposure column (for example `poly()` of the exposure) are not
-#'   supported, because the counterfactual predictions rebuild the design with
-#'   the exposure set to each of its levels in turn.
+#'   exposure and covariates, in which a discrete exposure enters as a
+#'   saturated factor. A formula you supply is evaluated as [stats::lm()] would
+#'   evaluate it on the data as supplied: a numeric discrete exposure stays
+#'   numeric, so `y ~ a + x` is linear in an exposure coded 0, 1, and 2 and
+#'   `I(a == 2)` picks out the level coded 2; a factor or character exposure is
+#'   a factor over its observed levels; and a logical one stays logical. Terms
+#'   that compute a data-dependent basis, such as `splines::ns()`, `poly()`, or
+#'   `scale()` of a covariate or of a continuous exposure, keep the basis the
+#'   fit built from its own rows whenever that fit predicts at other rows or
+#'   exposure values, as [stats::predict()] does, so the counterfactual
+#'   predictions and the bootstrap outcome draws apply each fit's coefficients
+#'   to the basis they were estimated on.
 #' @param outcome_type One of `"auto"` (detect from the outcome, the default),
 #'   `"continuous"`, or `"binary"`.
 #' @param truncation An optional length-two numeric vector `c(lower, upper)`
@@ -273,9 +285,11 @@ eta_bias_result <- new_class(
 #' @param msm_formula An optional one-sided formula for the marginal structural
 #'   model a continuous exposure is summarized by, for example `~ a + I(a^2)`.
 #'   `NULL` (the default) fits a model linear in the exposure, whose one
-#'   coefficient is named after the exposure column. A discrete estimand is a set
-#'   of contrasts and imposes no working model, so supplying it there is an
-#'   error.
+#'   coefficient is named after the exposure column. A data-dependent basis such
+#'   as `poly()` or `scale()` of the exposure is computed once from the observed
+#'   exposure and held fixed wherever the working model is evaluated. A discrete
+#'   estimand is a set of contrasts and imposes no working model, so supplying
+#'   it there is an error.
 #'
 #' @return An `eta_bias_result` object, an S7 subclass of
 #'   [positivity_diagnostic]. Its `@results` tibble has one row per estimand term
@@ -283,10 +297,10 @@ eta_bias_result <- new_class(
 #'   `truncation_upper`, `bias` (ETA.Bias), `mc_se` (the Monte Carlo standard
 #'   error of the bias), `boot_mean` (the mean bootstrap estimate), `boot_sd`
 #'   (the standard deviation of the bootstrap estimates), and `bias_to_sd` (the
-#'   bias divided by `boot_sd`), in that order. `term`
-#'   names the estimand contrast as `<level> - <reference level>`, so an exposure
-#'   coded 0/1 has the single term `"1 - 0"`; for a continuous exposure it names
-#'   a working-model coefficient instead. A continuous run has no lower cap to
+#'   bias divided by `boot_sd`), in that order. `term` names the estimand
+#'   contrast as `<level> - <reference level>`, so an exposure coded 0/1 has the
+#'   single term `"1 - 0"`; for a continuous exposure it names a working-model
+#'   coefficient instead. A continuous run has no lower cap to
 #'   place on a density ratio, so `truncation_lower` is `NA_real_` and
 #'   `truncation_upper` holds the weight cap, which is `Inf` where no cap was
 #'   applied. The object also carries the properties `@estimator`, `@truth` (a
@@ -300,9 +314,9 @@ eta_bias_result <- new_class(
 #'   A single-term estimand adds `truth`; an estimand of more than one term has
 #'   no single truth, so it reports `n_terms` in its place. A one-row result then
 #'   adds `bias`, `mc_se`, `boot_sd`, and `bias_to_sd`, while a result of more
-#'   rows replaces those four with `n_levels`, `bias_min`, and `bias_max`. The row count is what decides this,
-#'   not the argument used, so a length-one `truncation_grid` takes the one-row
-#'   form.
+#'   rows replaces those four with `n_levels`, `bias_min`, and `bias_max`. The
+#'   row count is what decides this, not the argument used, so a length-one
+#'   `truncation_grid` takes the one-row form.
 #'
 #' @references
 #' Petersen ML, Porter KE, Gruber S, Wang Y, van der Laan MJ (2012). Diagnosing
@@ -911,8 +925,10 @@ resolve_outcome_type <- function(outcome_type, y) {
 #' @param outcome_name The outcome column name.
 #' @param covariate_names The covariate column names.
 #'
-#' @return A list with the resolved `exposure` and `outcome` formulas and a
-#'   logical `default` flag.
+#' @return A list with the resolved `exposure` and `outcome` formulas, a
+#'   logical `default` flag that is `TRUE` when neither was supplied, and a
+#'   logical `outcome_supplied` flag, which decides how a discrete exposure is
+#'   coded for the outcome model.
 #' @keywords internal
 #' @noRd
 resolve_eta_formulas <- function(
@@ -926,6 +942,7 @@ resolve_eta_formulas <- function(
   # Backticks keep non-syntactic names intact through parsing.
   backticked <- function(name) paste0("`", name, "`")
   covariate_terms <- paste(backticked(covariate_names), collapse = " + ")
+  outcome_supplied <- !is.null(outcome_formula)
   exposure_formula <- exposure_formula %||%
     stats::as.formula(paste(backticked(exposure_name), "~", covariate_terms))
   outcome_formula <- outcome_formula %||%
@@ -939,7 +956,8 @@ resolve_eta_formulas <- function(
   list(
     exposure = exposure_formula,
     outcome = outcome_formula,
-    default = default
+    default = default,
+    outcome_supplied = outcome_supplied
   )
 }
 
@@ -970,8 +988,9 @@ resolve_eta_formulas <- function(
 #' @param call The calling environment, used to build the error's call.
 #'
 #' @return A list with the coded exposure `a` and the coefficient `terms`. A
-#'   discrete specification adds the `grid` of exposure codes, the level
-#'   `labels`, their count `k`, and the `reference` index; a continuous one adds
+#'   discrete specification adds the `grid` of exposure codes, the supplied
+#'   exposure `values` they stand for, the level `labels`, their count `k`, and
+#'   the `reference` index; a continuous one adds
 #'   the working-model `design()` closure, the `estimand` columns of that design,
 #'   and the standard normal quadrature `nodes` and `node_weights` the
 #'   counterfactual mean curve is integrated over.
@@ -1005,12 +1024,23 @@ eta_spec <- function(
   }
   reference <- resolve_reference_level(reference_level, labels, call = call)
 
+  # The exposure as supplied, one value per level in level order, which is what
+  # a caller's outcome formula is evaluated on. A factor or character exposure
+  # becomes a factor over the observed levels, so a resample or a
+  # counterfactual column that holds one level keeps them all; numeric and
+  # logical values keep their type.
+  values <- exposure_vec[match(labels, as.character(exposure_factor))]
+  if (is.factor(values) || is.character(values)) {
+    values <- factor(as.character(values), levels = labels)
+  }
+
   # Codes run 0 to K-1 in level order, so a binary exposure keeps the 0/1 coding
   # the logistic treatment model expects and the two-level case reduces exactly.
   list(
     type = exposure_type,
     a = as.double(as.integer(exposure_factor) - 1L),
     grid = as.double(seq_along(labels) - 1L),
+    values = values,
     k = length(labels),
     labels = labels,
     reference = reference,
@@ -1040,12 +1070,21 @@ eta_spec_continuous <- function(exposure_vec, msm_formula, exposure_name) {
   msm_formula <- msm_formula %||%
     stats::as.formula(paste0("~ `", exposure_name, "`"))
 
+  # The working model's terms are read once off the observed exposure, so a
+  # data-dependent basis such as scale() or poly() is fixed by the observed
+  # exposure and is the same basis at the quadrature nodes and at every drawn
+  # exposure, rather than rebuilt on each.
+  observed_frame <- stats::model.frame(
+    msm_formula,
+    data = stats::setNames(list(a), exposure_name)
+  )
+  msm_terms <- attr(observed_frame, "terms")
   design <- function(values) {
     frame <- stats::model.frame(
-      msm_formula,
+      msm_terms,
       data = stats::setNames(list(values), exposure_name)
     )
-    stats::model.matrix(attr(frame, "terms"), frame)
+    stats::model.matrix(msm_terms, frame)
   }
   columns <- colnames(design(a))
   # A working model written without an intercept contributes every column to the
@@ -2002,12 +2041,20 @@ eta_fitters_formula <- function(
     if (is.character(column)) factor(column) else column
   })
 
-  # Past two levels the outcome model needs the exposure expanded into level
-  # indicators, which stats::model.matrix() does for a factor and not for the
-  # numeric codes. Two levels keep the numeric coding, whose one indicator is
-  # the code itself, and a continuous exposure enters as itself.
+  # A formula the caller wrote is read in the exposure's own coding, as lm()
+  # would read it, so a term such as I(a == 2) on an exposure coded 1 and 2
+  # picks out the second level rather than evaluating against the codes. The
+  # default outcome formula is the package's own, and it saturates the
+  # exposure: past two levels that takes level indicators, which
+  # stats::model.matrix() builds for a factor and not for the numeric codes,
+  # while two levels keep the numeric coding, whose one indicator is the code
+  # itself. A continuous exposure enters as itself either way.
   exposure_column <- function(values) {
-    if (spec$type == "continuous" || spec$k == 2) {
+    if (spec$type == "continuous") {
+      values
+    } else if (formulas$outcome_supplied) {
+      spec$values[match(values, spec$grid)]
+    } else if (spec$k == 2) {
       values
     } else {
       factor(values, levels = spec$grid)
@@ -2027,9 +2074,17 @@ eta_fitters_formula <- function(
   # drop.unused.levels at its FALSE default, retaining an absent level as an
   # all-zero design column whose aliased coefficient is zeroed, matching the
   # matrix path on rank-deficient designs.
+  #
+  # The fit keeps the terms of its own model frame, whose predvars record every
+  # data-dependent basis (the knots of ns(), the orthogonalization of poly(),
+  # the centre and scale of scale()) as the fitted rows defined it, along with
+  # the factor levels and contrasts the design was built with. Predictions
+  # rebuild their frame from those terms, as stats::predict.lm() does, so a
+  # basis is never recomputed on the rows being predicted at.
   fit_glm <- function(formula, frame, family) {
     frame <- stats::model.frame(formula, data = frame)
-    design <- stats::model.matrix(attr(frame, "terms"), frame)
+    terms <- attr(frame, "terms")
+    design <- stats::model.matrix(terms, frame)
     fit <- suppressWarnings(stats::glm.fit(
       design,
       stats::model.response(frame),
@@ -2039,15 +2094,26 @@ eta_fitters_formula <- function(
     coef <- fit$coefficients
     coef[is.na(coef)] <- 0
     list(
-      formula = formula,
+      terms = stats::delete.response(terms),
+      xlevels = stats::.getXlevels(terms, frame),
+      contrasts = attr(design, "contrasts"),
       family = family,
       coef = coef,
       df_residual = fit$df.residual
     )
   }
   predict_fit <- function(fit, frame) {
-    frame <- stats::model.frame(fit$formula, data = frame)
-    design <- stats::model.matrix(attr(frame, "terms"), frame)
+    frame <- stats::model.frame(
+      fit$terms,
+      data = frame,
+      na.action = stats::na.pass,
+      xlev = fit$xlevels
+    )
+    design <- stats::model.matrix(
+      fit$terms,
+      frame,
+      contrasts.arg = fit$contrasts
+    )
     eta <- drop(design %*% fit$coef)
     offset <- stats::model.offset(frame)
     if (!is.null(offset)) {
@@ -2056,9 +2122,11 @@ eta_fitters_formula <- function(
     as.double(fit$family$linkinv(eta))
   }
 
-  # The treatment model's response is the exposure itself, so the multinomial
-  # fit reads the level indicators from a frame of its own rather than the shared
-  # one, whose exposure column is coded for the outcome model.
+  # The treatment model's response is the exposure itself, coded as the model
+  # needs it: 0 and 1 for the logistic fit at two levels and the level
+  # indicators for the multinomial one. Both read it from a frame of their own
+  # rather than the shared one, whose exposure column is coded for the outcome
+  # model.
   fit_ps <- if (spec$type == "continuous") {
     function(frame, exposure) {
       ps_fit <- fit_glm(formulas$exposure, frame, gaussian_family)
@@ -2066,6 +2134,7 @@ eta_fitters_formula <- function(
     }
   } else if (spec$k == 2) {
     function(frame, exposure) {
+      frame[[exposure_name]] <- exposure
       ps_fit <- fit_glm(formulas$exposure, frame, binomial_family)
       positive <- predict_fit(ps_fit, frame)
       list(gmat = cbind(1 - positive, positive))
@@ -2086,26 +2155,30 @@ eta_fitters_formula <- function(
   }
 
   # Predictions at given covariate rows and exposure values, under one outcome
-  # fit. The response column only has to be present for the model frame to
-  # evaluate, so it is filled with the observed response recycled.
-  predict_with <- function(q_fit, response) {
+  # fit. The rows are gathered column by column into a list, which a model
+  # frame accepts, because indexing a data frame by repeated rows deduplicates
+  # their row names, and that is most of the cost of a stacked curve.
+  predict_with <- function(q_fit) {
     force(q_fit)
-    force(response)
     function(idx, values) {
-      at_values <- covariates[idx, , drop = FALSE]
+      at_values <- lapply(covariates, function(column) column[idx])
       at_values[[exposure_name]] <- exposure_column(values)
-      at_values[[outcome_name]] <- rep_len(response, length(idx))
       predict_fit(q_fit, at_values)
     }
   }
-  curve_with <- function(q_fit, response) {
-    predict_at <- predict_with(q_fit, response)
+  # The counterfactual mean curve stacks one copy of the covariate rows per
+  # exposure value, so the whole curve takes one model frame rather than one
+  # per value. Stacking is safe because every basis is read from the fit's
+  # predvars rather than recomputed on the stacked rows.
+  curve_with <- function(q_fit) {
+    predict_at <- predict_with(q_fit)
     function(idx, values) {
-      vapply(
-        values,
-        function(value) mean(predict_at(idx, rep_len(value, length(idx)))),
-        numeric(1)
+      n_rows <- length(idx)
+      predictions <- predict_at(
+        rep(idx, length(values)),
+        rep(values, each = n_rows)
       )
+      colMeans(matrix(predictions, nrow = n_rows, ncol = length(values)))
     }
   }
 
@@ -2142,8 +2215,8 @@ eta_fitters_formula <- function(
     fit$residuals <- residuals
     fit$sigma <- sqrt(sum(residuals^2) / q_fit$df_residual)
     if (spec$type == "continuous") {
-      fit$predict_at <- predict_with(q_fit, y)
-      fit$curve <- curve_with(q_fit, y)
+      fit$predict_at <- predict_with(q_fit)
+      fit$curve <- curve_with(q_fit)
     }
     fit
   }
@@ -2153,7 +2226,7 @@ eta_fitters_formula <- function(
     frame[seq_along(covariates)] <- covariates[idx, , drop = FALSE]
     fit <- fit_pair(frame, a_star)
     if (spec$type == "continuous") {
-      fit$curve <- curve_with(fit$q_fit, y_star)
+      fit$curve <- curve_with(fit$q_fit)
     }
     fit$q_fit <- NULL
     fit

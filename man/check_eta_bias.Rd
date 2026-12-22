@@ -78,14 +78,25 @@ and a run whose every draw was dropped is an error.}
 \item{exposure_formula}{An optional model formula for the treatment mechanism.
 \code{NULL} (the default) fits a main-effects model of the exposure on the
 covariates, logistic at two levels, a multinomial logit past two, and a
-normal linear model for a continuous exposure.}
+normal linear model for a continuous exposure. Write the response as the
+bare exposure column: the treatment model reads it in the coding it is
+fitted on, 0 for the first level and 1 for the second at two levels, the
+level indicators past two, and the exposure itself when continuous.}
 
 \item{outcome_formula}{An optional model formula for the outcome regression.
 \code{NULL} (the default) fits a main-effects model of the outcome on the
-exposure and covariates. Terms that recompute a data-dependent basis from
-the exposure column (for example \code{poly()} of the exposure) are not
-supported, because the counterfactual predictions rebuild the design with
-the exposure set to each of its levels in turn.}
+exposure and covariates, in which a discrete exposure enters as a
+saturated factor. A formula you supply is evaluated as \code{\link[stats:lm]{stats::lm()}} would
+evaluate it on the data as supplied: a numeric discrete exposure stays
+numeric, so \code{y ~ a + x} is linear in an exposure coded 0, 1, and 2 and
+\code{I(a == 2)} picks out the level coded 2; a factor or character exposure is
+a factor over its observed levels; and a logical one stays logical. Terms
+that compute a data-dependent basis, such as \code{splines::ns()}, \code{poly()}, or
+\code{scale()} of a covariate or of a continuous exposure, keep the basis the
+fit built from its own rows whenever that fit predicts at other rows or
+exposure values, as \code{\link[stats:predict]{stats::predict()}} does, so the counterfactual
+predictions and the bootstrap outcome draws apply each fit's coefficients
+to the basis they were estimated on.}
 
 \item{outcome_type}{One of \code{"auto"} (detect from the outcome, the default),
 \code{"continuous"}, or \code{"binary"}.}
@@ -133,9 +144,11 @@ error.}
 \item{msm_formula}{An optional one-sided formula for the marginal structural
 model a continuous exposure is summarized by, for example \code{~ a + I(a^2)}.
 \code{NULL} (the default) fits a model linear in the exposure, whose one
-coefficient is named after the exposure column. A discrete estimand is a set
-of contrasts and imposes no working model, so supplying it there is an
-error.}
+coefficient is named after the exposure column. A data-dependent basis such
+as \code{poly()} or \code{scale()} of the exposure is computed once from the observed
+exposure and held fixed wherever the working model is evaluated. A discrete
+estimand is a set of contrasts and imposes no working model, so supplying
+it there is an error.}
 }
 \value{
 An \code{eta_bias_result} object, an S7 subclass of
@@ -144,10 +157,10 @@ and truncation level, with the columns \code{term}, \code{truncation_lower},
 \code{truncation_upper}, \code{bias} (ETA.Bias), \code{mc_se} (the Monte Carlo standard
 error of the bias), \code{boot_mean} (the mean bootstrap estimate), \code{boot_sd}
 (the standard deviation of the bootstrap estimates), and \code{bias_to_sd} (the
-bias divided by \code{boot_sd}), in that order. \code{term}
-names the estimand contrast as \verb{<level> - <reference level>}, so an exposure
-coded 0/1 has the single term \code{"1 - 0"}; for a continuous exposure it names
-a working-model coefficient instead. A continuous run has no lower cap to
+bias divided by \code{boot_sd}), in that order. \code{term} names the estimand
+contrast as \verb{<level> - <reference level>}, so an exposure coded 0/1 has the
+single term \code{"1 - 0"}; for a continuous exposure it names a working-model
+coefficient instead. A continuous run has no lower cap to
 place on a density ratio, so \code{truncation_lower} is \code{NA_real_} and
 \code{truncation_upper} holds the weight cap, which is \code{Inf} where no cap was
 applied. The object also carries the properties \verb{@estimator}, \verb{@truth} (a
@@ -161,9 +174,9 @@ any reported row was formed from; a run that dropped none omits the column.
 A single-term estimand adds \code{truth}; an estimand of more than one term has
 no single truth, so it reports \code{n_terms} in its place. A one-row result then
 adds \code{bias}, \code{mc_se}, \code{boot_sd}, and \code{bias_to_sd}, while a result of more
-rows replaces those four with \code{n_levels}, \code{bias_min}, and \code{bias_max}. The row count is what decides this,
-not the argument used, so a length-one \code{truncation_grid} takes the one-row
-form.
+rows replaces those four with \code{n_levels}, \code{bias_min}, and \code{bias_max}. The
+row count is what decides this, not the argument used, so a length-one
+\code{truncation_grid} takes the one-row form.
 }
 \description{
 \code{check_eta_bias()} implements the ETA.Bias parametric-bootstrap diagnostic of
@@ -211,16 +224,17 @@ bootstrap exposure: the mean of \eqn{m_n(W_i)} and the variance of
 \eqn{m_n(W_i)} plus \eqn{\sigma_n^2}, both over the observed rows. For the
 default treatment model those are the mean and maximum-likelihood variance of
 the observed exposure. The truth is the coefficients of that projection, the
-minimizer of \eqn{\int f_n(a) \{\mu_n(a) - h(a)^\top \beta\}^2 \, da} for the
+\eqn{\beta} that minimizes
+\eqn{\int f_n(a) \{\mu_n(a) - h(a)^\top \beta\}^2 \, da} for the
 working-model basis \eqn{h(a)}, which a 64-node Gauss-Hermite rule evaluates.
 It is the target the stabilized-weight estimator converges to in the
 bootstrap world. That estimator's numerator is the normal density fitted to
 the exposure, so the weights reweight each draw toward a pseudo-population in
 which the exposure follows \eqn{f_n} independently of the covariates, and
 its weighted least-squares fit converges to the projection under \eqn{f_n}.
-Projecting under any other law would make the gap between two definitions of
-the estimand part of the reported bias whenever \eqn{\mu_n(a)} is not exactly in
-the working model, as it is not for a binary outcome.
+Projecting under any other law would make the gap between two definitions
+of the estimand part of the reported bias whenever \eqn{\mu_n(a)} is not
+exactly in the working model, as it is not for a binary outcome.
 
 Second, it draws \code{n_boot} bootstrap datasets. Each resamples the covariate
 rows with replacement, draws a bootstrap exposure \eqn{A^*} from the
@@ -298,9 +312,9 @@ bootstrap spread shrinks as the bound tightens.
 A continuous estimand is defined by the working model and the marginal law
 it is projected under rather than approximated by them, so two analyses of
 the same data under different \code{msm_formula} values are aimed at different
-targets and report different biases. That is a property
-of the estimand and not an inconsistency: the bias reported is the bias of
-estimating the working model the analysis actually uses.
+targets and report different biases. That is a property of the estimand and
+not an inconsistency: the bias reported is the bias of estimating the working
+model the analysis actually uses.
 
 ETA.Bias captures only the positivity, truncation, and sparsity component of
 bias and excludes model-misspecification bias by construction. It is a red
