@@ -49,6 +49,16 @@ test_that("detect_exposure_type() is silent when positively.quiet is TRUE", {
   expect_silent(detect_exposure_type(c(0, 1, 0, 1)))
 })
 
+test_that("the announcement names the argument that overrides the reading", {
+  withr::local_options(positively.quiet = FALSE)
+  messages <- capture_messages(detect_exposure_type(c(0, 1, 0, 1)))
+  expect_match(
+    messages,
+    "Set `exposure_type` explicitly to override",
+    fixed = TRUE
+  )
+})
+
 test_that("the reading is announced once, by positively", {
   withr::local_options(positively.quiet = FALSE, causalgenerics.quiet = FALSE)
   # The reading comes from causalgenerics and the announcement does not.
