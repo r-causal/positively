@@ -181,7 +181,9 @@ eta_bias_stub_results <- function(term = "1 - 0", truncation_lower = 0) {
     truncation_upper = 1 - truncation_lower,
     bias = 0.1,
     mc_se = 0.02,
-    boot_mean = 0.5
+    boot_mean = 0.5,
+    boot_sd = 0.2,
+    bias_to_sd = 0.5
   )
 }
 
@@ -1028,10 +1030,30 @@ test_that("eta_bias_result has the fixed results columns", {
       "truncation_upper",
       "bias",
       "mc_se",
-      "boot_mean"
+      "boot_mean",
+      "boot_sd",
+      "bias_to_sd"
     )
   )
   expect_false("low_support" %in% names(res@results))
+})
+
+test_that("each row reads its bias against the bootstrap standard deviation", {
+  local_quiet()
+  data <- sim_eta_violation(n = 300, seed = 1)
+  res <- fit_eta(data, "ipw", truncation_grid = c(0, 0.05, 0.1), n_boot = 50)
+  results <- res@results
+
+  # The bootstrap standard deviation is the spread of the estimator under the
+  # fitted mechanism, the standard error Petersen et al. read the bias against,
+  # and unlike the Monte Carlo error it does not shrink as n_boot grows.
+  spread <- vapply(res@boot_estimates, stats::sd, numeric(1))
+  expect_equal(results$boot_sd, spread)
+  expect_equal(results$bias_to_sd, results$bias / spread)
+  expect_equal(
+    results$mc_se,
+    results$boot_sd / sqrt(lengths(res@boot_estimates))
+  )
 })
 
 test_that("the estimand term names the contrast and keys the truth", {
@@ -1497,7 +1519,16 @@ test_that("glance() reports the bias and its Monte Carlo error at one level", {
   expect_identical(nrow(glanced), 1L)
   expect_setequal(
     names(glanced),
-    c("n", "estimator", "n_boot", "truth", "bias", "mc_se")
+    c(
+      "n",
+      "estimator",
+      "n_boot",
+      "truth",
+      "bias",
+      "mc_se",
+      "boot_sd",
+      "bias_to_sd"
+    )
   )
 
   expect_identical(glanced$n, 300L)
@@ -1511,6 +1542,11 @@ test_that("glance() reports the bias and its Monte Carlo error at one level", {
   draws <- res@boot_estimates[[1]]
   expect_equal(glanced$bias, mean(draws) - unname(res@truth))
   expect_equal(glanced$mc_se, stats::sd(draws) / sqrt(length(draws)))
+  expect_equal(glanced$boot_sd, stats::sd(draws))
+  expect_equal(
+    glanced$bias_to_sd,
+    (mean(draws) - unname(res@truth)) / stats::sd(draws)
+  )
 })
 
 test_that("glance() reports the bias range across a truncation sweep", {
@@ -1526,9 +1562,11 @@ test_that("glance() reports the bias range across a truncation sweep", {
   )
 
   # A sweep has one bias per truncation level, so there is no single bias to
-  # report and no single Monte Carlo error beside it.
+  # report and no single Monte Carlo error, spread, or ratio beside it.
   expect_false("bias" %in% names(glanced))
   expect_false("mc_se" %in% names(glanced))
+  expect_false("boot_sd" %in% names(glanced))
+  expect_false("bias_to_sd" %in% names(glanced))
 
   expect_identical(glanced$n_levels, 3L)
   expect_identical(glanced$truth, unname(res@truth))
@@ -1546,17 +1584,29 @@ test_that("summary() reports the bias and its Monte Carlo error", {
 
   # The estimator name is a character statistic and the bootstrap draw count is
   # a setting, so neither takes a row. The truth is a quantity the run computed
-  # rather than a setting the caller chose, so it does.
-  expect_identical(summarized$statistic, c("truth", "bias", "mc_se"))
+  # rather than a setting the caller chose, so it does, and so do the bootstrap
+  # standard deviation and the bias read against it.
+  expect_identical(
+    summarized$statistic,
+    c("truth", "bias", "mc_se", "boot_sd", "bias_to_sd")
+  )
   expect_type(summarized$value, "double")
   expect_identical(
     summarized$value,
-    c(unname(res@truth), bias_of(res), mc_se_of(res))
+    c(
+      unname(res@truth),
+      bias_of(res),
+      mc_se_of(res),
+      res@results$boot_sd,
+      res@results$bias_to_sd
+    )
   )
 
   # ETA.Bias is read against no cut. Its own reference point, the truth, is a
   # row of its own rather than a threshold beside the bias, because the bias is
-  # already the signed distance between the two.
+  # already the signed distance between the two. The ratio to the bootstrap
+  # standard deviation is a reading Petersen et al. leave to judgment rather
+  # than compare against a fixed number, so it has no cut either.
   expect_true(all(is.na(summarized$threshold)))
 })
 
@@ -1693,6 +1743,31 @@ test_that("the sweep view aborts on a single-run result", {
 })
 
 # ---- Print method ---------------------------------------------------------
+
+test_that("print() reads the bias against the bootstrap standard deviation", {
+  local_quiet()
+  data <- sim_eta_violation(n = 400, seed = 1)
+  single <- fit_eta(data, "ipw", n_boot = 50)
+  swept <- fit_eta(data, "ipw", truncation_grid = c(0, 0.05, 0.1), n_boot = 50)
+
+  # The Monte Carlo error says how well the bias was measured and the ratio says
+  # how large it is beside the estimator's own spread, so a single reading
+  # states both and a sweep states the span of each.
+  ratio <- round(single@results$bias_to_sd, 2)
+  expect_match(
+    printed_text(single),
+    paste0(ratio, " bootstrap SDs"),
+    fixed = TRUE
+  )
+  span <- round(range(swept@results$bias_to_sd), 2)
+  expect_match(
+    printed_text(swept),
+    paste0(span[[1]], " to ", span[[2]], " bootstrap SDs"),
+    fixed = TRUE
+  )
+  headline <- rendered_text(diagnostic_headline(single))
+  expect_match(headline, paste0(ratio, " bootstrap SDs"), fixed = TRUE)
+})
 
 test_that("the single-run print method is stable", {
   local_quiet()
@@ -2048,7 +2123,9 @@ test_that("term leads the categorical results columns", {
       "truncation_upper",
       "bias",
       "mc_se",
-      "boot_mean"
+      "boot_mean",
+      "boot_sd",
+      "bias_to_sd"
     )
   )
 })
@@ -2678,7 +2755,16 @@ test_that("a single-term continuous run keeps the scalar-truth glance shape", {
 
   expect_setequal(
     names(glanced),
-    c("n", "estimator", "n_boot", "truth", "bias", "mc_se")
+    c(
+      "n",
+      "estimator",
+      "n_boot",
+      "truth",
+      "bias",
+      "mc_se",
+      "boot_sd",
+      "bias_to_sd"
+    )
   )
   expect_equal(glanced$truth, unname(res@truth))
   expect_equal(glanced$bias, res@results$bias)

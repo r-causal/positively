@@ -170,7 +170,9 @@ make_eta_bias_result <- function() {
       truncation_upper = 1,
       bias = 0.25,
       mc_se = 0.02,
-      boot_mean = 0.75
+      boot_mean = 0.75,
+      boot_sd = 0.07,
+      bias_to_sd = 0.25 / 0.07
     ),
     exposure = "a",
     exposure_type = "binary",
