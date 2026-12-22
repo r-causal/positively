@@ -65,3 +65,16 @@ the summary has no cut to show, not that the diagnostic compared nothing
 against anything. The pairings are fixed inside positively; a diagnostic
 defined outside the package reports \code{NA} throughout.
 }
+\examples{
+# Every diagnostic result inherits from `positivity_diagnostic`.
+res <- check_port(
+  pos_violations,
+  exposure,
+  c(x1, x2, region),
+  exposure_type = "binary"
+)
+S7::S7_inherits(res, positivity_diagnostic)
+
+# The shared properties come first, followed by those of the subclass.
+S7::prop_names(res)
+}

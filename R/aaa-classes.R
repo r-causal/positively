@@ -58,6 +58,18 @@
 #'
 #' @return An abstract class object. Construction of a subclass returns a
 #'   `positivity_diagnostic`.
+#' @examples
+#' # Every diagnostic result inherits from `positivity_diagnostic`.
+#' res <- check_port(
+#'   pos_violations,
+#'   exposure,
+#'   c(x1, x2, region),
+#'   exposure_type = "binary"
+#' )
+#' S7::S7_inherits(res, positivity_diagnostic)
+#'
+#' # The shared properties come first, followed by those of the subclass.
+#' S7::prop_names(res)
 #' @export
 positivity_diagnostic <- new_class(
   "positivity_diagnostic",
