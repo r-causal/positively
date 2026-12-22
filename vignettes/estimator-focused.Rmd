@@ -116,10 +116,19 @@ eta_ipw
 
 The message reports that the exposure was detected as binary. The printed output
 reports the target truth, the estimator, and the ETA.Bias with its Monte Carlo
-standard error. `tidy()` returns a table with one row per estimand term and
-truncation level, carrying the columns `term` (the contrast the row estimates),
-`truncation_lower` and `truncation_upper` (the bounds the estimator applied),
-`bias`, `mc_se`, and `boot_mean` (the mean bootstrap estimate).
+standard error and its size in bootstrap standard deviations. `tidy()` returns a
+table with one row per estimand term and truncation level, carrying the columns
+`term` (the contrast the row estimates), `truncation_lower` and
+`truncation_upper` (the bounds the estimator applied), `bias`, `mc_se`,
+`boot_mean` (the mean bootstrap estimate), `boot_sd` (the standard deviation of
+the bootstrap estimates), and `bias_to_sd` (the bias divided by `boot_sd`).
+
+The two spreads answer different questions. The Monte Carlo standard error is
+the simulation error of the bias estimate, so it says whether `n_boot` draws
+were enough to tell the bias from zero, and it shrinks as `n_boot` grows. The
+bootstrap standard deviation is the spread of the estimator itself under the
+fitted mechanism, its standard error at this sample size, and the bias read
+against it says whether the bias is large enough to matter for inference.
 
 ```{r eta-ipw-results}
 tidy(eta_ipw)
@@ -127,6 +136,9 @@ tidy(eta_ipw)
 
 The bias is positive and sits about three Monte Carlo standard errors above
 zero, so it is a feature of the fitted mechanism rather than bootstrap noise.
+Read against the estimator's own spread it is small, about a seventh of a
+bootstrap standard deviation, so it would move a confidence interval only a
+little.
 The mechanism is the one the dataset was built to carry. Exposure depends
 steeply on `x1`, so the fitted propensity approaches zero in the lower tail of
 `x1` and one in the upper tail. Weighting by the inverse of those propensities
@@ -220,7 +232,11 @@ those are the observations the weighting relies on to represent the tails of
 introduced is an order of magnitude larger than the violation's own. The Monte
 Carlo standard error moves the other way, shrinking as the bound tightens,
 because bounding the propensity stabilizes the weights. That is the variance
-side of the tradeoff: truncation buys stability and pays for it in bias.
+side of the tradeoff: truncation buys stability and pays for it in bias. The
+`bias_to_sd` column puts the two sides on one scale. The untruncated bias is a
+seventh of a bootstrap standard deviation, while at a lower bound of 0.1 it is
+nearly seven times the estimator's spread, so an interval built around that
+estimator would almost never cover the truth.
 
 The `type = "sweep"` plot shows ETA.Bias against the truncation lower bound with
 a band of plus or minus two Monte Carlo standard errors. The dashed line at zero
@@ -466,6 +482,8 @@ quantile of the weights to under one at the 0.9 quantile. The bias says that
 capping does not rescue the estimator. It grows slightly as the cap tightens
 while the Monte Carlo standard error falls by a factor of four, so truncation
 buys stability around an answer that is wrong by most of the target either way.
+In bootstrap standard deviations the bias climbs from about three and a half at
+no truncation to about eighteen at the tightest cap.
 
 ```{r infusion-sweep-plot, fig.alt = "ETA.Bias against the weight cap quantile for a continuous exposure, a single line rising gently from about eight tenths at no truncation to about one and a tenth at a cap quantile of one tenth, well above the dashed line at zero."}
 autoplot(infusion_sweep, type = "sweep")

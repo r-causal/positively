@@ -118,6 +118,17 @@ eta_bias_result <- new_class(
 #' bootstrap draw whose estimate is non-finite carries no information, and is
 #' dropped with a warning before the summaries are formed.
 #'
+#' The two spreads answer different questions. The Monte Carlo standard error
+#' is the simulation error of the bias estimate itself: it says how precisely
+#' `n_boot` draws measured the bias, and it shrinks toward zero as `n_boot`
+#' grows, so a bias many Monte Carlo standard errors from zero is real but not
+#' necessarily large. The bootstrap standard deviation, `boot_sd`, is the spread
+#' of the estimator under the fitted mechanism, its standard error at this
+#' sample size, and it does not shrink with `n_boot`. Petersen et al. (2012)
+#' read the bias against that standard error. A bias that is small beside it
+#' barely moves the coverage of a confidence interval, while one of comparable
+#' size does, so `bias_to_sd` reports `bias / boot_sd` beside the bias.
+#'
 #' What a `truncation_grid` entry \eqn{g} truncates also follows the exposure
 #' type. At two levels it bounds the fitted propensity into \eqn{[g, 1 - g]}: the
 #' simplex is one-dimensional there, so a lower bound on one level is an upper
@@ -270,7 +281,9 @@ eta_bias_result <- new_class(
 #'   [positivity_diagnostic]. Its `@results` tibble has one row per estimand term
 #'   and truncation level, with the columns `term`, `truncation_lower`,
 #'   `truncation_upper`, `bias` (ETA.Bias), `mc_se` (the Monte Carlo standard
-#'   error), and `boot_mean` (the mean bootstrap estimate), in that order. `term`
+#'   error of the bias), `boot_mean` (the mean bootstrap estimate), `boot_sd`
+#'   (the standard deviation of the bootstrap estimates), and `bias_to_sd` (the
+#'   bias divided by `boot_sd`), in that order. `term`
 #'   names the estimand contrast as `<level> - <reference level>`, so an exposure
 #'   coded 0/1 has the single term `"1 - 0"`; for a continuous exposure it names
 #'   a working-model coefficient instead. A continuous run has no lower cap to
@@ -286,8 +299,8 @@ eta_bias_result <- new_class(
 #'   any reported row was formed from; a run that dropped none omits the column.
 #'   A single-term estimand adds `truth`; an estimand of more than one term has
 #'   no single truth, so it reports `n_terms` in its place. A one-row result then
-#'   adds `bias` and `mc_se`, while a result of more rows replaces those two with
-#'   `n_levels`, `bias_min`, and `bias_max`. The row count is what decides this,
+#'   adds `bias`, `mc_se`, `boot_sd`, and `bias_to_sd`, while a result of more
+#'   rows replaces those four with `n_levels`, `bias_min`, and `bias_max`. The row count is what decides this,
 #'   not the argument used, so a length-one `truncation_grid` takes the one-row
 #'   form.
 #'
@@ -501,8 +514,10 @@ check_eta_bias <- function(
     truncation_upper = levels$upper[run$level],
     bias = run$boot_mean - unname(run$truth[run$term]),
     mc_se = run$boot_sd / sqrt(run$n_valid),
-    boot_mean = run$boot_mean
+    boot_mean = run$boot_mean,
+    boot_sd = run$boot_sd
   )
+  results$bias_to_sd <- results$bias / results$boot_sd
 
   eta_bias_result(
     results = results,
@@ -2397,9 +2412,11 @@ method(glance, eta_bias_result) <- function(x, ...) {
   if (nrow(results) == 1) {
     columns$bias <- results$bias
     columns$mc_se <- results$mc_se
+    columns$boot_sd <- results$boot_sd
+    columns$bias_to_sd <- results$bias_to_sd
   } else {
-    # A sweep has one bias per truncation level, so no single bias and no single
-    # Monte Carlo error beside it describe the run.
+    # A sweep has one bias per truncation level, so no single bias, and no
+    # single Monte Carlo error, spread, or ratio beside it, describe the run.
     columns$n_levels <- eta_bias_n_levels(results, n_terms)
     columns$bias_min <- min(results$bias)
     columns$bias_max <- max(results$bias)
@@ -2427,7 +2444,7 @@ method(diagnostic_headline, eta_bias_result) <- function(x) {
   # data, so the estimator is named alongside it.
   if (nrow(results) == 1) {
     cli::format_inline(
-      "{x@estimator} estimator {estimand}; ETA.Bias {round(results$bias, 3)} (MC SE {round(results$mc_se, 3)}) from {x@params$n_boot} bootstrap draw{?s}"
+      "{x@estimator} estimator {estimand}; ETA.Bias {round(results$bias, 3)} (MC SE {round(results$mc_se, 3)}; {round(results$bias_to_sd, 2)} bootstrap SDs) from {x@params$n_boot} bootstrap draw{?s}"
     )
   } else if (n_levels == 1) {
     # More than one row over one truncation level is a range across terms, and
@@ -2448,15 +2465,19 @@ method(print, eta_bias_result) <- function(x, ...) {
   n_levels <- eta_bias_n_levels(results, n_terms)
 
   # A sweep reports the span of the bias over its levels; a single level reports
-  # the one bias it read, beside the Monte Carlo error of that reading.
+  # the one bias it read, beside the Monte Carlo error of that reading. Either
+  # way the bias is also stated in bootstrap standard deviations, the scale on
+  # which its size is judged, since the Monte Carlo error says only how well it
+  # was measured.
   reading <- function(rows) {
     if (n_levels == 1) {
       cli::format_inline(
-        "{round(rows$bias, 3)} (MC SE {round(rows$mc_se, 3)})"
+        "{round(rows$bias, 3)} (MC SE {round(rows$mc_se, 3)}; {round(rows$bias_to_sd, 2)} bootstrap SDs)"
       )
     } else {
+      ratio <- round(range(rows$bias_to_sd), 2)
       cli::format_inline(
-        "{round(min(rows$bias), 3)} to {round(max(rows$bias), 3)}"
+        "{round(min(rows$bias), 3)} to {round(max(rows$bias), 3)} ({ratio[[1]]} to {ratio[[2]]} bootstrap SDs)"
       )
     }
   }

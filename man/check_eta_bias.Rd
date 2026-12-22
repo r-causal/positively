@@ -142,7 +142,9 @@ An \code{eta_bias_result} object, an S7 subclass of
 \link{positivity_diagnostic}. Its \verb{@results} tibble has one row per estimand term
 and truncation level, with the columns \code{term}, \code{truncation_lower},
 \code{truncation_upper}, \code{bias} (ETA.Bias), \code{mc_se} (the Monte Carlo standard
-error), and \code{boot_mean} (the mean bootstrap estimate), in that order. \code{term}
+error of the bias), \code{boot_mean} (the mean bootstrap estimate), \code{boot_sd}
+(the standard deviation of the bootstrap estimates), and \code{bias_to_sd} (the
+bias divided by \code{boot_sd}), in that order. \code{term}
 names the estimand contrast as \verb{<level> - <reference level>}, so an exposure
 coded 0/1 has the single term \code{"1 - 0"}; for a continuous exposure it names
 a working-model coefficient instead. A continuous run has no lower cap to
@@ -158,8 +160,8 @@ list of bootstrap-estimate vectors, one per row of \verb{@results}).
 any reported row was formed from; a run that dropped none omits the column.
 A single-term estimand adds \code{truth}; an estimand of more than one term has
 no single truth, so it reports \code{n_terms} in its place. A one-row result then
-adds \code{bias} and \code{mc_se}, while a result of more rows replaces those two with
-\code{n_levels}, \code{bias_min}, and \code{bias_max}. The row count is what decides this,
+adds \code{bias}, \code{mc_se}, \code{boot_sd}, and \code{bias_to_sd}, while a result of more
+rows replaces those four with \code{n_levels}, \code{bias_min}, and \code{bias_max}. The row count is what decides this,
 not the argument used, so a length-one \code{truncation_grid} takes the one-row
 form.
 }
@@ -244,6 +246,17 @@ Monte Carlo standard error is the standard deviation of the bootstrap
 estimates divided by the square root of the number of retained draws. A
 bootstrap draw whose estimate is non-finite carries no information, and is
 dropped with a warning before the summaries are formed.
+
+The two spreads answer different questions. The Monte Carlo standard error
+is the simulation error of the bias estimate itself: it says how precisely
+\code{n_boot} draws measured the bias, and it shrinks toward zero as \code{n_boot}
+grows, so a bias many Monte Carlo standard errors from zero is real but not
+necessarily large. The bootstrap standard deviation, \code{boot_sd}, is the spread
+of the estimator under the fitted mechanism, its standard error at this
+sample size, and it does not shrink with \code{n_boot}. Petersen et al. (2012)
+read the bias against that standard error. A bias that is small beside it
+barely moves the coverage of a confidence interval, while one of comparable
+size does, so \code{bias_to_sd} reports \code{bias / boot_sd} beside the bias.
 
 What a \code{truncation_grid} entry \eqn{g} truncates also follows the exposure
 type. At two levels it bounds the fitted propensity into \eqn{[g, 1 - g]}: the

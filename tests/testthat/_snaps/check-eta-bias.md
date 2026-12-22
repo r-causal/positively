@@ -65,7 +65,7 @@
       Estimator: ipw
       Bootstrap draws: 50
       Truth: 0.623
-      ETA.Bias: -0.003 (MC SE 0.022)
+      ETA.Bias: -0.003 (MC SE 0.022; -0.02 bootstrap SDs)
 
 # the truncation-sweep print method is stable
 
@@ -80,7 +80,7 @@
       Bootstrap draws: 50
       Truth: 1.064
       Truncation levels: 3
-      ETA.Bias: 0.239 to 0.748
+      ETA.Bias: 0.239 to 0.748 (0.72 to 4.04 bootstrap SDs)
 
 # the input and exposure validation messages are stable
 
@@ -216,7 +216,7 @@
     Code
       writeLines(diagnostic_headline(res))
     Output
-      ipw estimator against a truth of 0.623; ETA.Bias -0.003 (MC SE 0.022) from 50 bootstrap draws
+      ipw estimator against a truth of 0.623; ETA.Bias -0.003 (MC SE 0.022; -0.02 bootstrap SDs) from 50 bootstrap draws
 
 # a three-level exposure without nnet aborts
 
@@ -268,8 +268,8 @@
       Estimator: ipw
       Bootstrap draws: 50
       Estimand terms: 2
-      ETA.Bias (b - a): 0.093 (MC SE 0.066)
-      ETA.Bias (c - a): 0.142 (MC SE 0.065)
+      ETA.Bias (b - a): 0.093 (MC SE 0.066; 0.2 bootstrap SDs)
+      ETA.Bias (c - a): 0.142 (MC SE 0.065; 0.31 bootstrap SDs)
 
 # the continuous print method is stable
 
@@ -283,7 +283,7 @@
       Estimator: ipw
       Bootstrap draws: 30
       Truth: 0.945
-      ETA.Bias: 0.213 (MC SE 0.034)
+      ETA.Bias: 0.213 (MC SE 0.034; 1.13 bootstrap SDs)
 
 # the continuous guard messages are stable
 
@@ -312,6 +312,13 @@
       Error in `check_eta_bias()`:
       ! `reference_level` names the level every contrast is taken against, which a continuous exposure does not have.
       i A continuous estimand is the coefficient set of the working model set by `msm_formula`.
+
+# the infinite weight variance note is stable
+
+    Code
+      res <- fit_eta(data, "ipw", exposure_type = "continuous", n_boot = 5)
+    Message
+      i The stabilized weights have no finite variance under the fitted treatment mechanism: the marginal variance of the exposure, 3.05, is at least twice the conditional variance, 1.13. Uncapped inverse probability weighting estimates are heavy-tailed, so their bias and spread settle slowly as `n_boot` grows; a `truncation_grid` level caps the weight.
 
 # the function-estimator argument messages are stable
 
@@ -392,12 +399,5 @@
       Estimator: cbps
       Bootstrap draws: 10
       Truth: 0.581
-      ETA.Bias: -0.331 (MC SE 0)
-
-# the infinite weight variance note is stable
-
-    Code
-      res <- fit_eta(data, "ipw", exposure_type = "continuous", n_boot = 5)
-    Message
-      i The stabilized weights have no finite variance under the fitted treatment mechanism: the marginal variance of the exposure, 3.05, is at least twice the conditional variance, 1.13. Uncapped inverse probability weighting estimates are heavy-tailed, so their bias and spread settle slowly as `n_boot` grows; a `truncation_grid` level caps the weight.
+      ETA.Bias: -0.331 (MC SE 0; -Inf bootstrap SDs)
 
