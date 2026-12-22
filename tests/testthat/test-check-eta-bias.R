@@ -2367,9 +2367,10 @@ test_that("summary() follows the multi-term glance() shape", {
 
 # ---- Continuous exposures ---------------------------------------------------
 # A continuous exposure has no levels to contrast, so the estimand is the
-# coefficient set of a marginal structural model read over a grid of exposure
-# deciles: one term by default, since the default working model is linear in the
-# exposure. The treatment mechanism is a linear model and the estimator's weight
+# coefficient set of a marginal structural model, the projection of the
+# counterfactual mean curve onto the working model under the normal marginal of
+# the exposure: one term by default, since the default working model is linear
+# in the exposure. The treatment mechanism is a linear model and the estimator's weight
 # is the stabilized density ratio f(A) / f(A | W), so truncation caps a weight
 # rather than bounding a probability, and the arguments that name a probability
 # bound or a reference level have nothing to act on.
@@ -2442,10 +2443,6 @@ test_that("the stabilized weights match propensity::wt_ate()", {
 
   internal <- eta_stabilized_weights(a, fitted, sigma)
 
-  # propensity forms the reciprocal of the conditional density and then
-  # multiplies by the marginal one, where the single quotient is the natural
-  # spelling, so the two agree to floating-point tolerance rather than bit for
-  # bit.
   # This design has marginal variance above twice the conditional variance, so
   # propensity informs that the stabilized weights have no finite variance. The
   # comparison here is of the weights themselves, so only that notice is
@@ -2459,6 +2456,10 @@ test_that("the stabilized weights match propensity::wt_ate()", {
     ),
     classes = "propensity_density_variance_message"
   )
+  # propensity forms the reciprocal of the conditional density and then
+  # multiplies by the marginal one, where the single quotient is the natural
+  # spelling, so the two agree to floating-point tolerance rather than bit for
+  # bit.
   expect_equal(internal, as.numeric(external))
 })
 
@@ -2491,12 +2492,12 @@ test_that("the default working model is linear in the exposure", {
   expect_identical(names(renamed@truth), "dose")
 })
 
-test_that("truth is the working model's projection over the exposure deciles", {
+test_that("truth is the working model's projection under the normal marginal", {
   local_quiet()
   # A quadratic outcome model curves the counterfactual surface, so projecting
-  # it onto a linear working model depends on where the surface is read. Under a
-  # linear outcome model every grid returns the same slope and this would pin
-  # nothing.
+  # it onto a linear working model depends on the weight the projection puts on
+  # each exposure value. Under a linear outcome model every weighting returns
+  # the same slope and this would pin nothing.
   data <- sim_eta_continuous(n = 400, conditional_sd = 1.5, seed = 3)
   data$y <- data$y + 0.8 * data$a^2
   res <- fit_eta(
@@ -2507,27 +2508,107 @@ test_that("truth is the working model's projection over the exposure deciles", {
     n_boot = 20
   )
 
+  # The stabilized weight reweights the bootstrap world to the normal marginal
+  # whose mean and variance are those of the drawn exposure. Under the fitted
+  # linear treatment model those are the mean and maximum-likelihood variance of
+  # the observed exposure. The counterfactual mean curve is c0 + c1 a + c2 a^2,
+  # and the least-squares slope of a quadratic under a normal law with mean mu
+  # is c1 + 2 c2 mu, however wide that law is.
   fit <- stats::glm(y ~ a + I(a^2) + x1 + x2, data = data)
-  grid <- unique(unname(stats::quantile(
-    data$a,
-    probs = seq(0.1, 0.9, by = 0.1),
-    type = 7
-  )))
-  surface <- vapply(
-    grid,
-    function(value) {
-      at_value <- data
-      at_value$a <- value
-      mean(stats::predict(fit, newdata = at_value, type = "response"))
-    },
-    numeric(1)
-  )
-  design <- cbind(1, grid)
-  # Equal weights over a quantile grid weight by the marginal density of the
-  # exposure, which is the standard choice of working-model weighting.
-  projection <- drop(solve(crossprod(design), crossprod(design, surface)))
+  coefficients <- stats::coef(fit)
+  expected <- coefficients[["a"]] + 2 * coefficients[["I(a^2)"]] * mean(data$a)
 
-  expect_equal(unname(res@truth), projection[[2]])
+  expect_equal(unname(res@truth), expected)
+})
+
+test_that("truth matches the projection computed by numerical integration", {
+  local_quiet()
+  # A logistic outcome model has a counterfactual mean curve with no closed-form
+  # projection, so the truth is checked against the normal equations integrated
+  # numerically under the normal marginal of the exposure.
+  withr::local_seed(42)
+  n <- 500
+  w <- stats::rnorm(n)
+  a <- 0.5 * w + stats::rnorm(n)
+  y <- stats::rbinom(n, 1L, stats::plogis(-1 + 1.5 * a + 0.5 * w))
+  data <- data.frame(a = a, y = y, w = w)
+  res <- withr::with_seed(
+    1,
+    check_eta_bias(
+      data,
+      a,
+      y,
+      w,
+      estimator = "gcomp",
+      exposure_type = "continuous",
+      n_boot = 2
+    )
+  )
+
+  fit <- stats::glm(y ~ a + w, family = stats::binomial(), data = data)
+  beta <- stats::coef(fit)
+  curve <- function(values) {
+    vapply(
+      values,
+      function(value) {
+        mean(stats::plogis(beta[[1]] + beta[[2]] * value + beta[[3]] * w))
+      },
+      numeric(1)
+    )
+  }
+  centre <- mean(a)
+  spread <- sqrt(mean((a - centre)^2))
+  integral <- function(f) {
+    stats::integrate(
+      function(value) f(value) * stats::dnorm(value, centre, spread),
+      -Inf,
+      Inf,
+      rel.tol = 1e-10
+    )$value
+  }
+  gram <- matrix(
+    c(1, centre, centre, integral(function(value) value^2)),
+    nrow = 2
+  )
+  moments <- c(integral(curve), integral(function(value) value * curve(value)))
+  expected <- solve(gram, moments)[[2]]
+
+  expect_equal(unname(res@truth), expected, tolerance = 1e-6)
+})
+
+test_that("ipw is unbiased for the continuous truth when positivity holds", {
+  local_quiet()
+  # The exposure is independent of the covariate, so there is no positivity
+  # problem at all, and the logistic outcome model makes the counterfactual mean
+  # curve nonlinear in the exposure. The truth has to be the projection the
+  # stabilized-weight estimator targets, or the gap between two definitions of
+  # the estimand is reported as bias.
+  withr::local_seed(42)
+  n <- 2000
+  w <- stats::rnorm(n)
+  a <- stats::rnorm(n)
+  y <- stats::rbinom(n, 1L, stats::plogis(-1 + 1.5 * a + 0.5 * w))
+  data <- data.frame(a = a, y = y, w = w)
+  fit <- function(estimator) {
+    withr::with_seed(
+      1,
+      check_eta_bias(
+        data,
+        a,
+        y,
+        w,
+        estimator = estimator,
+        exposure_type = "continuous",
+        n_boot = 200
+      )
+    )
+  }
+  ipw <- fit("ipw")
+  gcomp <- fit("gcomp")
+
+  expect_identical(ipw@truth, gcomp@truth)
+  expect_lt(abs(bias_of(ipw)), 3 * mc_se_of(ipw))
+  expect_lt(abs(bias_of(gcomp)), 3 * mc_se_of(gcomp))
 })
 
 test_that("msm_formula replaces the working model and its terms", {
@@ -2765,6 +2846,48 @@ test_that("the continuous guard messages are stable", {
   expect_snapshot_abort(
     check_eta_bias(data, a, y, c(x1, x2), reference_level = 0, n_boot = 10),
     class = "positively_args_error"
+  )
+})
+
+test_that("an uncapped ipw run notes weights with no finite variance", {
+  withr::local_options(positively.quiet = FALSE)
+  # A conditional standard deviation of 1 against a marginal variance near 3
+  # puts the marginal variance past twice the conditional one, where the
+  # stabilized normal density ratio has no finite second moment.
+  sharp <- sim_eta_continuous(n = 200, conditional_sd = 1, seed = 1)
+  expect_message(
+    fit_eta(sharp, "ipw", exposure_type = "continuous", n_boot = 5),
+    "no finite variance"
+  )
+
+  # G-computation reads no weight, and a cap at every level bounds the weight,
+  # so neither has a heavy-tailed weight to report.
+  expect_no_message(
+    fit_eta(sharp, "gcomp", exposure_type = "continuous", n_boot = 5)
+  )
+  expect_no_message(
+    fit_eta(
+      sharp,
+      "ipw",
+      exposure_type = "continuous",
+      truncation_grid = 0.05,
+      n_boot = 5
+    )
+  )
+
+  # A conditional standard deviation of 3 leaves the marginal variance near 11,
+  # well under twice the conditional variance of 9.
+  wide <- sim_eta_continuous(n = 200, conditional_sd = 3, seed = 1)
+  expect_no_message(
+    fit_eta(wide, "ipw", exposure_type = "continuous", n_boot = 5)
+  )
+})
+
+test_that("the infinite weight variance note is stable", {
+  withr::local_options(positively.quiet = FALSE)
+  data <- sim_eta_continuous(n = 200, conditional_sd = 1, seed = 1)
+  expect_snapshot(
+    res <- fit_eta(data, "ipw", exposure_type = "continuous", n_boot = 5)
   )
 })
 
