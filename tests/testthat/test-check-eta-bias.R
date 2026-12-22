@@ -3364,6 +3364,144 @@ test_that("the continuous ETA bias sweep renders as expected", {
   )
 })
 
+# ---- User formulas --------------------------------------------------------
+# A user formula is evaluated the way stats::lm() evaluates it. A term that
+# computes a basis from the data, such as ns(), poly(), or scale(), keeps the
+# basis the observed fit built when it predicts at other rows, as predict()
+# does, and a discrete exposure enters a user outcome formula as supplied rather
+# than as the codes the treatment model is fitted on.
+
+test_that("predictions at resampled rows keep the observed fit's basis", {
+  withr::local_seed(3)
+  n <- 150
+  w <- stats::rexp(n)
+  a <- 0.5 * w + stats::rnorm(n)
+  y <- a * w^2 + stats::rnorm(n)
+  data <- data.frame(a = a, y = y, w = w)
+  spec <- eta_spec(data$a, "continuous", exposure_name = "a")
+  idx <- sample.int(n, n, replace = TRUE)
+  values <- stats::rnorm(n)
+  newdata <- data.frame(a = values, w = data$w[idx])
+
+  # Rebuilding any of these bases on the resampled rows would move the knots,
+  # the orthogonalization, or the centring, and apply the observed coefficients
+  # to a different basis.
+  forms <- list(
+    y ~ a * splines::ns(w, 3),
+    y ~ a + stats::poly(w, 2),
+    y ~ a * scale(w)
+  )
+  for (form in forms) {
+    formulas <- resolve_eta_formulas(NULL, form, "a", "y", "w")
+    fitters <- eta_fitters_formula(
+      data["w"],
+      "a",
+      "y",
+      stats::gaussian(),
+      formulas,
+      spec
+    )
+    observed <- fitters$observed(data$a, data$y)
+    expected <- stats::predict(stats::lm(form, data = data), newdata = newdata)
+    expect_equal(observed$predict_at(idx, values), unname(expected))
+  }
+})
+
+test_that("a data-dependent basis of a continuous exposure is supported", {
+  local_quiet()
+  data <- sim_eta_continuous(n = 300, conditional_sd = 1.5, seed = 3)
+  data$y <- data$y + 0.5 * data$a^2
+  fit <- function(formula) {
+    fit_eta(
+      data,
+      "gcomp",
+      exposure_type = "continuous",
+      outcome_formula = formula,
+      n_boot = 10
+    )
+  }
+  raw <- fit(y ~ a + I(a^2) + x1 + x2)
+  orthogonal <- fit(y ~ stats::poly(a, 2) + x1 + x2)
+
+  # The two outcome models span the same columns, so once each prediction
+  # reuses the basis its own fit built they make the same predictions, and the
+  # truth and every bootstrap estimate agree.
+  expect_equal(orthogonal@truth, raw@truth)
+  expect_equal(orthogonal@boot_estimates, raw@boot_estimates)
+})
+
+test_that("a data-dependent working-model basis is fixed at the observed exposure", {
+  local_quiet()
+  data <- sim_eta_continuous(n = 300, conditional_sd = 1.5, seed = 3)
+  fit <- function(msm_formula) {
+    fit_eta(
+      data,
+      "ipw",
+      exposure_type = "continuous",
+      msm_formula = msm_formula,
+      n_boot = 10
+    )
+  }
+  linear <- fit(~a)
+  scaled <- fit(~ scale(a))
+
+  # scale() centres and scales by the observed exposure. Holding that fixed
+  # across the quadrature nodes and every bootstrap draw makes the scaled slope
+  # the linear one times the standard deviation of the observed exposure,
+  # in the truth and in every draw alike.
+  spread <- stats::sd(data$a)
+  expect_equal(unname(scaled@truth), unname(linear@truth) * spread)
+  expect_equal(
+    scaled@boot_estimates[[1]],
+    linear@boot_estimates[[1]] * spread
+  )
+})
+
+test_that("a user outcome formula reads a discrete exposure as supplied", {
+  local_quiet()
+  data <- sim_eta_good(n = 300, seed = 1)
+  data$a <- data$a + 1
+  formula <- y ~ I(a == 2) + x1 + x2
+  res <- fit_eta(data, "gcomp", outcome_formula = formula, n_boot = 10)
+
+  # The exposure is coded 1 and 2, so a term written in that coding picks out
+  # the second level exactly as lm() reads it.
+  expected <- stats::coef(stats::lm(formula, data = data))[["I(a == 2)TRUE"]]
+  expect_equal(unname(res@truth), expected)
+
+  # A character exposure is read by its labels.
+  data$a <- ifelse(data$a == 2, "treated", "control")
+  labelled <- fit_eta(
+    data,
+    "gcomp",
+    outcome_formula = y ~ I(a == "treated") + x1 + x2,
+    n_boot = 10
+  )
+  expect_equal(unname(labelled@truth), expected)
+  expect_identical(labelled@results$term, "treated - control")
+})
+
+test_that("a user outcome formula reads a numeric exposure of three levels linearly", {
+  local_quiet()
+  skip_if_not_installed("nnet")
+  data <- sim_eta_categorical(n = 300, seed = 1)
+  data$a <- as.integer(data$a) - 1
+  formula <- y ~ a + x1 + x2
+  res <- fit_eta(
+    data,
+    "gcomp",
+    exposure_type = "categorical",
+    outcome_formula = formula,
+    n_boot = 10
+  )
+
+  # A numeric exposure in a user formula is the number lm() sees, so the
+  # outcome model is linear in it and the contrast of level 2 against level 0 is
+  # twice that of level 1.
+  slope <- stats::coef(stats::lm(formula, data = data))[["a"]]
+  expect_equal(unname(res@truth), c(slope, 2 * slope))
+})
+
 # ---- Function-valued estimators ---------------------------------------------
 # `estimator` also takes an estimator of the caller's own: a bare function, or a
 # named length-one list whose name labels it. The function is handed one
