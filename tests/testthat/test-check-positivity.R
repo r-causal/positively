@@ -456,6 +456,9 @@ test_that("the container metadata agrees with every child's", {
 # ---- Child alerts and failures --------------------------------------------
 
 test_that("a child informational alert survives composition", {
+  # Without lpSolve the extrapolation child announces its skipped hull test as
+  # well, which this assertion is not written to expect.
+  skip_if_not_installed("lpSolve")
   withr::local_options(
     positively.quiet = FALSE,
     positively.gower_chunk_threshold = 20
@@ -1604,6 +1607,7 @@ test_that("an empty container says there is nothing to plot", {
 
 test_that("a named diagnostic takes its own arguments", {
   local_quiet()
+  skip_if_not_installed("lpSolve")
   container <- plot_container()
 
   # The argument reaches the child rather than being dropped, so the view it

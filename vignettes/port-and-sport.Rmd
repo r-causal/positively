@@ -32,7 +32,10 @@ sequential extension `check_port_seq()` for treatment regimes over time.
 
 ```{r setup, message = FALSE}
 library(positively)
-library(dplyr)
+knitr::opts_chunk$set(eval = requireNamespace("dplyr", quietly = TRUE))
+if (requireNamespace("dplyr", quietly = TRUE)) {
+  library(dplyr)
+}
 ```
 
 We use the two simulated datasets that positively provides. `pos_violations`

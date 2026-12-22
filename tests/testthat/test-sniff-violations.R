@@ -87,6 +87,9 @@ port_censoring_finding <- function() {
 # unit while 19 fall outside the opposite hull, so both readings fire and they
 # disagree about which units they name.
 extrapolation_finding <- function(hull = TRUE) {
+  if (hull) {
+    skip_if_not_installed("lpSolve")
+  }
   check_extrapolation(
     dgp_good_positivity(n = 400, seed = 1),
     exposure,
@@ -100,6 +103,9 @@ extrapolation_finding <- function(hull = TRUE) {
 # opposite hull. Under `hull = FALSE` the hull reading has nothing to say
 # either, which is the run on which the diagnostic found nothing at all.
 extrapolation_hull_only <- function(hull = TRUE) {
+  if (hull) {
+    skip_if_not_installed("lpSolve")
+  }
   check_extrapolation(
     dgp_structural_subgroup(n = 200, seed = 3),
     exposure,

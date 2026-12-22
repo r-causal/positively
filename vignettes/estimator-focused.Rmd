@@ -34,7 +34,10 @@ trained.
 
 ```{r setup, message = FALSE}
 library(positively)
-library(dplyr)
+knitr::opts_chunk$set(eval = requireNamespace("dplyr", quietly = TRUE))
+if (requireNamespace("dplyr", quietly = TRUE)) {
+  library(dplyr)
+}
 ```
 
 Both examples use `pos_violations`, the simulated dataset described in
@@ -264,7 +267,7 @@ Past two levels the treatment mechanism is a multinomial logit, fitted with the
 nnet package and refit on every bootstrap draw. The chunks in this section are
 gated on nnet being installed, so the vignette builds either way.
 
-```{r dose-ipw, eval = requireNamespace("nnet", quietly = TRUE)}
+```{r dose-ipw, eval = requireNamespace("dplyr", quietly = TRUE) && requireNamespace("nnet", quietly = TRUE)}
 set.seed(1)
 dose_ipw <- check_eta_bias(
   dose_data,
@@ -291,7 +294,7 @@ applies no upper bound. The paragraph on truncation below unpacks that.
 G-computation, which never divides by the fitted probabilities, sits within two
 Monte Carlo standard errors of zero on both terms.
 
-```{r dose-gcomp, eval = requireNamespace("nnet", quietly = TRUE), message = FALSE}
+```{r dose-gcomp, eval = requireNamespace("dplyr", quietly = TRUE) && requireNamespace("nnet", quietly = TRUE), message = FALSE}
 set.seed(1)
 dose_gcomp <- check_eta_bias(
   dose_data,
@@ -314,7 +317,7 @@ The `type = "bootstrap"` plot gives each term its own row of facets, marked with
 the truth that term is aimed at. The two distributions sit differently against
 their dashed lines, which is the same reading the table gives.
 
-```{r dose-bootstrap, eval = requireNamespace("nnet", quietly = TRUE), fig.alt = "Histograms of bootstrap estimates for the inverse-probability-weighting estimator, one row per contrast. The low versus none row is a tall peak centered on its dashed truth line, and the high versus none row sits to the right of its dashed line with a long left tail."}
+```{r dose-bootstrap, eval = requireNamespace("dplyr", quietly = TRUE) && requireNamespace("nnet", quietly = TRUE), fig.alt = "Histograms of bootstrap estimates for the inverse-probability-weighting estimator, one row per contrast. The low versus none row is a tall peak centered on its dashed truth line, and the high versus none row sits to the right of its dashed line with a long left tail."}
 autoplot(dose_ipw, type = "bootstrap")
 ```
 
@@ -333,7 +336,7 @@ no upper bound to apply, which is why `truncation_upper` is missing. A grid
 entry has to sit below `1 / k` for an exposure with `k` levels, since `k`
 coordinates pinned at `1 / k` already fill the simplex.
 
-```{r dose-sweep, eval = requireNamespace("nnet", quietly = TRUE), message = FALSE}
+```{r dose-sweep, eval = requireNamespace("dplyr", quietly = TRUE) && requireNamespace("nnet", quietly = TRUE), message = FALSE}
 set.seed(1)
 dose_sweep <- check_eta_bias(
   dose_data,
@@ -353,7 +356,7 @@ the truncation rule charges almost all of its bias to the contrast that was
 already the weakest. The Monte Carlo standard error falls on both terms, the
 variance side of the same tradeoff the binary sweep showed.
 
-```{r dose-sweep-plot, eval = requireNamespace("nnet", quietly = TRUE), fig.alt = "ETA.Bias against the truncation lower bound with one line per contrast. The high versus none line rises steeply from about three tenths to about one and a third, while the low versus none line stays close to zero across the whole grid."}
+```{r dose-sweep-plot, eval = requireNamespace("dplyr", quietly = TRUE) && requireNamespace("nnet", quietly = TRUE), fig.alt = "ETA.Bias against the truncation lower bound with one line per contrast. The high versus none line rises steeply from about three tenths to about one and a third, while the low versus none line stays close to zero across the whole grid."}
 autoplot(dose_sweep, type = "sweep")
 ```
 

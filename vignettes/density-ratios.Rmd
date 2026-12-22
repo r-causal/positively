@@ -128,7 +128,7 @@ The mean now prints below one. The proportion of exact-zero ratios is reported
 as the `prop_zero` statistic, which the long summary from `tidy()` exposes
 directly.
 
-```{r degenerate-tidy}
+```{r degenerate-tidy, eval = requireNamespace("dplyr", quietly = TRUE)}
 tidy(check_density_ratios(degenerate)) |>
   dplyr::filter(statistic == "prop_zero")
 ```

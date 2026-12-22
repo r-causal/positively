@@ -33,7 +33,10 @@ a different geometry of violation.
 
 ```{r setup, message = FALSE}
 library(positively)
-library(dplyr)
+knitr::opts_chunk$set(eval = requireNamespace("dplyr", quietly = TRUE))
+if (requireNamespace("dplyr", quietly = TRUE)) {
+  library(dplyr)
+}
 ```
 
 positively includes `pos_violations_long`, a simulated wide-format longitudinal
