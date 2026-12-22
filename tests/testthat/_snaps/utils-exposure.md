@@ -3,7 +3,7 @@
     Code
       exposure_type <- detect_exposure_type(c(0, 1, 0, 1))
     Message
-      i Treating `.exposure` as binary
+      i Treating `.exposure` as binary. Set `exposure_type` explicitly to override.
 
 # resolve_exposure_type() errors point at the calling function
 

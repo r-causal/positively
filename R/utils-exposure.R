@@ -60,7 +60,10 @@ detect_exposure_type <- function(
   )
 
   if (announce) {
-    alert_info("Treating {.arg {arg}} as {exposure_type}")
+    alert_info(
+      "Treating {.arg {arg}} as {exposure_type}. Set {.arg exposure_type} \\
+       explicitly to override."
+    )
   }
 
   exposure_type
