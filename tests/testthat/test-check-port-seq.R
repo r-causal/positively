@@ -1348,6 +1348,69 @@ test_that("the untreated level is the first factor level, not the sorted label",
   expect_identical(as.integer(time2_max_n), as.integer(followers_t2))
 })
 
+# ---- Non-syntactic column names -------------------------------------------
+
+# Syntactic stand-ins for names that are not syntactic R, among them exposure
+# names, which reach the later conditioning sets as covariates.
+nonsyntactic_names <- c(
+  v_mass = "body mass",
+  v_log = "log(x)",
+  v_ab = "a-b",
+  v_lt = "x<y",
+  v_a1 = "a (1)",
+  v_a2 = "a (2)"
+)
+
+rename_nonsyntactic <- function(data) {
+  matched <- names(data) %in% names(nonsyntactic_names)
+  names(data)[matched] <- nonsyntactic_names[names(data)[matched]]
+  data
+}
+
+restore_nonsyntactic <- function(text) {
+  for (name in names(nonsyntactic_names)) {
+    text <- gsub(name, nonsyntactic_names[[name]], text, fixed = TRUE)
+  }
+  text
+}
+
+test_that("non-syntactic names give the results of syntactic ones", {
+  local_quiet()
+  withr::local_seed(3)
+  n <- 1500
+  data <- tibble::tibble(
+    v_mass = stats::rnorm(n, 25, 4),
+    v_log = stats::runif(n, 1, 10),
+    v_ab = factor(sample(c("p", "q", "r"), n, replace = TRUE)),
+    v_lt = stats::rnorm(n)
+  )
+  data$v_a1 <- stats::rbinom(n, 1L, ifelse(data$v_mass > 29, 0.01, 0.3))
+  data$v_a2 <- data$v_a1
+  followers <- data$v_a1 == 0
+  p2 <- ifelse(data$v_ab == "r", 0, 0.4)
+  data$v_a2[followers] <- stats::rbinom(sum(followers), 1L, p2[followers])
+
+  syntactic <- check_port_seq(
+    data,
+    c(v_a1, v_a2),
+    list(c(v_log, v_ab), c(v_lt)),
+    .baseline = v_mass
+  )
+  renamed <- check_port_seq(
+    rename_nonsyntactic(data),
+    c(`a (1)`, `a (2)`),
+    list(c(`log(x)`, `a-b`), c(`x<y`)),
+    .baseline = `body mass`
+  )
+
+  expected <- syntactic@results
+  expected$subgroup <- restore_nonsyntactic(expected$subgroup)
+  expected$description <- restore_nonsyntactic(expected$description)
+  expect_identical(renamed@results, expected)
+  expect_true(any(grepl("a-b=", renamed@results$description, fixed = TRUE)))
+  expect_true(any(grepl("body mass", renamed@results$description)))
+})
+
 # ---- Snapshots ------------------------------------------------------------
 
 test_that("the sequential print method is stable", {

@@ -178,6 +178,57 @@ test_that("auto detection reaches the same set on a factor covariate", {
   expect_identical(res@covariates, c("x1", "x2"))
 })
 
+test_that("non-syntactic names reach the composed diagnostics as columns", {
+  local_quiet()
+  withr::local_seed(5)
+  n <- 400
+  data <- tibble::tibble(
+    v_mass = stats::rnorm(n, 25, 4),
+    v_log = stats::runif(n, 1, 10),
+    v_ab = factor(sample(c("p", "q"), n, replace = TRUE))
+  )
+  data$dose <- 0.2 * data$v_mass + 2 * (data$v_ab == "q") + stats::rnorm(n)
+  renamed <- data
+  names(renamed) <- c("body mass", "log(x)", "a-b", "dose (mg)")
+
+  syntactic <- check_positivity(
+    data,
+    dose,
+    c(v_mass, v_log, v_ab),
+    diagnostics = c("port", "hdr"),
+    exposure_type = "continuous"
+  )
+  nonsyntactic <- check_positivity(
+    renamed,
+    `dose (mg)`,
+    c(`body mass`, `log(x)`, `a-b`),
+    diagnostics = c("port", "hdr"),
+    exposure_type = "continuous"
+  )
+
+  expected_port <- syntactic$port@results
+  for (pair in list(
+    c("v_mass", "body mass"),
+    c("v_log", "log(x)"),
+    c("v_ab", "a-b")
+  )) {
+    expected_port$subgroup <- gsub(
+      pair[[1]],
+      pair[[2]],
+      expected_port$subgroup,
+      fixed = TRUE
+    )
+    expected_port$description <- gsub(
+      pair[[1]],
+      pair[[2]],
+      expected_port$description,
+      fixed = TRUE
+    )
+  }
+  expect_identical(nonsyntactic$port@results, expected_port)
+  expect_equal(nonsyntactic$hdr@results, syntactic$hdr@results)
+})
+
 # ---- Explicit method selection --------------------------------------------
 
 test_that("an explicit diagnostics vector is honoured in order", {

@@ -1165,6 +1165,65 @@ test_that("descriptions collapse chained conditions to the binding bounds", {
   expect_true(all(counts["upper", ] <= 1))
 })
 
+# ---- Non-syntactic column names -------------------------------------------
+
+# Syntactic stand-ins for covariate names that are not syntactic R: one with a
+# space, one that parses as a call, one that parses as arithmetic, and one that
+# holds a comparison operator, which the rule text also uses.
+nonsyntactic_names <- c(
+  v_mass = "body mass",
+  v_log = "log(x)",
+  v_ab = "a-b",
+  v_lt = "x<y"
+)
+
+# Renames the syntactic stand-ins in `data` to their non-syntactic originals.
+rename_nonsyntactic <- function(data) {
+  matched <- names(data) %in% names(nonsyntactic_names)
+  names(data)[matched] <- nonsyntactic_names[names(data)[matched]]
+  data
+}
+
+# Rewrites the stand-ins in reported rule text to the non-syntactic names. The
+# stand-ins share no text with each other, the factor levels, or the numbers.
+restore_nonsyntactic <- function(text) {
+  for (name in names(nonsyntactic_names)) {
+    text <- gsub(name, nonsyntactic_names[[name]], text, fixed = TRUE)
+  }
+  text
+}
+
+sim_port_nonsyntactic <- function(n = 600, seed = 1) {
+  withr::local_seed(seed)
+  data <- tibble::tibble(
+    v_mass = stats::rnorm(n, 25, 4),
+    v_log = stats::runif(n, 1, 10),
+    v_ab = factor(sample(c("p", "q", "r"), n, replace = TRUE)),
+    v_lt = stats::rnorm(n)
+  )
+  ps <- ifelse(data$v_mass > 29, 0.01, ifelse(data$v_ab == "r", 0.97, 0.5))
+  data$exposure <- stats::rbinom(n, 1L, ps)
+  data
+}
+
+test_that("non-syntactic covariate names give the results of syntactic ones", {
+  local_quiet()
+  data <- sim_port_nonsyntactic()
+  syntactic <- check_port(data, exposure, c(v_mass, v_log, v_ab, v_lt))
+  renamed <- check_port(
+    rename_nonsyntactic(data),
+    exposure,
+    c(`body mass`, `log(x)`, `a-b`, `x<y`)
+  )
+
+  expected <- syntactic@results
+  expected$subgroup <- restore_nonsyntactic(expected$subgroup)
+  expected$description <- restore_nonsyntactic(expected$description)
+  expect_identical(renamed@results, expected)
+  expect_true(any(grepl("body mass", renamed@results$description)))
+  expect_true(any(grepl("a-b=r", renamed@results$description, fixed = TRUE)))
+})
+
 # ---- Reported rules ------------------------------------------------------
 
 # The number of rows of `data` a reported description selects. A description is

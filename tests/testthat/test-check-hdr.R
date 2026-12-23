@@ -524,6 +524,79 @@ test_that("check_hdr_seq() rejects missing values in a covariate or baseline", {
   )
 })
 
+# ---- Non-syntactic column names -------------------------------------------
+
+# Continuous doses over covariates whose names are not syntactic R: one with a
+# space, one that parses as a call, one that parses as arithmetic, and one that
+# holds a comparison operator. The exposures carry a space and parentheses too.
+sim_hdr_nonsyntactic <- function(n = 300, seed = 1) {
+  withr::local_seed(seed)
+  data <- tibble::tibble(
+    v_mass = stats::rnorm(n, 25, 4),
+    v_log = stats::runif(n, 1, 10),
+    v_ab = factor(sample(c("p", "q"), n, replace = TRUE)),
+    v_lt = stats::rnorm(n)
+  )
+  data$dose1 <- 0.2 * data$v_mass + 0.3 * data$v_log + stats::rnorm(n)
+  data$dose2 <- data$dose1 + (data$v_ab == "q") * 2 + stats::rnorm(n)
+  data
+}
+
+nonsyntactic_names <- c(
+  v_mass = "body mass",
+  v_log = "log(x)",
+  v_ab = "a-b",
+  v_lt = "x<y",
+  dose1 = "dose (t1)",
+  dose2 = "dose (t2)"
+)
+
+rename_nonsyntactic <- function(data) {
+  matched <- names(data) %in% names(nonsyntactic_names)
+  names(data)[matched] <- nonsyntactic_names[names(data)[matched]]
+  data
+}
+
+test_that("check_hdr() reads non-syntactic names as columns", {
+  local_quiet()
+  data <- sim_hdr_nonsyntactic()
+  values <- c(5, 8)
+  syntactic <- check_hdr(
+    data,
+    dose1,
+    c(v_mass, v_log, v_ab, v_lt),
+    values = values
+  )
+  renamed <- check_hdr(
+    rename_nonsyntactic(data),
+    `dose (t1)`,
+    c(`body mass`, `log(x)`, `a-b`, `x<y`),
+    values = values
+  )
+  expect_equal(generics::tidy(renamed), generics::tidy(syntactic))
+})
+
+test_that("check_hdr_seq() reads non-syntactic names as columns", {
+  local_quiet()
+  data <- sim_hdr_nonsyntactic()
+  values <- c(5, 8)
+  syntactic <- check_hdr_seq(
+    data,
+    c(dose1, dose2),
+    list(c(v_log, v_lt), c(v_ab)),
+    .baseline = v_mass,
+    values = values
+  )
+  renamed <- check_hdr_seq(
+    rename_nonsyntactic(data),
+    c(`dose (t1)`, `dose (t2)`),
+    list(c(`log(x)`, `x<y`), c(`a-b`)),
+    .baseline = `body mass`,
+    values = values
+  )
+  expect_equal(generics::tidy(renamed), generics::tidy(syntactic))
+})
+
 # ---- Declared exposure type ------------------------------------------------
 
 test_that("a declared continuous type runs the diagnostic on a coarse dose", {
