@@ -685,6 +685,27 @@ test_that("numeric-grid cutoffs are pinned across blocks and tied centers", {
   expect_snapshot_value(cutoffs, style = "deparse", tolerance = 1e-10)
 })
 
+test_that("the first grid is evaluated once for rows in more than one block", {
+  # Seven hundred rows make two blocks. The pass that orders the rows already
+  # evaluates every row on the first grid, so the blocks reuse those values
+  # rather than calling the density there again. The first grid's lowest value
+  # is never a midpoint, so its calls count the first-grid evaluations.
+  data <- withr::with_seed(7, data.frame(mu = stats::rnorm(700)))
+  lowest <- min(data$mu) - diff(range(data$mu))
+  calls <- 0L
+  est <- new_hdr_density(
+    fit = function(formula, data) list(),
+    density = function(state, a, newdata) {
+      if (identical(a, lowest)) {
+        calls <<- calls + 1L
+      }
+      stats::dnorm(a, newdata$mu, 0.5)
+    }
+  )
+  hdr_thresholds(est, list(), data, 0.9, data$mu)
+  expect_identical(calls, 2L)
+})
+
 test_that("numeric-grid cutoffs are pinned for one block of distinct means", {
   skip_on_cran()
   data <- withr::with_seed(6, {
