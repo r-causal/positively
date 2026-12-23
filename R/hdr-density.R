@@ -25,33 +25,38 @@ hdr_density <- new_class(
 
 #' Construct a conditional-density estimator for the HDR diagnostic
 #'
-#' `new_hdr_density()` is the developer constructor for the pluggable
-#' conditional-density contract used by [check_hdr()] and [check_hdr_seq()]. It
-#' packages three functions into an estimator object that the HDR non-overlap
-#' ratio of Bao and Schomaker (2025) is computed against. Supply an
-#' `hdr_threshold` to give a closed-form density cutoff, or leave it `NULL` to
-#' request the numeric-grid fallback.
+#' `new_hdr_density()` creates a conditional-density estimator for
+#' [check_hdr()] and [check_hdr_seq()], which compute the highest-density
+#' region (HDR) non-overlap ratio of Bao and Schomaker (2025). Supply functions
+#' to fit the model and evaluate its conditional density. You may also supply a
+#' function that calculates the HDR cutoff directly. Otherwise, the diagnostic
+#' estimates the cutoff numerically.
 #'
 #' @details
-#' The highest-density region (HDR) at a covariate profile \eqn{l} is the
-#' smallest set of exposure values that captures probability mass `mass` of the
-#' conditional density \eqn{f(a \mid l)}, namely
-#' \eqn{A_\alpha(l) = \{ a : f(a \mid l) \ge f_\alpha(l) \}}. An estimator
-#' therefore needs three pieces, which map to the three arguments:
+#' For a covariate profile \eqn{l}, the HDR contains exposure values whose
+#' conditional density \eqn{f(a \mid l)} is at least the cutoff
+#' \eqn{f_\alpha(l)}, namely
+#' \eqn{A_\alpha(l) = \{ a : f(a \mid l) \ge f_\alpha(l) \}}, where the
+#' cutoff is chosen so that the region contains probability `mass`. An
+#' estimator therefore has up to three pieces, which map to the three
+#' arguments:
 #'
 #' - `fit(formula, data)` fits the conditional-density model and returns any
 #'   fitted state as a list. `check_hdr()` builds `formula` as
 #'   `exposure ~ covariates`, with every name backquoted so that a column name
 #'   that is not syntactic R, such as `body mass`, is read as the column it
 #'   names, and passes the analysis `data`.
-#' - `density(state, a, newdata)` returns \eqn{\hat{f}(a \mid l)} for the
-#'   scalar or vector target `a`, recycled against the rows of `newdata`. It
-#'   receives the state from `fit()`.
+#' - `density(state, a, newdata)` evaluates the fitted conditional density
+#'   \eqn{\hat{f}(a \mid l)} at `a` for the covariate rows in `newdata`, using
+#'   the state from `fit()`. Return one density per row, in the same order. A
+#'   scalar `a` applies to every row. A vector of target values supplies the
+#'   corresponding target for each row. The numerical cutoff calculation can
+#'   call this function on subsets of the analysis data.
 #' - `hdr_threshold(state, newdata, mass)` returns the density cutoff
 #'   \eqn{f_\alpha(l_j)} whose HDR captures `mass`, one value per row of
 #'   `newdata`. When it is `NULL`, [check_hdr()] instead evaluates `density`
 #'   on a grid of exposure values and solves for each row's cutoff on that
-#'   grid, so the minimum contract is two functions.
+#'   grid, so only `fit` and `density` are required.
 #'
 #' Membership of a target `a` in the HDR at row \eqn{j} is the test
 #' \eqn{\hat{f}(a \mid l_j) \ge f_\alpha(l_j)}, and the non-overlap ratio
@@ -70,29 +75,26 @@ hdr_density <- new_class(
 #'   density \eqn{\hat{f}(a \mid l)} for target `a` over the rows of `newdata`.
 #' @param hdr_threshold An optional function of `(state, newdata, mass)`
 #'   returning the per-row density cutoff. `NULL` (the default) requests the
-#'   numeric-grid fallback. When it is `NULL`, [check_hdr()] evaluates `density`
-#'   on a grid of 1,024 exposure values spanning the observed exposure range
-#'   padded by its own width on each side, calling it once per grid value with
-#'   a single `a` and a block of at most 512 rows of `newdata`. It then refines
-#'   the grid wherever it does not resolve the density: it evaluates `density`
-#'   at the midpoint of each grid interval, and splits again every interval
-#'   whose midpoint density departs from the straight line between its ends by
-#'   enough to misread a share of about \eqn{10^{-5}} of some row's mass. A
-#'   narrow bump, including one that falls between two grid values, is split
-#'   until it is resolved, while smooth stretches stop at once. Each cutoff is
-#'   then solved exactly for the density read as straight lines between grid
-#'   values, which holds the implied coverage to within a few ten-thousandths
-#'   of `mass` for a resolved density. Each block of rows is refined on a grid
-#'   of its own, capped at 16,384 points, and with more than one block the rows
-#'   are grouped by where their density lies, so memory stays bounded while the
-#'   number of calls grows with the number of blocks. When the cap stops a
-#'   block's grid short, the misreading on the intervals it left whole is
-#'   carried into an estimate of each cutoff's coverage error, and a warning of
-#'   class `positively_hdr_resolution_warning` reports the rows whose coverage
-#'   may be off by more than 0.001. A bump narrower than about a twentieth of
-#'   the first grid's step can fall between the grid values and the first
-#'   midpoints, where it reads as nearly zero, and go unseen, so supply a
-#'   closed-form `hdr_threshold` for such estimators.
+#'   numeric approximation. When it is `NULL`, the function approximates the
+#'   conditional density on an adaptive grid. It starts with 1,024 exposure
+#'   values spanning the observed exposure range padded by its own width on
+#'   each side, calling `density` once per grid value with a single `a` and a
+#'   block of at most 512 rows of `newdata`. It then evaluates `density` at the
+#'   midpoint of each grid interval and splits again every interval whose
+#'   midpoint density departs from the straight line between its ends by enough
+#'   to change about \eqn{10^{-5}} of some row's probability mass. Each block
+#'   of rows is refined on a grid of its own, capped at 16,384 points, and with
+#'   more than one block the rows are grouped by where their density lies, so
+#'   memory stays bounded while the number of calls grows with the number of
+#'   blocks. The cutoff is calculated exactly for the piecewise-linear
+#'   approximation to the density, not for the supplied density itself. Narrow
+#'   peaks can be missed, particularly when they fall between the initial
+#'   evaluation points: a peak narrower than about a twentieth of the initial
+#'   grid step can appear nearly zero at every evaluated point. When the cap
+#'   stops a block's refinement, a warning of class
+#'   `positively_hdr_resolution_warning` identifies rows whose estimated
+#'   coverage error exceeds 0.001. Supply an analytic `hdr_threshold` when
+#'   possible.
 #' @param label A single string naming the estimator, stored on the object and
 #'   reported by the [check_hdr()] result. Defaults to `"custom"`.
 #'
@@ -158,11 +160,11 @@ new_hdr_density <- function(
 
 #' The default normal conditional-density estimator for HDR non-overlap
 #'
-#' `hdr_density_normal()` builds the default conditional-density estimator used
-#' by [check_hdr()] and [check_hdr_seq()]. It fits a linear model of the
-#' exposure on the covariates, treats the conditional density as Gaussian with
-#' the model's residual standard deviation, and supplies a closed-form HDR
-#' threshold.
+#' `hdr_density_normal()` constructs the default conditional-density estimator
+#' for highest-density region (HDR) non-overlap in [check_hdr()] and
+#' [check_hdr_seq()]. It fits a normal linear model of the exposure on the
+#' covariates with a common residual standard deviation and supplies a
+#' closed-form HDR threshold.
 #'
 #' @details
 #' The estimator fits `lm(exposure ~ covariates)`, recovering fitted means
@@ -177,12 +179,10 @@ new_hdr_density <- function(
 #' \eqn{|a - \hat{\mu}(l)| \le z\,\hat{\sigma}}, and the non-overlap ratio at
 #' `a` is the fraction of fitted means more than \eqn{z\,\hat{\sigma}} from `a`.
 #'
-#' Because the working model is a single Gaussian, this estimator detects
-#' mean-shift support gaps, where a stratum's supported dose moves away from a
-#' target, but not multimodal gaps: a hole between two modes of the true
-#' conditional density is filled by the fitted normal and reported as
-#' supported. Supply a flexible estimator through [new_hdr_density()] when
-#' multimodal structure is expected.
+#' Because the working model is a single Gaussian, this estimator can represent
+#' changes in the conditional mean, but its HDR is a single interval, so it can
+#' obscure gaps between modes of a multimodal conditional distribution.
+#' Consider [new_hdr_density()] when such gaps are plausible.
 #'
 #' @return An `hdr_density` estimator object.
 #'
@@ -279,7 +279,7 @@ hdr_thresholds <- function(
 #' The rows are taken in blocks of at most `hdr_grid_block_rows`, and each block
 #' is refined on a grid of its own, so the grid's memory stays bounded however
 #' many rows there are while every block keeps the full point cap. With more
-#' than one block, the rows are first ordered by the centre of their density on
+#' than one block, the rows are first ordered by the center of their density on
 #' the first grid, so that the rows of a block need points in the same places.
 #'
 #' @inheritParams hdr_thresholds
@@ -396,14 +396,14 @@ hdr_grid_blocks <- function(rows) {
 #' line, and that is judged locally rather than from a summary of the whole
 #' density: a density can spread widely while being made of bumps narrower than
 #' the grid step. Each round evaluates the density at the midpoint of every
-#' candidate interval. The share of a row's mass the straight line misreads on
-#' an interval is estimated as the interval's width times the gap between the
+#' candidate interval. The approximation error on an interval, as a share of a
+#' row's mass, is estimated as the interval's width times the gap between the
 #' midpoint density and the line, over the row's total mass. Every midpoint
 #' joins the grid, and an interval whose estimate exceeds
 #' `hdr_grid_interval_error` for any row has both of its halves examined in the
 #' next round. Flat stretches and well-resolved bumps therefore stop at once,
-#' and a narrow bump, even one that falls between two grid values, is split
-#' until it is resolved.
+#' and a narrow bump that some midpoint detects is split until it is resolved.
+#' A bump that no evaluated point reaches can still be missed.
 #'
 #' The grid is capped at `hdr_grid_max_points` points. When the cap is reached,
 #' the intervals with the largest estimates are split first (before any
@@ -502,18 +502,20 @@ refine_hdr_grid <- function(evaluate, grid, grid_densities) {
   list(grid = grid, densities = grid_densities, stopped = stopped)
 }
 
-#' Estimate how far the intervals the cap left whole move each cutoff's coverage
+#' Estimate coverage error from intervals left unrefined at the grid limit
 #'
-#' The region at a cutoff is read on the straight-line density, so its true
-#' coverage is its straight-line mass plus the mass the line misreads inside it,
-#' over the total plus the mass misread everywhere. Only the intervals the cap
-#' left whole are counted, since every other interval misreads less than
-#' `hdr_grid_interval_error`. An interval's misread mass is taken as two thirds
-#' of its width times its midpoint gap, the difference between Simpson's rule
-#' and the trapezoid rule, and an interval counts as inside the region in
-#' proportion to how many of its ends reach the cutoff. Misreadings of opposite
-#' signs, such as the concave top and convex flanks of a smooth density, offset
-#' one another as they do in the coverage itself.
+#' The region at a cutoff is computed on the straight-line density, so its true
+#' coverage is its straight-line mass plus the integration error inside it, over
+#' the total plus the integration error everywhere. Only the intervals left
+#' unrefined at the grid limit are counted, since every other interval has an
+#' estimated error below `hdr_grid_interval_error`. Estimate the integration
+#' error in each unrefined interval from the difference between Simpson's rule
+#' and the trapezoidal rule, two thirds of its width times its midpoint gap.
+#' Approximate the fraction of the interval inside the HDR by the fraction of
+#' its endpoints at or above the cutoff. Combine the signed errors to estimate
+#' their effect on coverage, so that errors of opposite signs, such as the
+#' concave top and convex flanks of a smooth density, offset one another as
+#' they do in the coverage itself.
 #'
 #' @param refined The result of `refine_hdr_grid()`.
 #' @param cutoffs The cutoffs solved on the refined grid, one per row.

@@ -40,17 +40,11 @@ the observed exposure range.}
 with \code{\link[=hdr_density_normal]{hdr_density_normal()}} (the default) or \code{\link[=new_hdr_density]{new_hdr_density()}}.}
 
 \item{exposure_type}{One of \code{"auto"} (detect from the data, the default) or
-\code{"continuous"}. A supplied type is authoritative and detection is not
-consulted, so \code{"continuous"} is rejected only when the exposure column is
-not numeric. Declaring it on a numeric column with few distinct values, a
-dose recorded at a handful of milligram levels for instance, is exactly the
-supported use: the unique-value heuristic reads such a column as
-categorical, so under \code{"auto"} the call aborts. Because numeric is the whole
-of what the type asks of the column, a two-valued numeric column is then
-accepted as well, which is the price of an authoritative declaration. A
-constant column is refused whichever way the type was decided, since the
-ratio compares covariate profiles at a common target dose and one observed
-dose leaves nothing to compare.}
+\code{"continuous"}. With \code{"auto"}, the diagnostic requires an exposure detected
+as continuous. Set \code{exposure_type = "continuous"} to override detection for
+a numeric dose with few distinct values. The exposure column must be
+numeric and contain at least two distinct values, since the ratio compares
+covariate profiles at a common target dose.}
 }
 \value{
 An \code{hdr_result} object, an S7 subclass of \link{positivity_diagnostic}.
@@ -66,23 +60,24 @@ targets.
 \description{
 \code{check_hdr()} computes the highest-density-region (HDR) non-overlap ratio of
 Bao and Schomaker (2025) for continuous exposures. For a common target
-exposure value, it reports the fraction of covariate profiles whose
-highest-density region excludes that value, that is, the share of the
-population for which the target dose is not supported.
+exposure value, it reports the proportion of observed covariate rows whose
+estimated conditional highest-density region excludes that value.
 }
 \details{
-For a continuous exposure \eqn{A} with covariates \eqn{L}, fix a probability
-mass \code{mass} (the paper's \eqn{\alpha}). At covariate profile \eqn{l} the HDR
-is the smallest set of exposure values capturing that mass of the conditional
-density,
+For a continuous exposure \eqn{A} with covariates \eqn{L} and covariate
+profile \eqn{l}, the HDR contains exposure values whose conditional density
+is at least the cutoff \eqn{f_\alpha(l)}. The cutoff is chosen so that the
+region contains the probability specified by \code{mass}, denoted by
+\eqn{\alpha} in Bao and Schomaker (2025):
 \deqn{A_\alpha(l) = \{ a : f(a \mid l) \ge f_\alpha(l) \},
 \qquad P(A \in A_\alpha(l) \mid L = l) = \mathrm{mass}.}
-The non-overlap ratio at a target \code{a} is the fraction of profiles whose HDR
-excludes it,
+For a target dose \code{a}, the non-overlap ratio is the proportion of observed
+covariate rows whose estimated conditional HDR excludes \code{a},
 \deqn{\hat{\tau}(a) = \frac{1}{n} \sum_{j=1}^{n}
-\mathbf{1}\{ a \notin A_\alpha(l_j) \},}
-a value in \eqn{[0, 1]}: zero when \code{a} is supported everywhere, one when it is
-supported nowhere.
+\mathbf{1}\{ a \notin A_\alpha(l_j) \}.}
+The ratio is zero if every estimated HDR contains the target and one if none
+does. Exclusion indicates relatively low fitted density at the chosen
+probability mass and does not establish that the true density is zero.
 
 The conditional density is supplied by \code{density_estimator}. The default
 \code{\link[=hdr_density_normal]{hdr_density_normal()}} fits \code{lm(exposure ~ covariates)}, treats the density
@@ -93,26 +88,20 @@ interval test \eqn{|a - \hat{\mu}(l)| \le z\,\hat{\sigma}}, so
 \eqn{\hat{\tau}(a)} is the fraction of fitted means more than
 \eqn{z\,\hat{\sigma}} from \code{a}.
 
-The non-overlap ratio is a population-level, common-target quantity. It is not
-small merely because the density model fits well: when the exposure is
-strongly covariate-driven, even the best central target has a nonzero floor,
-because setting the whole population to one common dose is infeasible. The default normal estimator detects mean-shift support gaps,
-where a stratum's supported dose moves away from a target. It does not detect
-multimodal gaps: a hole between two modes of the true conditional density is
-filled by the fitted normal and reported as supported. Supply a flexible
-estimator through \code{\link[=new_hdr_density]{new_hdr_density()}} when multimodal structure is expected.
+The non-overlap ratio is a common-target quantity. When conditional exposure
+distributions differ substantially across covariate profiles, every evaluated
+dose may fall outside some profiles' estimated HDRs. This can occur even with
+a well-fitting density model. The default normal estimator can represent
+changes in the conditional mean, but its HDR is a single interval and can
+obscure gaps between modes. Consider a flexible estimator from
+\code{\link[=new_hdr_density]{new_hdr_density()}} when multiple modes are plausible.
 
-When the exposure is close to a deterministic function of the covariates, the
-fitted conditional density is narrow enough that no profile's region reaches
-another profile's dose, and the ratio is one everywhere inside the observed
-exposure range. That reading is literally correct, since a dose fixed by the
-covariates is supported at no other profile, but it is set by the width of the
-fitted density rather than by any comparison between profiles, so
-\code{check_hdr()} warns when it happens. The warning is decided on a dense grid
-spanning the observed range, not on \code{values}, so it reports a property of the
-fit and does not depend on which doses were asked about: a ratio of one at a
-few probes aimed into a genuine support gap is a finding rather than an
-artifact, and stays unremarked.
+A very narrow fitted conditional density can produce a non-overlap ratio of
+one at every point on the diagnostic's interior grid. When this occurs,
+\code{check_hdr()} warns that the fitted density may be driving the result. The
+warning uses a separate grid spanning the interior of the observed exposure
+range, independent of \code{values}, so a ratio of one at a few targets placed in
+a gap does not trigger it.
 }
 \examples{
 set.seed(1)

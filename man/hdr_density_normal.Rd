@@ -10,11 +10,11 @@ hdr_density_normal()
 An \code{hdr_density} estimator object.
 }
 \description{
-\code{hdr_density_normal()} builds the default conditional-density estimator used
-by \code{\link[=check_hdr]{check_hdr()}} and \code{\link[=check_hdr_seq]{check_hdr_seq()}}. It fits a linear model of the
-exposure on the covariates, treats the conditional density as Gaussian with
-the model's residual standard deviation, and supplies a closed-form HDR
-threshold.
+\code{hdr_density_normal()} constructs the default conditional-density estimator
+for highest-density region (HDR) non-overlap in \code{\link[=check_hdr]{check_hdr()}} and
+\code{\link[=check_hdr_seq]{check_hdr_seq()}}. It fits a normal linear model of the exposure on the
+covariates with a common residual standard deviation and supplies a
+closed-form HDR threshold.
 }
 \details{
 The estimator fits \code{lm(exposure ~ covariates)}, recovering fitted means
@@ -29,12 +29,10 @@ Membership of a target \code{a} in the HDR reduces to the interval test
 \eqn{|a - \hat{\mu}(l)| \le z\,\hat{\sigma}}, and the non-overlap ratio at
 \code{a} is the fraction of fitted means more than \eqn{z\,\hat{\sigma}} from \code{a}.
 
-Because the working model is a single Gaussian, this estimator detects
-mean-shift support gaps, where a stratum's supported dose moves away from a
-target, but not multimodal gaps: a hole between two modes of the true
-conditional density is filled by the fitted normal and reported as
-supported. Supply a flexible estimator through \code{\link[=new_hdr_density]{new_hdr_density()}} when
-multimodal structure is expected.
+Because the working model is a single Gaussian, this estimator can represent
+changes in the conditional mean, but its HDR is a single interval, so it can
+obscure gaps between modes of a multimodal conditional distribution.
+Consider \code{\link[=new_hdr_density]{new_hdr_density()}} when such gaps are plausible.
 }
 \examples{
 estimator <- hdr_density_normal()

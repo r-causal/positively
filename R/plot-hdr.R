@@ -1,11 +1,13 @@
 # plot() calls autoplot() and prints, so both entry points draw the same view.
 
-#' Plot an HDR non-overlap diagnostic
+#' Plot highest-density region non-overlap
 #'
-#' Draws the non-overlap ratio \eqn{\hat{\tau}(a)} against the target exposure
-#' value `a`, with a reference line at zero. For a sequential result the curves
-#' are colored by time point. [pull_plot_data()] returns the tibble this view
-#' draws.
+#' The plot shows the non-overlap ratio \eqn{\hat{\tau}(a)}, the proportion of
+#' observed covariate profiles whose estimated highest-density region (HDR)
+#' excludes each target dose `a`. The horizontal reference line at zero
+#' indicates that every estimated region contains the target. For sequential
+#' results, color distinguishes time points. [pull_plot_data()] returns the
+#' tibble this view draws.
 #'
 #' @param object An `hdr_result` from [check_hdr()] or [check_hdr_seq()].
 #' @param ... Not used.

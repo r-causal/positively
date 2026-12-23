@@ -48,18 +48,12 @@ covariates and exposures enter each conditioning set. Defaults to \code{Inf}, th
 full history.}
 
 \item{exposure_type}{One of \code{"auto"} (detect from the data, the default) or
-\code{"continuous"}, applied to every exposure column in turn. A supplied type is
-authoritative and detection is not consulted, so \code{"continuous"} is rejected
-only when an exposure column is not numeric. Either way the error names
-every offending column at once, rather than the first one it meets.
-Declaring it on numeric columns with few distinct values, doses recorded at
-a handful of milligram levels for instance, is exactly the supported use:
-the unique-value heuristic reads such a column as categorical, so under
-\code{"auto"} the call aborts. Because numeric is the whole of what the type asks
-of a column, a two-valued numeric column is then accepted as well, which is
-the price of an authoritative declaration. A constant column is refused
-whichever way the type was decided, and the error names every constant
-column at once.}
+\code{"continuous"}, applied to every exposure column in turn. With \code{"auto"},
+the diagnostic requires exposures detected as continuous. Set
+\code{exposure_type = "continuous"} to override detection for numeric doses with
+few distinct values. Each exposure column must be numeric and contain at
+least two distinct values. An error names every incompatible column at
+once, rather than the first one it meets.}
 }
 \value{
 An \code{hdr_result} object, an S7 subclass of \link{positivity_diagnostic}.
@@ -71,12 +65,13 @@ columns \code{time}, \code{value}, and \code{nonoverlap}.
 wave rather than any one of them.
 }
 \description{
-\code{check_hdr_seq()} applies the HDR non-overlap ratio of Bao and Schomaker
-(2025) to a time-varying continuous exposure, one time point at a time. At
-each time point it fits the conditional density of that exposure on the
-history entering its conditioning set, following the sequential-support logic
-of sPoRT (Chatton et al.), and reports the non-overlap ratio at the target
-values.
+\code{check_hdr_seq()} calculates the highest-density region (HDR) non-overlap
+ratio of Bao and Schomaker (2025) separately at each time point. It
+conditions the current exposure on baseline covariates, current covariates,
+and the exposure and covariate history selected by \code{lag}. This follows the
+sequential conditioning approach used by sequential positivity regression
+trees (sPoRT, Chatton et al.). The results describe support at individual
+time points.
 }
 \details{
 Data are supplied in wide form, one row per subject with one exposure column
@@ -90,16 +85,14 @@ and the exposures at earlier time points within that window. With the default
 
 Because each time point is treated separately, a support gap that moves a
 stratum's supported dose away from a target is isolated to the time point
-where it occurs. The default normal estimator sees mean-shift gaps only; a
-multimodal gap at a single time point is invisible to it, as for
+where it occurs. The default normal estimator's HDR is a single interval, so
+it can obscure gaps between modes at a single time point, as for
 \code{\link[=check_hdr]{check_hdr()}}.
 
-A time point whose exposure is close to a deterministic function of its
-conditioning set reads a ratio of one throughout that time point's observed
-exposure range, for the reason \code{\link[=check_hdr]{check_hdr()}} describes. Each time point is
-judged on a dense grid spanning its own range, since the shared target grid
-spans the pooled range and can leave a time point with a single target of its
-own. One warning names every such time point.
+\code{check_hdr_seq()} evaluates the narrow-density warning criterion described
+in \code{\link[=check_hdr]{check_hdr()}} separately at each time point, using that time point's
+observed exposure range, since the shared target grid spans the pooled range.
+A single warning identifies all time points that meet the criterion.
 }
 \examples{
 set.seed(1)

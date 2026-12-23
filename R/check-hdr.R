@@ -30,23 +30,24 @@ hdr_result <- new_class(
 #'
 #' `check_hdr()` computes the highest-density-region (HDR) non-overlap ratio of
 #' Bao and Schomaker (2025) for continuous exposures. For a common target
-#' exposure value, it reports the fraction of covariate profiles whose
-#' highest-density region excludes that value, that is, the share of the
-#' population for which the target dose is not supported.
+#' exposure value, it reports the proportion of observed covariate rows whose
+#' estimated conditional highest-density region excludes that value.
 #'
 #' @details
-#' For a continuous exposure \eqn{A} with covariates \eqn{L}, fix a probability
-#' mass `mass` (the paper's \eqn{\alpha}). At covariate profile \eqn{l} the HDR
-#' is the smallest set of exposure values capturing that mass of the conditional
-#' density,
+#' For a continuous exposure \eqn{A} with covariates \eqn{L} and covariate
+#' profile \eqn{l}, the HDR contains exposure values whose conditional density
+#' is at least the cutoff \eqn{f_\alpha(l)}. The cutoff is chosen so that the
+#' region contains the probability specified by `mass`, denoted by
+#' \eqn{\alpha} in Bao and Schomaker (2025):
 #' \deqn{A_\alpha(l) = \{ a : f(a \mid l) \ge f_\alpha(l) \},
 #' \qquad P(A \in A_\alpha(l) \mid L = l) = \mathrm{mass}.}
-#' The non-overlap ratio at a target `a` is the fraction of profiles whose HDR
-#' excludes it,
+#' For a target dose `a`, the non-overlap ratio is the proportion of observed
+#' covariate rows whose estimated conditional HDR excludes `a`,
 #' \deqn{\hat{\tau}(a) = \frac{1}{n} \sum_{j=1}^{n}
-#' \mathbf{1}\{ a \notin A_\alpha(l_j) \},}
-#' a value in \eqn{[0, 1]}: zero when `a` is supported everywhere, one when it is
-#' supported nowhere.
+#' \mathbf{1}\{ a \notin A_\alpha(l_j) \}.}
+#' The ratio is zero if every estimated HDR contains the target and one if none
+#' does. Exclusion indicates relatively low fitted density at the chosen
+#' probability mass and does not establish that the true density is zero.
 #'
 #' The conditional density is supplied by `density_estimator`. The default
 #' [hdr_density_normal()] fits `lm(exposure ~ covariates)`, treats the density
@@ -57,26 +58,20 @@ hdr_result <- new_class(
 #' \eqn{\hat{\tau}(a)} is the fraction of fitted means more than
 #' \eqn{z\,\hat{\sigma}} from `a`.
 #'
-#' The non-overlap ratio is a population-level, common-target quantity. It is not
-#' small merely because the density model fits well: when the exposure is
-#' strongly covariate-driven, even the best central target has a nonzero floor,
-#' because setting the whole population to one common dose is infeasible. The default normal estimator detects mean-shift support gaps,
-#' where a stratum's supported dose moves away from a target. It does not detect
-#' multimodal gaps: a hole between two modes of the true conditional density is
-#' filled by the fitted normal and reported as supported. Supply a flexible
-#' estimator through [new_hdr_density()] when multimodal structure is expected.
+#' The non-overlap ratio is a common-target quantity. When conditional exposure
+#' distributions differ substantially across covariate profiles, every evaluated
+#' dose may fall outside some profiles' estimated HDRs. This can occur even with
+#' a well-fitting density model. The default normal estimator can represent
+#' changes in the conditional mean, but its HDR is a single interval and can
+#' obscure gaps between modes. Consider a flexible estimator from
+#' [new_hdr_density()] when multiple modes are plausible.
 #'
-#' When the exposure is close to a deterministic function of the covariates, the
-#' fitted conditional density is narrow enough that no profile's region reaches
-#' another profile's dose, and the ratio is one everywhere inside the observed
-#' exposure range. That reading is literally correct, since a dose fixed by the
-#' covariates is supported at no other profile, but it is set by the width of the
-#' fitted density rather than by any comparison between profiles, so
-#' `check_hdr()` warns when it happens. The warning is decided on a dense grid
-#' spanning the observed range, not on `values`, so it reports a property of the
-#' fit and does not depend on which doses were asked about: a ratio of one at a
-#' few probes aimed into a genuine support gap is a finding rather than an
-#' artifact, and stays unremarked.
+#' A very narrow fitted conditional density can produce a non-overlap ratio of
+#' one at every point on the diagnostic's interior grid. When this occurs,
+#' `check_hdr()` warns that the fitted density may be driving the result. The
+#' warning uses a separate grid spanning the interior of the observed exposure
+#' range, independent of `values`, so a ratio of one at a few targets placed in
+#' a gap does not trigger it.
 #'
 #' @param .data A data frame.
 #' @param .exposure The continuous exposure column, selected with data-masking.
@@ -97,17 +92,11 @@ hdr_result <- new_class(
 #' @param density_estimator An `hdr_density` conditional-density estimator, built
 #'   with [hdr_density_normal()] (the default) or [new_hdr_density()].
 #' @param exposure_type One of `"auto"` (detect from the data, the default) or
-#'   `"continuous"`. A supplied type is authoritative and detection is not
-#'   consulted, so `"continuous"` is rejected only when the exposure column is
-#'   not numeric. Declaring it on a numeric column with few distinct values, a
-#'   dose recorded at a handful of milligram levels for instance, is exactly the
-#'   supported use: the unique-value heuristic reads such a column as
-#'   categorical, so under `"auto"` the call aborts. Because numeric is the whole
-#'   of what the type asks of the column, a two-valued numeric column is then
-#'   accepted as well, which is the price of an authoritative declaration. A
-#'   constant column is refused whichever way the type was decided, since the
-#'   ratio compares covariate profiles at a common target dose and one observed
-#'   dose leaves nothing to compare.
+#'   `"continuous"`. With `"auto"`, the diagnostic requires an exposure detected
+#'   as continuous. Set `exposure_type = "continuous"` to override detection for
+#'   a numeric dose with few distinct values. The exposure column must be
+#'   numeric and contain at least two distinct values, since the ratio compares
+#'   covariate profiles at a common target dose.
 #'
 #' @return An `hdr_result` object, an S7 subclass of [positivity_diagnostic].
 #'   Its `@results` tibble has one row per target value with columns `value` (the
@@ -265,20 +254,18 @@ validate_hdr_estimator <- function(
 
 #' Validate that every named exposure column varies
 #'
-#' A constant exposure is a precondition failure of the HDR diagnostic rather
-#' than a property the exposure type is missing. `"continuous"` says the column
-#' carries a dose the density model can be fitted to, and a constant numeric
-#' column carries one; what it cannot do is support the comparison the ratio
-#' makes. Folding the rule into `exposure_carries_type()` would therefore refuse
-#' a declared `"continuous"` in [check_edp()] and [check_port()], which
-#' categorize the exposure and ask nothing of its spread, and would pre-empt the
-#' rank check in [check_hat_values()] with a vaguer message.
+#' Variation in the exposure is a separate requirement of the HDR diagnostic. A
+#' constant numeric column meets the type requirement for a continuous exposure
+#' but cannot support a meaningful comparison across target doses. Checking the
+#' condition here, rather than in `exposure_carries_type()`, lets other
+#' diagnostics apply their own requirements, and keeps the rank check in
+#' [check_hat_values()] from being pre-empted with a vaguer message.
 #'
 #' Aborting rather than warning is what the returned number requires. With one
 #' distinct value `resolve_targets()` returns a single target instead of the
 #' documented 100-point grid, the fitted residual standard deviation is zero or
-#' within rounding of it, and the ratio comes back as zero, which reads as
-#' perfectly supported: not an imprecise answer but the opposite of the truth.
+#' within rounding of it, and the ratio comes back as zero, which would
+#' misleadingly report the dose as supported at every profile.
 #' The sibling diagnostics already hold this line, [check_hat_values()] through
 #' its rank check and [check_extrapolation()] and [check_eta_bias()] through
 #' their exposure-type checks.
@@ -332,10 +319,10 @@ validate_exposure_variation <- function(
 #' real finding an artifact, while the same fit judged on a dense grid does not.
 #' Generating the grid makes the reading a property of the fit.
 #'
-#' The endpoints are dropped. A ratio of one beyond the observed range is what a
-#' deliberate probe at an unobserved dose is asking for, and each range endpoint
-#' is a dose some profile actually received, so the ratio there is held below one
-#' by that profile alone. Keeping them would leave the test unreachable.
+#' The grid excludes the observed minimum and maximum so that the warning
+#' criterion evaluates only the interior of the observed exposure range. A ratio
+#' of one beyond the observed range is what a deliberate probe at an unobserved
+#' dose is asking for.
 #'
 #' @param exposure The observed exposure vector, which varies by the time this
 #'   is reached.
@@ -419,16 +406,17 @@ warn_flat_nonoverlap <- function(times = NULL, call = rlang::caller_env()) {
 
 #' Resolve the exposure type of every named exposure column
 #'
-#' Classifies each exposure column with `classify_exposure_type()`, so the
-#' sequential variant holds the same continuous-only line as [check_hdr()] and
-#' honors a declared type the same way, then reports every offender in one
-#' abort. Collecting before reporting is what keeps a user with three offending
-#' waves from correcting one column, rerunning, and being told about the next.
+#' Validate the requested exposure type once, then classify each exposure
+#' column with `classify_exposure_type()` and report all incompatible columns in
+#' one error. The sequential variant thereby holds the same continuous-only
+#' requirement as [check_hdr()] and honors a declared type the same way.
+#' Collecting before reporting keeps a user with three incompatible time points
+#' from correcting one column, rerunning, and being told about the next.
 #'
-#' The menu gate runs once, before any column is read. A type outside the
-#' supported menu is a fact about the argument rather than about any one column,
-#' so matching it first keeps it an argument error instead of one offender among
-#' several.
+#' The requested type is matched before any column is read. A type outside the
+#' supported set is a fact about the argument rather than about any one column,
+#' so matching it first keeps it an argument error instead of one incompatible
+#' column among several.
 #'
 #' @param .data The data frame.
 #' @param exposure_names The exposure column names.
@@ -492,12 +480,13 @@ resolve_seq_exposure_types <- function(
 
 #' Report every exposure column detection read outside the supported set
 #'
-#' One info bullet per distinct detected type, so columns read the same way are
-#' named together and columns read differently are named apart, followed by a
-#' single hint naming every offender. Detection is a guess, so the bullets stay
-#' informational and the hint names the escape hatch; that keeps the
-#' one-offender message the shape [check_hdr()] raises, differing only in the
-#' function and the argument it names.
+#' Group columns by their detected exposure type and identify the columns for
+#' which an explicit declaration may be appropriate. Each distinct detected type
+#' gets one informational bullet, followed by a single hint naming every
+#' incompatible column. Detection is a heuristic, so the bullets stay
+#' informational and the hint names the `exposure_type` override; that keeps
+#' the single-column message the shape [check_hdr()] raises, differing only in
+#' the function and the argument it names.
 #'
 #' How many bullets there are depends on the data, so the templates are built by
 #' index. Interpolating a column name into a template instead would send user
@@ -507,7 +496,7 @@ resolve_seq_exposure_types <- function(
 #'
 #' @param offenders The exposure column names whose detected type is
 #'   unsupported.
-#' @param detected The detected type of each offender, aligned with `offenders`.
+#' @param detected The detected type of each column, aligned with `offenders`.
 #' @param supported The exposure types `check_hdr_seq()` can compute.
 #' @param call The calling environment, used to build the error's call.
 #'
@@ -545,13 +534,13 @@ abort_seq_detected_types <- function(
 
 #' Report every exposure column that cannot carry the resolved type
 #'
-#' One danger bullet per distinct column class, matching the shape
-#' `validate_exposure_structure()` raises for a single column. No escape hatch
-#' is offered: reaching here under a declared type means the user has already
-#' used it, and reaching here under detection means the column is not numeric
-#' whatever it was read as. `check_hdr_seq()` supports continuous exposures
-#' alone, so the numeric requirement is the only one that can fail and the
-#' wording states it outright.
+#' Group incompatible columns by their R class and explain the numeric-column
+#' requirement, matching the shape `validate_exposure_structure()` raises for a
+#' single column. No override is suggested: reaching here under a declared type
+#' means the user has already used it, and reaching here under detection means
+#' the column is not numeric whatever it was detected as. `check_hdr_seq()`
+#' supports continuous exposures alone, so the numeric requirement is the only
+#' one that can fail and the wording states it outright.
 #'
 #' As in `abort_seq_detected_types()`, the templates are built by index so that
 #' a column name reaches cli once, as a value, rather than twice as text.
@@ -729,12 +718,13 @@ hdr_ratios <- function(density_estimator, fitted, analysis, targets) {
 
 #' Diagnose sequential positivity for continuous exposures with HDR non-overlap
 #'
-#' `check_hdr_seq()` applies the HDR non-overlap ratio of Bao and Schomaker
-#' (2025) to a time-varying continuous exposure, one time point at a time. At
-#' each time point it fits the conditional density of that exposure on the
-#' history entering its conditioning set, following the sequential-support logic
-#' of sPoRT (Chatton et al.), and reports the non-overlap ratio at the target
-#' values.
+#' `check_hdr_seq()` calculates the highest-density region (HDR) non-overlap
+#' ratio of Bao and Schomaker (2025) separately at each time point. It
+#' conditions the current exposure on baseline covariates, current covariates,
+#' and the exposure and covariate history selected by `lag`. This follows the
+#' sequential conditioning approach used by sequential positivity regression
+#' trees (sPoRT, Chatton et al.). The results describe support at individual
+#' time points.
 #'
 #' @details
 #' Data are supplied in wide form, one row per subject with one exposure column
@@ -748,16 +738,14 @@ hdr_ratios <- function(density_estimator, fitted, analysis, targets) {
 #'
 #' Because each time point is treated separately, a support gap that moves a
 #' stratum's supported dose away from a target is isolated to the time point
-#' where it occurs. The default normal estimator sees mean-shift gaps only; a
-#' multimodal gap at a single time point is invisible to it, as for
+#' where it occurs. The default normal estimator's HDR is a single interval, so
+#' it can obscure gaps between modes at a single time point, as for
 #' [check_hdr()].
 #'
-#' A time point whose exposure is close to a deterministic function of its
-#' conditioning set reads a ratio of one throughout that time point's observed
-#' exposure range, for the reason [check_hdr()] describes. Each time point is
-#' judged on a dense grid spanning its own range, since the shared target grid
-#' spans the pooled range and can leave a time point with a single target of its
-#' own. One warning names every such time point.
+#' `check_hdr_seq()` evaluates the narrow-density warning criterion described
+#' in [check_hdr()] separately at each time point, using that time point's
+#' observed exposure range, since the shared target grid spans the pooled range.
+#' A single warning identifies all time points that meet the criterion.
 #'
 #' @param .data A data frame in wide form, one row per subject.
 #' @param .exposures An ordered tidyselect of exposure columns, one per time
@@ -782,18 +770,12 @@ hdr_ratios <- function(density_estimator, fitted, analysis, targets) {
 #'   covariates and exposures enter each conditioning set. Defaults to `Inf`, the
 #'   full history.
 #' @param exposure_type One of `"auto"` (detect from the data, the default) or
-#'   `"continuous"`, applied to every exposure column in turn. A supplied type is
-#'   authoritative and detection is not consulted, so `"continuous"` is rejected
-#'   only when an exposure column is not numeric. Either way the error names
-#'   every offending column at once, rather than the first one it meets.
-#'   Declaring it on numeric columns with few distinct values, doses recorded at
-#'   a handful of milligram levels for instance, is exactly the supported use:
-#'   the unique-value heuristic reads such a column as categorical, so under
-#'   `"auto"` the call aborts. Because numeric is the whole of what the type asks
-#'   of a column, a two-valued numeric column is then accepted as well, which is
-#'   the price of an authoritative declaration. A constant column is refused
-#'   whichever way the type was decided, and the error names every constant
-#'   column at once.
+#'   `"continuous"`, applied to every exposure column in turn. With `"auto"`,
+#'   the diagnostic requires exposures detected as continuous. Set
+#'   `exposure_type = "continuous"` to override detection for numeric doses with
+#'   few distinct values. Each exposure column must be numeric and contain at
+#'   least two distinct values. An error names every incompatible column at
+#'   once, rather than the first one it meets.
 #'
 #' @return An `hdr_result` object, an S7 subclass of [positivity_diagnostic].
 #'   Its `@results` tibble has one row per time point and target value with

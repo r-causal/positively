@@ -3,7 +3,7 @@
 \name{autoplot.hdr_result}
 \alias{autoplot.hdr_result}
 \alias{plot.hdr_result}
-\title{Plot an HDR non-overlap diagnostic}
+\title{Plot highest-density region non-overlap}
 \arguments{
 \item{object}{An \code{hdr_result} from \code{\link[=check_hdr]{check_hdr()}} or \code{\link[=check_hdr_seq]{check_hdr_seq()}}.}
 
@@ -13,10 +13,12 @@
 A \link[ggplot2:ggplot]{ggplot2::ggplot} object.
 }
 \description{
-Draws the non-overlap ratio \eqn{\hat{\tau}(a)} against the target exposure
-value \code{a}, with a reference line at zero. For a sequential result the curves
-are colored by time point. \code{\link[=pull_plot_data]{pull_plot_data()}} returns the tibble this view
-draws.
+The plot shows the non-overlap ratio \eqn{\hat{\tau}(a)}, the proportion of
+observed covariate profiles whose estimated highest-density region (HDR)
+excludes each target dose \code{a}. The horizontal reference line at zero
+indicates that every estimated region contains the target. For sequential
+results, color distinguishes time points. \code{\link[=pull_plot_data]{pull_plot_data()}} returns the
+tibble this view draws.
 }
 \examples{
 set.seed(1)

@@ -14,29 +14,26 @@ density \eqn{\hat{f}(a \mid l)} for target \code{a} over the rows of \code{newda
 
 \item{hdr_threshold}{An optional function of \verb{(state, newdata, mass)}
 returning the per-row density cutoff. \code{NULL} (the default) requests the
-numeric-grid fallback. When it is \code{NULL}, \code{\link[=check_hdr]{check_hdr()}} evaluates \code{density}
-on a grid of 1,024 exposure values spanning the observed exposure range
-padded by its own width on each side, calling it once per grid value with
-a single \code{a} and a block of at most 512 rows of \code{newdata}. It then refines
-the grid wherever it does not resolve the density: it evaluates \code{density}
-at the midpoint of each grid interval, and splits again every interval
-whose midpoint density departs from the straight line between its ends by
-enough to misread a share of about \eqn{10^{-5}} of some row's mass. A
-narrow bump, including one that falls between two grid values, is split
-until it is resolved, while smooth stretches stop at once. Each cutoff is
-then solved exactly for the density read as straight lines between grid
-values, which holds the implied coverage to within a few ten-thousandths
-of \code{mass} for a resolved density. Each block of rows is refined on a grid
-of its own, capped at 16,384 points, and with more than one block the rows
-are grouped by where their density lies, so memory stays bounded while the
-number of calls grows with the number of blocks. When the cap stops a
-block's grid short, the misreading on the intervals it left whole is
-carried into an estimate of each cutoff's coverage error, and a warning of
-class \code{positively_hdr_resolution_warning} reports the rows whose coverage
-may be off by more than 0.001. A bump narrower than about a twentieth of
-the first grid's step can fall between the grid values and the first
-midpoints, where it reads as nearly zero, and go unseen, so supply a
-closed-form \code{hdr_threshold} for such estimators.}
+numeric approximation. When it is \code{NULL}, the function approximates the
+conditional density on an adaptive grid. It starts with 1,024 exposure
+values spanning the observed exposure range padded by its own width on
+each side, calling \code{density} once per grid value with a single \code{a} and a
+block of at most 512 rows of \code{newdata}. It then evaluates \code{density} at the
+midpoint of each grid interval and splits again every interval whose
+midpoint density departs from the straight line between its ends by enough
+to change about \eqn{10^{-5}} of some row's probability mass. Each block
+of rows is refined on a grid of its own, capped at 16,384 points, and with
+more than one block the rows are grouped by where their density lies, so
+memory stays bounded while the number of calls grows with the number of
+blocks. The cutoff is calculated exactly for the piecewise-linear
+approximation to the density, not for the supplied density itself. Narrow
+peaks can be missed, particularly when they fall between the initial
+evaluation points: a peak narrower than about a twentieth of the initial
+grid step can appear nearly zero at every evaluated point. When the cap
+stops a block's refinement, a warning of class
+\code{positively_hdr_resolution_warning} identifies rows whose estimated
+coverage error exceeds 0.001. Supply an analytic \code{hdr_threshold} when
+possible.}
 
 \item{label}{A single string naming the estimator, stored on the object and
 reported by the \code{\link[=check_hdr]{check_hdr()}} result. Defaults to \code{"custom"}.}
@@ -45,33 +42,38 @@ reported by the \code{\link[=check_hdr]{check_hdr()}} result. Defaults to \code{
 An \code{hdr_density} estimator object.
 }
 \description{
-\code{new_hdr_density()} is the developer constructor for the pluggable
-conditional-density contract used by \code{\link[=check_hdr]{check_hdr()}} and \code{\link[=check_hdr_seq]{check_hdr_seq()}}. It
-packages three functions into an estimator object that the HDR non-overlap
-ratio of Bao and Schomaker (2025) is computed against. Supply an
-\code{hdr_threshold} to give a closed-form density cutoff, or leave it \code{NULL} to
-request the numeric-grid fallback.
+\code{new_hdr_density()} creates a conditional-density estimator for
+\code{\link[=check_hdr]{check_hdr()}} and \code{\link[=check_hdr_seq]{check_hdr_seq()}}, which compute the highest-density
+region (HDR) non-overlap ratio of Bao and Schomaker (2025). Supply functions
+to fit the model and evaluate its conditional density. You may also supply a
+function that calculates the HDR cutoff directly. Otherwise, the diagnostic
+estimates the cutoff numerically.
 }
 \details{
-The highest-density region (HDR) at a covariate profile \eqn{l} is the
-smallest set of exposure values that captures probability mass \code{mass} of the
-conditional density \eqn{f(a \mid l)}, namely
-\eqn{A_\alpha(l) = \{ a : f(a \mid l) \ge f_\alpha(l) \}}. An estimator
-therefore needs three pieces, which map to the three arguments:
+For a covariate profile \eqn{l}, the HDR contains exposure values whose
+conditional density \eqn{f(a \mid l)} is at least the cutoff
+\eqn{f_\alpha(l)}, namely
+\eqn{A_\alpha(l) = \{ a : f(a \mid l) \ge f_\alpha(l) \}}, where the
+cutoff is chosen so that the region contains probability \code{mass}. An
+estimator therefore has up to three pieces, which map to the three
+arguments:
 \itemize{
 \item \code{fit(formula, data)} fits the conditional-density model and returns any
 fitted state as a list. \code{check_hdr()} builds \code{formula} as
 \code{exposure ~ covariates}, with every name backquoted so that a column name
 that is not syntactic R, such as \verb{body mass}, is read as the column it
 names, and passes the analysis \code{data}.
-\item \code{density(state, a, newdata)} returns \eqn{\hat{f}(a \mid l)} for the
-scalar or vector target \code{a}, recycled against the rows of \code{newdata}. It
-receives the state from \code{fit()}.
+\item \code{density(state, a, newdata)} evaluates the fitted conditional density
+\eqn{\hat{f}(a \mid l)} at \code{a} for the covariate rows in \code{newdata}, using
+the state from \code{fit()}. Return one density per row, in the same order. A
+scalar \code{a} applies to every row. A vector of target values supplies the
+corresponding target for each row. The numerical cutoff calculation can
+call this function on subsets of the analysis data.
 \item \code{hdr_threshold(state, newdata, mass)} returns the density cutoff
 \eqn{f_\alpha(l_j)} whose HDR captures \code{mass}, one value per row of
 \code{newdata}. When it is \code{NULL}, \code{\link[=check_hdr]{check_hdr()}} instead evaluates \code{density}
 on a grid of exposure values and solves for each row's cutoff on that
-grid, so the minimum contract is two functions.
+grid, so only \code{fit} and \code{density} are required.
 }
 
 Membership of a target \code{a} in the HDR at row \eqn{j} is the test
