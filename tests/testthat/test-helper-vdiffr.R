@@ -6,6 +6,7 @@
 # cleanup pass at the end of the run deletes it.
 
 test_that("doppelganger_file() reproduces the vdiffr slug rule", {
+  skip_on_cran()
   skip_if_not_installed("vdiffr")
   titles <- c(
     # A sample of the titles this suite pins, not the whole set.

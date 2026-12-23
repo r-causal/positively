@@ -537,9 +537,8 @@ test_that("an lmtp fit is a pass-through to the matrix summaries", {
 
 test_that("a real lmtp fit with censoring reports censored rows as zeros", {
   skip_on_cran()
+  # lmtp imports SuperLearner and nnls, so installing lmtp installs both.
   skip_if_not_installed("lmtp")
-  skip_if_not_installed("SuperLearner")
-  skip_if_not_installed("nnls")
   # SuperLearner attaches nnls on first use and announces it; attaching it
   # beforehand keeps that announcement out of the test output.
   withr::local_package("nnls")
