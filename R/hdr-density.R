@@ -75,14 +75,15 @@ hdr_density <- new_class(
 #'   density \eqn{\hat{f}(a \mid l)} for target `a` over the rows of `newdata`.
 #' @param hdr_threshold An optional function of `(state, newdata, mass)`
 #'   returning the per-row density cutoff. `NULL` (the default) requests the
-#'   numeric approximation. When it is `NULL`, the function approximates the
-#'   conditional density on an adaptive grid. It starts with 1,024 exposure
+#'   numeric approximation. When it is `NULL`, [check_hdr()] and
+#'   [check_hdr_seq()] approximate the conditional density on an adaptive
+#'   grid. It starts with 1,024 exposure
 #'   values spanning the observed exposure range padded by its own width on
 #'   each side, calling `density` once per grid value with a single `a` and a
 #'   block of at most 512 rows of `newdata`. It then evaluates `density` at the
-#'   midpoint of each grid interval and splits again every interval whose
-#'   midpoint density departs from the straight line between its ends by enough
-#'   to change about \eqn{10^{-5}} of some row's probability mass. Each block
+#'   midpoint of each grid interval and refines the grid until each interval's
+#'   estimated contribution to the approximation error is below \eqn{10^{-5}}
+#'   of every row's probability mass, or until the cap is reached. Each block
 #'   of rows is refined on a grid of its own, capped at 16,384 points, and with
 #'   more than one block the rows are grouped by where their density lies, so
 #'   memory stays bounded while the number of calls grows with the number of
@@ -91,9 +92,9 @@ hdr_density <- new_class(
 #'   peaks can be missed, particularly when they fall between the initial
 #'   evaluation points: a peak narrower than about a twentieth of the initial
 #'   grid step can appear nearly zero at every evaluated point. When the cap
-#'   stops a block's refinement, a warning of class
-#'   `positively_hdr_resolution_warning` identifies rows whose estimated
-#'   coverage error exceeds 0.001. Supply an analytic `hdr_threshold` when
+#'   stops a block's refinement and a cutoff's estimated coverage error exceeds
+#'   0.001, a warning of class `positively_hdr_resolution_warning` reports how
+#'   many observations are affected. Supply an analytic `hdr_threshold` when
 #'   possible.
 #' @param label A single string naming the estimator, stored on the object and
 #'   reported by the [check_hdr()] result. Defaults to `"custom"`.

@@ -120,9 +120,12 @@ who has been censored or is no longer at risk can contribute a zero ratio.
 Consequently, \code{prop_zero} can reflect the risk-set definition rather than a
 violation, and the per-time mean at a later time point can fall below one
 even when treatment support is adequate. Interpret both statistics in light
-of the fitted intervention and censoring process. For a static intervention,
-a row whose observed treatment departs from the intervention carries a ratio
-near \code{3e-9} rather than zero, so \code{prop_zero} does not count those rows.
+of the fitted intervention and censoring process. For a static intervention
+fitted with \pkg{lmtp}'s default \code{mtp = TRUE}, a row whose observed
+treatment departs from the intervention carries a very small positive ratio
+rather than zero, so \code{prop_zero} does not count those rows. With
+\code{mtp = FALSE}, those rows carry a ratio of exactly zero and \code{prop_zero}
+counts them.
 \pkg{lmtp} also trims the stored ratios at their 0.999 quantile by default
 (the \code{.trim} setting of \code{lmtp::lmtp_control()}), so \code{max} and the upper
 quantiles describe the trimmed ratios rather than the estimated ones.

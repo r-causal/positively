@@ -149,10 +149,11 @@ observed exposure, so observation \eqn{i} is moved to \eqn{d(a_i)} and the
 hypothetical observation is \eqn{o^*_i = (l_i, d(a_i))}. For example,
 \code{function(.x) .x - 5} lowers each observation's dose by five units. The
 diagnostic then evaluates support at each observation's new dose rather than
-at one common target; the algorithm is otherwise unchanged. Each function
-that produces observation-specific targets requires an additional
-\eqn{n \times n} matrix of exposure similarities, held for the duration of
-the run, which can substantially increase memory use.
+at one common target; the algorithm is otherwise unchanged. A run holds one
+\eqn{n \times n} matrix of exposure similarities per function intervention,
+even when the function returns a single value, which is recycled to one
+target per observation. These matrices are held for the duration of the run
+and can substantially increase memory use.
 
 By default, the half-distance is one sample standard deviation for each
 continuous covariate and half a sample standard deviation for a continuous

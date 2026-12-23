@@ -114,16 +114,18 @@ positivity_diagnostic <- new_class(
 #' [summary()] reports statistics whether or not anything was found.
 #'
 #' Use `names(x)` to list the diagnostics and `x$port` or `x[["port"]]` to
-#' extract one. Both extractors require an exact name and return an error for
-#' an unknown name. Apply [generics::tidy()] to the extracted object for its
-#' full results or [generics::glance()] for a one-row summary.
+#' extract one. Both extractors require an exact name and return an error for an
+#' unknown name. `[[` also accepts a whole-number position, such as `x[[1]]`,
+#' and returns an error for a position outside the container. Apply
+#' [generics::tidy()] to the extracted object for its full results or
+#' [generics::glance()] for a one-row summary.
 #'
-#' [autoplot()] draws each child's default view as one panel, and
-#' `autoplot(x, "port")` draws a single child.
+#' [autoplot()] combines each diagnostic's default plot, and
+#' `autoplot(x, "port")` draws a single diagnostic.
 #'
 #' @param checks A named list of [positivity_diagnostic] objects, in the order
 #'   the diagnostics were requested. Each name is the diagnostic that produced
-#'   the child.
+#'   the object.
 #' @param exposure The exposure column name or names, time-ordered when the
 #'   diagnostics are sequential.
 #' @param exposure_type One of `"binary"`, `"categorical"`, or `"continuous"`.

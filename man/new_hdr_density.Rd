@@ -14,14 +14,15 @@ density \eqn{\hat{f}(a \mid l)} for target \code{a} over the rows of \code{newda
 
 \item{hdr_threshold}{An optional function of \verb{(state, newdata, mass)}
 returning the per-row density cutoff. \code{NULL} (the default) requests the
-numeric approximation. When it is \code{NULL}, the function approximates the
-conditional density on an adaptive grid. It starts with 1,024 exposure
+numeric approximation. When it is \code{NULL}, \code{\link[=check_hdr]{check_hdr()}} and
+\code{\link[=check_hdr_seq]{check_hdr_seq()}} approximate the conditional density on an adaptive
+grid. It starts with 1,024 exposure
 values spanning the observed exposure range padded by its own width on
 each side, calling \code{density} once per grid value with a single \code{a} and a
 block of at most 512 rows of \code{newdata}. It then evaluates \code{density} at the
-midpoint of each grid interval and splits again every interval whose
-midpoint density departs from the straight line between its ends by enough
-to change about \eqn{10^{-5}} of some row's probability mass. Each block
+midpoint of each grid interval and refines the grid until each interval's
+estimated contribution to the approximation error is below \eqn{10^{-5}}
+of every row's probability mass, or until the cap is reached. Each block
 of rows is refined on a grid of its own, capped at 16,384 points, and with
 more than one block the rows are grouped by where their density lies, so
 memory stays bounded while the number of calls grows with the number of
@@ -30,9 +31,9 @@ approximation to the density, not for the supplied density itself. Narrow
 peaks can be missed, particularly when they fall between the initial
 evaluation points: a peak narrower than about a twentieth of the initial
 grid step can appear nearly zero at every evaluated point. When the cap
-stops a block's refinement, a warning of class
-\code{positively_hdr_resolution_warning} identifies rows whose estimated
-coverage error exceeds 0.001. Supply an analytic \code{hdr_threshold} when
+stops a block's refinement and a cutoff's estimated coverage error exceeds
+0.001, a warning of class \code{positively_hdr_resolution_warning} reports how
+many observations are affected. Supply an analytic \code{hdr_threshold} when
 possible.}
 
 \item{label}{A single string naming the estimator, stored on the object and

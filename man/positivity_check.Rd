@@ -21,7 +21,7 @@ positivity_check(
 \arguments{
 \item{checks}{A named list of \link{positivity_diagnostic} objects, in the order
 the diagnostics were requested. Each name is the diagnostic that produced
-the child.}
+the object.}
 
 \item{exposure}{The exposure column name or names, time-ordered when the
 diagnostics are sequential.}
@@ -57,12 +57,14 @@ overview therefore has the same form whichever diagnostics were run.
 \code{\link[=summary]{summary()}} reports statistics whether or not anything was found.
 
 Use \code{names(x)} to list the diagnostics and \code{x$port} or \code{x[["port"]]} to
-extract one. Both extractors require an exact name and return an error for
-an unknown name. Apply \code{\link[generics:tidy]{generics::tidy()}} to the extracted object for its
-full results or \code{\link[generics:glance]{generics::glance()}} for a one-row summary.
+extract one. Both extractors require an exact name and return an error for an
+unknown name. \code{[[} also accepts a whole-number position, such as \code{x[[1]]},
+and returns an error for a position outside the container. Apply
+\code{\link[generics:tidy]{generics::tidy()}} to the extracted object for its full results or
+\code{\link[generics:glance]{generics::glance()}} for a one-row summary.
 
-\code{\link[=autoplot]{autoplot()}} draws each child's default view as one panel, and
-\code{autoplot(x, "port")} draws a single child.
+\code{\link[=autoplot]{autoplot()}} combines each diagnostic's default plot, and
+\code{autoplot(x, "port")} draws a single diagnostic.
 }
 \examples{
 set.seed(1)
