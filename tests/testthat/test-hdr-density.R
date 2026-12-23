@@ -445,6 +445,7 @@ test_that("the numeric-grid cutoff resolves a mode narrower than the grid step",
 })
 
 test_that("the numeric-grid cutoff keeps its coverage on a large sample", {
+  skip_on_cran()
   # Six thousand rows, more than one block of the grid's memory budget holds.
   # The density reads each row's mean from `newdata`, so it can be evaluated
   # for any subset of the rows.
@@ -505,6 +506,32 @@ test_that("a density that reads its rows from its state gives the same cutoffs",
     ),
     hdr_thresholds(by_rows, list(), data, 0.9, data$exposure)
   )
+})
+
+test_that("the numeric grid refines as finely far from zero as near it", {
+  # The narrowest interval the grid splits is set by the grid's own span, so an
+  # exposure measured far from zero is refined as finely as the same exposure
+  # measured from zero.
+  exposure <- withr::with_seed(3, stats::runif(50, 0, 0.01))
+  step <- 3 * diff(range(exposure)) / 1023
+  sigma <- 0.1 * step
+  for (offset in c(0, 1e6)) {
+    est <- new_hdr_density(
+      fit = function(formula, data) list(),
+      density = function(state, a, newdata) {
+        rep(stats::dnorm(a, offset + 0.005123, sigma), nrow(newdata))
+      }
+    )
+    cutoff <- hdr_thresholds(
+      est,
+      list(),
+      data.frame(l = 1:2),
+      0.95,
+      offset + exposure
+    )
+    z <- sqrt(-2 * log(cutoff * sigma * sqrt(2 * pi)))
+    expect_lt(max(abs(2 * stats::pnorm(z) - 1 - 0.95)), 1e-4)
+  }
 })
 
 test_that("a flat top that differs by one rounding unit keeps the cutoff exact", {
