@@ -439,7 +439,9 @@ check_eta_bias <- function(
   }
 
   validate_eta_covariates(.data, covariate_names)
+  validate_finite_columns(.data, covariate_names, ".covariates")
   validate_numeric_columns(.data, outcome_name, ".outcome")
+  validate_finite_columns(.data, outcome_name, ".outcome")
 
   # The exposure is not required to be numeric: a factor, character, or logical
   # column is a valid discrete exposure, matching check_extrapolation(). Only
@@ -451,6 +453,7 @@ check_eta_bias <- function(
       error_class = "positively_missing_error"
     )
   }
+  validate_finite_columns(.data, exposure_name, ".exposure")
 
   # The resolved type is checked against the column on both paths, which is what
   # rules out a one-level factor: detection reads it as binary, and eta_spec()
