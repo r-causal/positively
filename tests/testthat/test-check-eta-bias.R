@@ -4110,6 +4110,237 @@ test_that("a discrete draw that leaves a level empty is dropped by every estimat
   expect_false(any(gcomp$value@boot_estimates[[2]] == 0))
 })
 
+# A covariate that is positive but for a few zeros, so log() of it is infinite
+# rather than missing at those rows. The logit inverse link maps an infinite
+# linear predictor to a probability a hair from zero, so a fitted probability
+# alone does not reveal that the rows were left out of the fit.
+sim_eta_zero_covariate <- function(n = 300, seed = 1) {
+  withr::local_seed(seed)
+  x1 <- abs(stats::rnorm(n))
+  x1[c(3, 40)] <- 0
+  x2 <- stats::rnorm(n)
+  a <- stats::rbinom(n, 1L, stats::plogis(0.5 * x1 - 0.5 * x2))
+  a3 <- c("p", "q", "r")[1L + a + stats::rbinom(n, 1L, 0.3)]
+  y <- a + x1 + x2 + stats::rnorm(n)
+  yb <- stats::rbinom(n, 1L, stats::plogis(y - 1))
+  tibble::tibble(a = a, a3 = a3, y = y, yb = yb, x1 = x1, x2 = x2)
+}
+
+test_that("a treatment model infinite at an observed row is a classed error", {
+  local_quiet()
+  data <- sim_eta_zero_covariate()
+  expect_snapshot_abort(
+    fit_eta(data, "ipw", exposure_formula = a ~ log(x1) + x2, n_boot = 2),
+    class = "positively_domain_error"
+  )
+  skip_if_not_installed("nnet")
+  expect_error(
+    withr::with_seed(
+      1,
+      check_eta_bias(
+        data,
+        a3,
+        y,
+        c(x1, x2),
+        estimator = "ipw",
+        exposure_formula = a3 ~ log(x1) + x2,
+        n_boot = 2
+      )
+    ),
+    class = "positively_domain_error"
+  )
+})
+
+test_that("a binary outcome model infinite at an observed row is a classed error", {
+  local_quiet()
+  data <- sim_eta_zero_covariate()
+  for (estimator in c("gcomp", "aipw")) {
+    expect_error(
+      withr::with_seed(
+        1,
+        check_eta_bias(
+          data,
+          a,
+          yb,
+          c(x1, x2),
+          estimator = estimator,
+          outcome_formula = yb ~ a + log(x1) + x2,
+          n_boot = 2
+        )
+      ),
+      class = "positively_domain_error"
+    )
+  }
+
+  # A continuous exposure observed at zero leaves log() of it infinite at that
+  # row, which a binary outcome model maps to a probability near zero.
+  continuous <- sim_eta_continuous(n = 200, seed = 1)
+  continuous$a <- abs(continuous$a)
+  continuous$a[[1]] <- 0
+  continuous$yb <- as.integer(continuous$y > 0)
+  expect_error(
+    withr::with_seed(
+      1,
+      check_eta_bias(
+        continuous,
+        a,
+        yb,
+        c(x1, x2),
+        estimator = "gcomp",
+        exposure_type = "continuous",
+        outcome_formula = yb ~ log(a) + x2,
+        n_boot = 2
+      )
+    ),
+    class = "positively_domain_error"
+  )
+})
+
+test_that("a custom estimator drops the draws that leave a level empty", {
+  local_quiet()
+  skip_if_not_installed("nnet")
+  data <- sim_eta_rare_exposure_level()
+  # The estimator counts the draws it is handed that hold no exposure at the
+  # rare level, each of which has nothing to say about the contrast against it.
+  seen <- new.env(parent = emptyenv())
+  seen$empty <- 0L
+  slope <- function(data) {
+    if (!3 %in% data$a3) {
+      seen$empty <- seen$empty + 1L
+    }
+    s <- unname(stats::coef(stats::lm(y ~ as.numeric(a3) + x, data = data))[2])
+    c(s, 2 * s)
+  }
+  result <- collect_warnings(withr::with_seed(
+    21,
+    check_eta_bias(data, a3, y, x, estimator = list(lin = slope), n_boot = 80)
+  ))
+  expect_gt(seen$empty, 0L)
+  retained <- lengths(result$value@boot_estimates)
+  expect_identical(retained[[1]], 80L)
+  expect_identical(retained[[2]], 80L - seen$empty)
+  classes <- vapply(result$warnings, function(w) class(w)[[1]], character(1))
+  expect_identical(classes, "positively_degenerate_boot_warning")
+})
+
+test_that("the dropped-draw warning names an empty level as a cause", {
+  local_quiet()
+  skip_if_not_installed("nnet")
+  data <- sim_eta_rare_exposure_level()
+  expect_snapshot(
+    res <- withr::with_seed(
+      1,
+      check_eta_bias(data, a3, y, x, estimator = "gcomp", n_boot = 50)
+    )
+  )
+})
+
+test_that("a sweep prints a term that kept no draw", {
+  local_quiet()
+  withr::local_seed(31)
+  n <- 120
+  x <- stats::rnorm(n)
+  a3 <- c(rep("u", 60), rep("v", 59), "w")[sample.int(n)]
+  data <- data.frame(a3 = a3, x = x, y = stats::rnorm(n) + x)
+  res <- suppressWarnings(withr::with_seed(
+    1,
+    check_eta_bias(
+      data,
+      a3,
+      y,
+      x,
+      estimator = "ipw",
+      n_boot = 2,
+      truncation_grid = c(0, 0.05)
+    )
+  ))
+  expect_true(all(is.nan(res@results$bias[res@results$term == "w - u"])))
+  expect_snapshot(print(res))
+  expect_no_error(diagnostic_headline(res))
+})
+
+test_that("an outcome formula undefined at every node is a classed error", {
+  local_quiet()
+  withr::local_seed(5)
+  n <- 200
+  data <- data.frame(x = stats::rnorm(n))
+  data$a <- data$x + stats::rnorm(n)
+  data$yy <- data$a + data$x + stats::rnorm(n)
+  # cut() into a count of cells recomputes its breaks from whatever values it
+  # is given, so its levels follow the exposure values the curve is read at.
+  expect_snapshot_abort(
+    withr::with_seed(
+      1,
+      check_eta_bias(
+        data,
+        a,
+        yy,
+        x,
+        estimator = "gcomp",
+        exposure_type = "continuous",
+        outcome_formula = yy ~ cut(a, 6) + x,
+        n_boot = 2
+      )
+    ),
+    class = "positively_formula_error"
+  )
+})
+
+test_that("a rule stopped at its panel cap says so when it leaves no projection", {
+  withr::local_seed(9)
+  n <- 2000
+  a <- stats::rnorm(n)
+  breaks <- stats::quantile(a, seq(1 / 30, 1 - 1 / 30, length.out = 29))
+  formula <- stats::as.formula(paste0(
+    "~ cut(a, c(-Inf, ",
+    paste(sprintf("%.17g", breaks), collapse = ", "),
+    ", Inf))"
+  ))
+  spec <- eta_spec(a, "continuous", msm_formula = formula, exposure_name = "a")
+  observed <- standard_observed(n)
+  # Four panels are the ones the rule starts from, so no jump can be split at
+  # and some of the narrow cells hold no node at all.
+  expect_snapshot(
+    error = TRUE,
+    eta_continuous_truth(observed, spec, n, max_panels = 4L)
+  )
+})
+
+test_that("a model formula supplied as a string is read as a formula", {
+  local_quiet()
+  data <- sim_eta_good(n = 200)
+  as_formula <- fit_eta(
+    data,
+    "aipw",
+    exposure_formula = a ~ x1 + x2,
+    outcome_formula = y ~ a + x1 + x2,
+    n_boot = 5
+  )
+  as_string <- fit_eta(
+    data,
+    "aipw",
+    exposure_formula = "a ~ x1 + x2",
+    outcome_formula = "y ~ a + x1 + x2",
+    n_boot = 5
+  )
+  expect_identical(as_string@results, as_formula@results)
+  expect_identical(as_string@truth, as_formula@truth)
+})
+
+test_that("the treatment model never reads the outcome", {
+  local_quiet()
+  data <- sim_eta_good(n = 200)
+  # The dot stands for every other column of the data the model is fitted on,
+  # which for the treatment model is the covariates alone.
+  dotted <- fit_eta(data, "ipw", exposure_formula = a ~ ., n_boot = 5)
+  named <- fit_eta(data, "ipw", exposure_formula = a ~ x1 + x2, n_boot = 5)
+  expect_identical(dotted@results, named@results)
+  expect_snapshot_abort(
+    fit_eta(data, "ipw", exposure_formula = a ~ y + x1, n_boot = 5),
+    class = "positively_formula_error"
+  )
+})
+
 test_that("an outcome formula undefined at observed exposures is a classed error", {
   local_quiet()
   data <- sim_eta_continuous(n = 200, seed = 1)
