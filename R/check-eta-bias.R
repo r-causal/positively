@@ -39,70 +39,84 @@ eta_bias_result <- new_class(
 #'
 #' `check_eta_bias()` implements the ETA.Bias parametric-bootstrap diagnostic of
 #' Petersen et al. (2012) for binary, categorical, and continuous point
-#' exposures. It estimates the bias that a chosen causal estimator would incur
-#' under the data's own fitted treatment and outcome mechanisms, isolating the
-#' component of bias that stems from positivity violations, weight truncation,
-#' and finite-sample sparsity.
+#' exposures. It estimates the bias of a chosen causal estimator under the
+#' treatment and outcome models fitted to the data, which shows how sensitive
+#' that estimator is to limited support, weight truncation, and finite sample
+#' size.
 #'
 #' @details
-#' The diagnostic treats the fitted data-generating mechanism as a known truth
-#' and asks how a candidate estimator behaves under it. The algorithm has three
-#' steps: fit the treatment and outcome mechanisms, declare the fitted mechanism
-#' the truth, then resample from it and refit. The exposure type changes what
-#' each step does, and nothing about the order they come in.
+#' Positivity is also called the experimental treatment assignment (ETA)
+#' assumption, which gives the diagnostic its name. The diagnostic treats the
+#' fitted data-generating mechanism as a known truth and asks how a candidate
+#' estimator behaves under it. It has three steps: fit the treatment and
+#' outcome models and compute the target they imply, draw bootstrap datasets
+#' from the fitted models, then apply the estimator to each dataset and compare
+#' its mean estimate with the target. The exposure type changes what each step
+#' does, but not their order.
 #'
 #' First, it fits the treatment mechanism \eqn{g_n} and the outcome regression
-#' \eqn{\bar{Q}_n(A, W)}, a main-effects linear or logistic model of the outcome
-#' on the exposure and the covariates. Factor and character covariates enter
-#' both models as indicator terms, exactly as [stats::glm()] expands them. The
-#' treatment mechanism is a main-effects model of the exposure on the covariates
-#' in the form its type calls for: the logistic model \eqn{g_n(1 \mid W)} at two
-#' levels; the multinomial logit \eqn{g_n(a \mid W)} past two, which requires the
-#' \pkg{nnet} package; and for a continuous exposure the normal linear model
-#' \eqn{A \mid W \sim \mathcal{N}(m_n(W), \sigma_n^2)}, whose spread is the
-#' pooled maximum-likelihood residual standard deviation
-#' \eqn{\sigma_n = \sqrt{n^{-1} \sum_i (A_i - m_n(W_i))^2}}.
+#' \eqn{\bar{Q}_n(A, W)}. By default the outcome regression is a main-effects
+#' linear or logistic model of the outcome on the exposure and the covariates,
+#' and the treatment mechanism is a main-effects model of the exposure on the
+#' covariates in the form its type calls for: logistic regression
+#' \eqn{g_n(1 \mid W)} for a binary exposure; multinomial logistic regression
+#' \eqn{g_n(a \mid W)} for a categorical exposure with more than two levels,
+#' which requires the \pkg{nnet} package; and for a continuous exposure the
+#' normal linear model \eqn{A \mid W \sim \mathcal{N}(m_n(W), \sigma_n^2)},
+#' whose spread is the pooled maximum-likelihood residual standard deviation
+#' \eqn{\sigma_n = \sqrt{n^{-1} \sum_i (A_i - m_n(W_i))^2}}. `exposure_formula`
+#' and `outcome_formula` replace the main-effects terms. Factor and character
+#' covariates enter both models as indicator terms, as [stats::glm()] expands
+#' them.
 #'
-#' The `truth` is the target the fitted mechanism implies, which is available
-#' exactly because that fit is the truth of the bootstrap data-generating
-#' mechanism. It depends on the fitted models alone, not on the estimator or
-#' the truncation, so it is identical across estimators and constant across
-#' truncation levels. A discrete truth reads the outcome model only; a
-#' continuous one also reads the marginal law of the exposure that the
-#' treatment mechanism implies. A discrete exposure is
-#' summarized by the saturated factor model, whose coefficients are the
-#' G-computation contrasts against the reference level \eqn{a_0},
+#' `truth` is the value of the estimand under the fitted data-generating
+#' mechanism, which is known exactly because the bootstrap draws from that
+#' mechanism. It depends on the fitted models alone, not on the estimator or the
+#' truncation, so it is the same for every estimator and every truncation level.
+#' A discrete truth reads the outcome model only; a continuous one also reads
+#' the marginal distribution of the exposure that the treatment mechanism
+#' implies.
+#'
+#' For a discrete exposure, the estimand is the set of contrasts against the
+#' reference level \eqn{a_0}. They are the coefficients of the saturated factor
+#' model, which are the g-computation contrasts
 #' \eqn{\psi_a = \frac{1}{n}\sum_i [\bar{Q}_n(a, W_i) - \bar{Q}_n(a_0, W_i)]},
 #' one per non-reference level \eqn{a}. A saturated model restricts nothing, so
-#' that summary imposes nothing; an exposure coded 0/1 is the two-level case and
-#' its one contrast is \eqn{\psi_1}. A continuous exposure has no levels to
-#' saturate. Its counterfactual mean curve
-#' \eqn{\mu_n(a) = \frac{1}{n}\sum_i \bar{Q}_n(a, W_i)} is projected by least
-#' squares onto the working model `msm_formula` sets, weighting each exposure
-#' value by the normal density \eqn{f_n(a)} with the mean and variance of the
-#' bootstrap exposure: the mean of \eqn{m_n(W_i)} and the variance of
-#' \eqn{m_n(W_i)} plus \eqn{\sigma_n^2}, both over the observed rows. For the
-#' default treatment model those are the mean and maximum-likelihood variance of
-#' the observed exposure. The truth is the coefficients of that projection, the
+#' that summary imposes nothing; an exposure coded 0/1 is the binary case and
+#' its one contrast is \eqn{\psi_1}.
+#'
+#' For a continuous exposure, the estimand is the coefficients, other than the
+#' intercept, of the marginal structural working model that `msm_formula`
+#' specifies. The counterfactual mean curve
+#' \eqn{\mu_n(a) = \frac{1}{n}\sum_i \bar{Q}_n(a, W_i)} is projected onto the
+#' working model by least squares, weighting each exposure value by the normal
+#' density \eqn{f_n(a)} whose mean and variance match those of the bootstrap
+#' exposure: the mean of \eqn{m_n(W_i)} and the variance of \eqn{m_n(W_i)}
+#' plus \eqn{\sigma_n^2}, both over the observed rows. For the default
+#' treatment model those are the mean and maximum-likelihood variance of the
+#' observed exposure. The truth is the coefficients of that projection, the
 #' \eqn{\beta} that minimizes
 #' \eqn{\int f_n(a) \{\mu_n(a) - h(a)^\top \beta\}^2 \, da} for the
 #' working-model basis \eqn{h(a)}.
-#' It is the target the stabilized-weight estimator converges to in the
-#' bootstrap world. That estimator's numerator is the normal density fitted to
-#' the exposure, so the weights reweight each draw toward a pseudo-population in
-#' which the exposure follows \eqn{f_n} independently of the covariates, and
-#' its weighted least-squares fit converges to the projection under \eqn{f_n}.
-#' Projecting under any other law would make the gap between two definitions
-#' of the estimand part of the reported bias whenever \eqn{\mu_n(a)} is not
-#' exactly in the working model, as it is not for a binary outcome.
+#' With uncapped weights, it is the target the stabilized-weight estimator
+#' converges to under the fitted mechanism. That estimator's numerator is the
+#' normal density fitted to the exposure, so the weights reweight each draw
+#' toward a pseudo-population in which the exposure follows \eqn{f_n}
+#' independently of the covariates, and its weighted least-squares fit
+#' converges to the projection under \eqn{f_n}. Projecting under any other
+#' distribution would make the gap between two definitions of the estimand part
+#' of the reported bias whenever \eqn{\mu_n(a)} is not exactly in the working
+#' model, as it is not for a binary outcome.
 #'
 #' The integral is taken over six standard deviations either side of the mean
 #' of \eqn{f_n}, which holds all but about `2e-9` of its mass, by adaptive
-#' Gauss-Kronrod quadrature. The rule finds each jump in the curve or the basis,
-#' such as one from an indicator or [cut()], and places a panel edge there, then
-#' refines around any kink, to an estimated relative error of `1e-6` in each
-#' integral. A working model of a few hundred cells can need more panels than
-#' the rule allows, and a rule stopped short of its tolerance says so in a
+#' Gauss-Kronrod quadrature. The rule searches for jumps in the curve or the
+#' basis, such as one from an indicator or [cut()], and places a panel edge at
+#' each jump it finds, then refines the panels until the estimated relative
+#' error of each integral is below `1e-6`. That error is an estimate rather than
+#' a bound, and a small jump beside a strong smooth change can escape the
+#' search. A working model of a few hundred cells can need more panels than the
+#' rule allows, and a rule stopped short of its tolerance says so in a
 #' `positively_quadrature_warning`. A term of the
 #' working model or of `outcome_formula` that is undefined at some exposure
 #' values, as `log(a)` is below zero, restricts the integral to the values where
@@ -112,7 +126,7 @@ eta_bias_result <- new_class(
 #' and a working model whose terms are not linearly independent over the
 #' observed exposure has no coefficients to estimate; both are errors.
 #'
-#' The draws evaluate the model terms at every drawn exposure, and G-computation
+#' The draws evaluate the model terms at every drawn exposure, and g-computation
 #' evaluates each refit across the range the truth is integrated over. The
 #' number of drawn exposure values that fell where a term is undefined is
 #' reported once, in a `positively_domain_warning`, rather than as a warning
@@ -126,94 +140,109 @@ eta_bias_result <- new_class(
 #' a bootstrap outcome from \eqn{\bar{Q}_n(A^*, W^*)}: for continuous outcomes by
 #' adding normal or empirical-residual error, and for binary outcomes by a
 #' Bernoulli draw. The exposure draw is
-#' \eqn{A^* \sim \mathrm{Bernoulli}(g_n(1 \mid W^*))} at two levels, a
-#' categorical draw over the fitted probabilities \eqn{g_n(a \mid W^*)} past two,
-#' and \eqn{A^* \sim \mathcal{N}(m_n(W^*), \sigma_n^2)} for a continuous
-#' exposure. Truncation is a property of the estimator, not of the
+#' \eqn{A^* \sim \mathrm{Bernoulli}(g_n(1 \mid W^*))} for a binary exposure, a
+#' categorical draw over the fitted probabilities \eqn{g_n(a \mid W^*)} for a
+#' categorical one, and \eqn{A^* \sim \mathcal{N}(m_n(W^*), \sigma_n^2)} for a
+#' continuous one. Truncation is a property of the estimator, not of the
 #' data-generating mechanism, so the bootstrap exposure is always drawn from the
-#' untruncated mechanism.
+#' untruncated mechanism. An outcome model with as many free coefficients as
+#' rows reproduces every observed outcome and leaves no outcome variation to
+#' draw from, so it is an error.
 #'
-#' Third, it refits both nuisance models on each bootstrap dataset and applies
-#' the candidate estimator, truncating what that estimator divides by. For a
-#' continuous exposure both built-in estimators read the normal marginal off the
-#' drawn exposure, its mean and maximum-likelihood variance: inverse probability
-#' weighting as the numerator of its stabilized weight, and G-computation as the
-#' law its projection of the refit counterfactual mean curve is taken under.
-#' `ETA.Bias` is the mean of the bootstrap estimates minus `truth`, and its
-#' Monte Carlo standard error is the standard deviation of the bootstrap
-#' estimates divided by the square root of the number of retained draws. A
-#' bootstrap draw whose estimate is non-finite carries no information, and is
-#' dropped with a warning before the summaries are formed. So is a draw of a
-#' discrete exposure that holds no exposure at some level, for every contrast
-#' that level enters, whichever estimator is diagnosed.
+#' Third, it applies the candidate estimator to each bootstrap dataset. A
+#' built-in estimator refits both nuisance models on that dataset and applies
+#' the requested truncation where it uses them: probability bounds for a
+#' discrete exposure, and a weight cap for inverse probability weighting of a
+#' continuous one. An estimator of your own is passed the bootstrap dataset and
+#' fits whatever it needs. For a continuous exposure both built-in estimators
+#' read the normal marginal off the drawn exposure, its mean and
+#' maximum-likelihood variance: inverse probability weighting as the numerator
+#' of its stabilized weight, and g-computation as the distribution its
+#' projection of the refit counterfactual mean curve is taken under.
+#' `ETA.Bias` is the mean of the retained bootstrap estimates minus `truth`,
+#' and its Monte Carlo standard error is the standard deviation of the
+#' bootstrap estimates divided by the square root of the number of retained
+#' draws. A bootstrap draw whose estimate is non-finite carries no information,
+#' and is dropped with a warning before the summaries are formed. So is a draw
+#' of a discrete exposure that holds no exposure at some level, for every
+#' contrast that level enters, whichever estimator is diagnosed.
 #'
 #' The two spreads answer different questions. The Monte Carlo standard error
 #' is the simulation error of the bias estimate itself: it says how precisely
-#' `n_boot` draws measured the bias, and it shrinks toward zero as `n_boot`
-#' grows, so a bias many Monte Carlo standard errors from zero is real but not
-#' necessarily large. The bootstrap standard deviation, `boot_sd`, is the spread
-#' of the estimator under the fitted mechanism, its standard error at this
-#' sample size, and it does not shrink with `n_boot`. Petersen et al. (2012)
-#' read the bias against that standard error. A bias that is small beside it
-#' barely moves the coverage of a confidence interval, while one of comparable
-#' size does, so `bias_to_sd` reports `bias / boot_sd` beside the bias.
+#' `n_boot` draws measured the bias under the fitted mechanism, and it shrinks
+#' toward zero as `n_boot` grows, so a bias many Monte Carlo standard errors
+#' from zero is distinguishable from simulation noise but not necessarily
+#' large. The bootstrap standard deviation, `boot_sd`, is the spread of the
+#' estimator under the fitted mechanism at this sample size, and it does not
+#' shrink with `n_boot`. Petersen et al. (2012) read the bias against that
+#' spread. For an interval formed as the estimate plus or minus a multiple of a
+#' standard error close to `boot_sd`, a bias that is small beside `boot_sd`
+#' barely moves the coverage, while one of comparable size lowers it markedly;
+#' other interval constructions can respond differently. `bias_to_sd` reports
+#' `bias / boot_sd` beside the bias.
 #'
 #' What a `truncation_grid` entry \eqn{g} truncates also follows the exposure
-#' type. At two levels it bounds the fitted propensity into \eqn{[g, 1 - g]}: the
-#' simplex is one-dimensional there, so a lower bound on one level is an upper
-#' bound on the other and the rule is two-sided. Past two levels it raises every
-#' fitted probability below \eqn{g} up to \eqn{g} and renormalizes each row to
-#' sum to one, which is the matrix method of [propensity::ps_trunc()] under
-#' `method = "ps"`. The renormalization lowers the pinned entries again, so they
-#' end below \eqn{g}: with \eqn{k} levels the realized floor is
-#' \eqn{g / (1 + (k - 1) g)}, which is 0.19 for \eqn{g = 0.3} and three levels.
-#' That floor bounds every weight denominator away from zero, so no upper bound
-#' is applied and none is reported. A continuous exposure divides by a density
-#' rather than by a probability, and \eqn{g} caps the stabilized weight
-#' \eqn{f_n(A) / f_n(A \mid W)} at its \eqn{1 - g} quantile, read once from the
-#' observed fit and held fixed across the bootstrap draws.
+#' type. For a binary exposure it bounds the fitted propensity into
+#' \eqn{[g, 1 - g]}: the simplex is one-dimensional there, so a lower bound on
+#' one level is an upper bound on the other and the rule is two-sided. For a
+#' categorical exposure with more than two levels it raises every fitted
+#' probability below \eqn{g} up to \eqn{g} and renormalizes each row to sum to
+#' one, which is the matrix method of [propensity::ps_trunc()] under
+#' `method = "ps"`. The renormalization lowers the raised entries again, so they
+#' end below \eqn{g}, but with \eqn{k} levels every entry stays at or above
+#' \eqn{g / (1 + (k - 1) g)}, a bound approached only as \eqn{k - 1} fitted
+#' probabilities approach zero. For \eqn{g = 0.3} and three levels that bound is
+#' about 0.19. It keeps every weight denominator away from zero, so no upper
+#' bound is applied and none is reported. A continuous exposure divides by a
+#' density rather than by a probability. A positive entry \eqn{g} caps the
+#' stabilized weight \eqn{f_n(A) / f_n(A \mid W)} at the \eqn{1 - g} quantile
+#' of the weights under the observed fit, held fixed across the bootstrap
+#' draws, and an entry of zero applies no cap.
 #'
-#' A stabilized normal density ratio has a finite variance only while the
-#' marginal variance of the exposure stays below twice its conditional variance,
-#' that is while the treatment model explains less than half of the exposure's
-#' variance. The bootstrap world is the fitted mechanism, so whether its weights
-#' cross that line is known exactly, and an uncapped inverse probability
-#' weighting run that crosses it says so. Past the line the bootstrap estimates
-#' are heavy-tailed: their mean, standard deviation, and Monte Carlo error all
-#' settle slowly however large `n_boot` is, and a truncation level that caps the
-#' weight is the reading that stays stable.
+#' A stabilized normal density ratio has a finite second moment only while the
+#' marginal variance of the exposure stays below twice its conditional
+#' variance, that is while the treatment model explains less than half of the
+#' exposure's variance. Under the fitted mechanism both variances are known, so
+#' whether its weights cross that line is known exactly, and an uncapped
+#' inverse probability weighting run that crosses it says so. Past the line the
+#' uncapped weights have an infinite second moment, so the bootstrap estimates
+#' can be heavy-tailed and their mean, standard deviation, and Monte Carlo
+#' error can settle slowly as `n_boot` grows. Compare runs across seeds or at a
+#' larger `n_boot`, or read a truncation level that caps the weight.
 #'
-#' The three estimators behave differently under positivity violations.
-#' G-computation ignores the treatment mechanism entirely, so its ETA.Bias is
-#' Monte Carlo noise around zero and is flat across a truncation grid. Inverse
-#' probability weighting divides by the fitted mechanism, so extreme
-#' probabilities and heavy density ratios inflate its ETA.Bias, and tightening
-#' the truncation bound trades bias for variance. The augmented (doubly robust)
-#' estimator stays near zero in bias while carrying more variance than
-#' G-computation, and it is defined for a discrete estimand alone.
+#' The estimators respond differently to limited support. G-computation does
+#' not use the fitted treatment mechanism, so truncation leaves its estimates
+#' unchanged across a grid, and its ETA.Bias reflects the finite-sample
+#' behavior of the refit outcome model, together with, for a continuous
+#' exposure, the marginal it reads off the drawn exposure. Inverse probability
+#' weighting
+#' divides by the fitted mechanism, so extreme probabilities and heavy density
+#' ratios can inflate its ETA.Bias and its spread. The augmented estimator
+#' combines the outcome model with the weights, and it is defined for a
+#' discrete exposure alone.
 #'
 #' When `truncation_grid` is supplied, every grid point reuses one shared set of
-#' bootstrap draws and nuisance refits, so the sweep isolates the effect of the
-#' truncation bound alone: the inverse-probability-weighting bias rises and its
-#' bootstrap spread shrinks as the bound tightens.
+#' bootstrap draws and nuisance refits, so differences across the grid reflect
+#' the truncation alone. Compare `bias` and `boot_sd` across the grid to see the
+#' direction and size of the tradeoff in a given analysis.
 #'
-#' A continuous estimand is defined by the working model and the marginal law
-#' it is projected under rather than approximated by them, so two analyses of
-#' the same data under different `msm_formula` values are aimed at different
-#' targets and report different biases. That is a property of the estimand and
-#' not an inconsistency: the bias reported is the bias of estimating the working
-#' model the analysis actually uses.
+#' A continuous estimand is defined by the working model and the distribution it
+#' is projected under rather than approximated by them, so changing
+#' `msm_formula` can change both the target and the estimated bias. That is a
+#' property of the estimand and not an inconsistency: the bias reported is the
+#' bias of estimating the working model the analysis actually uses, so report
+#' the formula beside it.
 #'
-#' ETA.Bias captures only the positivity, truncation, and sparsity component of
-#' bias and excludes model-misspecification bias by construction. It is a red
-#' flag for a fitted mechanism, not a bias correction.
+#' ETA.Bias is the bias of the estimator under the fitted data-generating
+#' mechanism. It does not measure bias from a gap between that mechanism and the
+#' true one, and it does not correct the original estimate.
 #'
 #' @param .data A data frame.
 #' @param .exposure The exposure column, selected with data-masking. A binary
 #'   exposure has exactly two distinct values; a categorical exposure has as
 #'   many levels as it has distinct values, and every non-reference level is
-#'   contrasted against the reference; a continuous exposure has no levels, and
-#'   is summarized by the working model `msm_formula` sets.
+#'   contrasted against the reference; a continuous exposure is summarized by
+#'   the working model `msm_formula` specifies.
 #' @param .outcome The outcome column, selected with data-masking.
 #' @param .covariates The covariate columns, selected with tidyselect. Numeric,
 #'   logical, factor, and character covariates are all supported. The fitted
@@ -223,10 +252,11 @@ eta_bias_result <- new_class(
 #' @param estimator The causal estimator to diagnose, either one of the built-in
 #'   estimators or one of your own.
 #'
-#'   The built-in estimators are named by a string: `"ipw"` (inverse probability
-#'   weighting, matching [propensity::ipw()]), `"gcomp"` (G-computation), or
-#'   `"aipw"` (augmented, doubly robust). The augmented estimator's correction is
-#'   a sum over the exposure levels, so it is an error for a continuous exposure.
+#'   The built-in estimators are named by a string: `"ipw"` for inverse
+#'   probability weighting, matching [propensity::ipw()]; `"gcomp"` for
+#'   g-computation; and `"aipw"` for augmented inverse probability weighting, a
+#'   doubly robust estimator. The augmented estimator's correction is a sum over
+#'   the exposure levels, so `"aipw"` is available only for a discrete exposure.
 #'
 #'   An estimator of your own is a function, or a length-one list whose name
 #'   labels that function. A bare function is labeled `"custom"`. The label is
@@ -238,61 +268,64 @@ eta_bias_result <- new_class(
 #'   drawn from the fitted treatment mechanism, and the outcome drawn from the
 #'   fitted outcome regression, under the column names they were selected by. A
 #'   discrete exposure arrives as a factor over the levels the observed exposure
-#'   holds, and a continuous one as the drawn numeric vector. The function must
-#'   return one number per estimand term: named by the terms, in which case the
-#'   values are read by name, or unnamed, in which case they are read in term
-#'   order. Every draw's return is read on its own, so the two forms may be mixed
-#'   from one draw to the next, and names that are anything other than the
-#'   estimand terms are an error wherever they appear.
+#'   holds, and a continuous one as the drawn numeric vector. Return one number
+#'   per estimand term. Named results must use the term names exactly, and
+#'   unnamed results must follow the term order. Each draw's result is checked
+#'   on its own, so the two forms may be mixed from one draw to the next, and
+#'   names other than the estimand terms are an error wherever they appear.
 #'
 #'   The function has to aim at the estimand the run's terms define, which is the
 #'   set of contrasts against `reference_level` for a discrete exposure and the
 #'   coefficients of `msm_formula` for a continuous one. The truth is the same
-#'   G-computation target whichever estimator is diagnosed, so an estimator aimed
+#'   g-computation target whichever estimator is diagnosed, so an estimator aimed
 #'   at anything else reports an estimand mismatch as part of its bias.
 #'
 #'   `truncation` and `truncation_grid` bound a fitted nuisance model the function
-#'   never receives, so supplying either alongside one is an error. A draw the
-#'   function raises an error on is dropped exactly as a non-finite estimate is,
-#'   as is a draw of a discrete exposure that leaves a level empty, from every
-#'   contrast that level enters, and a run whose every draw was dropped is an
-#'   error. The function is handed the resampled rows of the data alone, so a
-#'   vector of one value per row that it reads from its own environment stays
-#'   in its original order while the rows it is handed are resampled, and the
-#'   two no longer line up; such a vector belongs among the columns of
+#'   never receives, so supplying either alongside one is an error. If the
+#'   function raises an error on a draw, that draw is dropped, as a draw with a
+#'   non-finite estimate is. A draw of a discrete exposure that leaves a level
+#'   empty is dropped from every contrast that level enters. The call fails if
+#'   every draw was dropped. The function is handed the resampled rows of the
+#'   data alone, so a vector of one value per row that it reads from its own
+#'   environment stays in its original order while the rows are resampled, and
+#'   the two no longer line up; such a vector belongs among the columns of
 #'   `.data`.
 #' @param exposure_formula An optional model formula for the treatment mechanism.
 #'   `NULL` (the default) fits a main-effects model of the exposure on the
-#'   covariates, logistic at two levels, a multinomial logit past two, and a
-#'   normal linear model for a continuous exposure. Write the response as the
-#'   bare exposure column: the treatment model reads it in the coding it is
-#'   fitted on, 0 for the first level and 1 for the second at two levels, the
-#'   level indicators past two, and the exposure itself when continuous. A
-#'   formula with any other response, or none, is an error, as is one with a
-#'   term undefined at some observed row, such as `log()` of a covariate that
-#'   is not positive, since those rows would have no mechanism to draw from.
-#'   The outcome is not among the variables the treatment model reads, so
-#'   `a ~ .` stands for the covariates alone and a formula that names the
-#'   outcome is an error. The formula reads its values from the exposure and
-#'   `.covariates`: a term that reads values from anywhere else, such as a
-#'   vector of one value per row in the formula's environment, by name or
-#'   through any call, is an error, since the bootstrap resamples the rows of
-#'   the data and could not resample those values with them. That is checked by
-#'   building the model frame on the rows shifted by one and requiring every
-#'   variable to shift with them, so a function, an element of a list, or a
-#'   constant such as a scalar or the breaks of [cut()] may come from the
-#'   environment, while a term that depends on the order of the rows, such as
-#'   [cumsum()], or that is drawn at random, such as [jitter()] or
-#'   [stats::rnorm()], is an error too. The comparison allows for rounding
-#'   error on the scale over which each variable varies, so a term that
+#'   covariates: logistic for a binary exposure, multinomial logistic for a
+#'   categorical one, and normal linear for a continuous one. A supplied formula
+#'   may use the exposure as its response and the selected covariates as
+#'   predictors, and `a ~ .` stands for all of the covariates. Values that vary
+#'   by row must come from those columns, while functions and constants may come
+#'   from the formula's environment. A string is read as a formula, as
+#'   [stats::as.formula()] reads it.
+#'
+#'   Write the response as the bare exposure column: the treatment model reads
+#'   it in the coding it is fitted on, 0 for the first level and 1 for the second
+#'   for a binary exposure, the level indicators for a categorical one, and the
+#'   exposure itself when continuous. A formula with any other response, or none,
+#'   is an error, as is one with a term undefined at some observed row, such as
+#'   `log()` of a covariate that is not positive, since those rows would have no
+#'   mechanism to draw from. The outcome is not among the variables the
+#'   treatment model reads, so a formula that names the outcome is an error. A
+#'   term that reads values from anywhere other than the exposure and
+#'   `.covariates`, such as a vector of one value per row in the formula's
+#'   environment, by name or through any call, is an error, since the bootstrap
+#'   resamples the rows of the data and could not resample those values with
+#'   them. That is checked by building the model frame on the rows shifted by
+#'   one and requiring every variable to shift with them, so a function, an
+#'   element of a list, or a constant such as a scalar or the breaks of [cut()]
+#'   may come from the environment, while a term that depends on the order of
+#'   the rows, such as [cumsum()], or that is drawn at random, such as
+#'   [jitter()] or [stats::rnorm()], is an error too. The comparison allows for
+#'   rounding error on the scale over which each variable varies, so a term that
 #'   centers a column far from zero relative to its spread, such as
-#'   `I(x - mean(x))` of values near a billion that vary by a few units, or
-#'   one that divides such a column by its sum, such as `I(x / sum(x))`, can be
+#'   `I(x - mean(x))` of values near a billion that vary by a few units, or one
+#'   that divides such a column by its sum, such as `I(x / sum(x))`, can be
 #'   rejected although it reads only the rows; center such a column before
 #'   passing it. The treatment model is evaluated only at the observed rows, so
 #'   a summary of a column, such as `I(x - mean(x))`, is taken over those rows
-#'   and may appear here. A string is read as a formula, as
-#'   [stats::as.formula()] reads it.
+#'   and may appear here.
 #' @param outcome_formula An optional model formula for the outcome regression.
 #'   `NULL` (the default) fits a main-effects model of the outcome on the
 #'   exposure and covariates, in which a discrete exposure enters as a
@@ -327,7 +360,8 @@ eta_bias_result <- new_class(
 #'   it was fitted on, the distinct rows of each resample, so a term that
 #'   summarizes a covariate over the rows, such as `I(x - mean(x))`, is an
 #'   error there too; on a discrete exposure it is evaluated on its own rows
-#'   and such a term is read as written. As
+#'   and such a term is read as written. A formula without the exposure, such
+#'   as `y ~ 1`, implies no effect, and its truth is zero. As
 #'   with `exposure_formula`, the formula reads its variables from the
 #'   exposure, `.covariates`, and the outcome, and a dot stands for the
 #'   exposure and the covariates. A string is read as a formula, as
@@ -337,18 +371,21 @@ eta_bias_result <- new_class(
 #' @param truncation An optional length-two numeric vector `c(lower, upper)`
 #'   bounding the fitted propensity for a single run. `NULL` (the default)
 #'   applies no truncation. A pair of bounds describes the one-dimensional
-#'   simplex of a two-level exposure, so it applies to binary exposures only and
-#'   is an error past two levels or on a continuous exposure.
-#' @param truncation_grid An optional numeric vector, each entry in `[0, 1/k)`
-#'   for an exposure with `k` levels, which is `[0, 0.5)` for a binary exposure,
-#'   and in `[0, 1)` for a continuous one. All levels share one set of bootstrap
-#'   draws, and the grid overrides `truncation`. What an entry means depends on
-#'   the exposure type: at two levels it is a lower bound and becomes the swept
-#'   truncation level `c(lower, 1 - lower)`; past two levels it raises every
-#'   fitted probability below it and renormalizes each row, leaving no upper
-#'   bound to apply or report; and for a continuous exposure it is a quantile
-#'   level `g` that caps the stabilized weight at its `1 - g` quantile, read once
-#'   from the observed fit and held fixed across the bootstrap draws.
+#'   simplex of a binary exposure, so it applies to binary exposures only and
+#'   is an error for a categorical or continuous exposure.
+#' @param truncation_grid An optional numeric vector of truncation levels, each
+#'   entry in `[0, 1/k)` for an exposure with `k` levels, which is `[0, 0.5)`
+#'   for a binary exposure, and in `[0, 1)` for a continuous one. All truncation
+#'   levels share one set of bootstrap draws, and the grid overrides
+#'   `truncation`. What an entry means depends on the exposure type. For a
+#'   binary exposure it is a lower bound and becomes the truncation level
+#'   `c(lower, 1 - lower)`. For a categorical exposure it raises every fitted
+#'   probability below it and renormalizes each row, leaving no upper bound to
+#'   apply or report. For a continuous exposure it is an upper-tail probability:
+#'   `0.05` caps the stabilized weight at the 0.95 quantile of the weights
+#'   under the observed fit, held fixed across the bootstrap draws, and `0`
+#'   leaves the weight uncapped. The results report the cap itself in
+#'   `truncation_upper`, not the entry.
 #' @param n_boot The number of bootstrap datasets. Defaults to `500`. Must be at
 #'   least 2, since the Monte Carlo standard error needs two draws.
 #' @param error_dist The bootstrap error model for continuous outcomes, one of
@@ -365,27 +402,28 @@ eta_bias_result <- new_class(
 #'   `"categorical"` on a two-level column returns the binary run unchanged.
 #' @param reference_level The exposure level every contrast is taken against.
 #'   `NULL` (the default) takes the first level, which is the lower of the two
-#'   values for a binary exposure and the first factor level otherwise. A
-#'   continuous exposure has no levels to contrast, so supplying it there is an
-#'   error.
+#'   values for a binary exposure and the first factor level otherwise.
+#'   Supplying `reference_level` for a continuous exposure is an error.
 #' @param msm_formula An optional one-sided formula for the marginal structural
-#'   model a continuous exposure is summarized by, for example `~ a + I(a^2)`.
-#'   `NULL` (the default) fits a model linear in the exposure, whose one
-#'   coefficient is named after the exposure column. A data-dependent basis such
+#'   working model of a continuous exposure, for example `~ a + I(a^2)`.
+#'   `NULL` (the default) fits a model linear in the exposure and reports its
+#'   slope, named after the exposure column. The intercept is never part of the
+#'   reported estimand. A data-dependent basis such
 #'   as `poly()` or `scale()` of the exposure is computed once from the observed
 #'   exposure and held fixed wherever the working model is evaluated. The
 #'   working model reads the exposure alone, and a dot stands for it; a term
 #'   that reads values from anywhere else is an error, checked as it is for
 #'   `exposure_formula`. The working model is evaluated at exposure values the
-#'   data never held, so a term that summarizes the exposure over the values it
-#'   is given, such as `I(a > median(a))`, `rank(a)`, or [cut()] at quantiles
+#'   data never held, and at more or fewer values than the observed rows, so a
+#'   term that summarizes the exposure over the values it is given, such as
+#'   `I(a > median(a))`, `rank(a)`, `I(a / length(a))`, or [cut()] at quantiles
 #'   computed inside the formula, is an error, as it is for `outcome_formula`;
 #'   compute the summary once and pass it as a constant. A formula with a
 #'   response is an error too, since the
 #'   response is the counterfactual mean outcome the diagnostic supplies. A
 #'   string is read as a formula, as [stats::as.formula()] reads it. A discrete
 #'   estimand is a set of contrasts and imposes no working model, so supplying
-#'   it there is an error.
+#'   `msm_formula` for a discrete exposure is an error.
 #'
 #' @return An `eta_bias_result` object, an S7 subclass of
 #'   [positivity_diagnostic]. Its `@results` tibble has one row per estimand term
@@ -411,18 +449,18 @@ eta_bias_result <- new_class(
 #'   `n_boot_used`, the number of draws retained, counted as the smallest number
 #'   any reported row was formed from; a run that dropped none omits the column.
 #'   A single-term estimand adds `truth`; an estimand of more than one term has
-#'   no single truth, so it reports `n_terms` in its place. A one-row result then
-#'   adds `bias`, `mc_se`, `boot_sd`, and `bias_to_sd`, while a result of more
-#'   rows replaces those four with `n_levels`, `bias_min`, and `bias_max`, the
-#'   last two taken over the rows that kept a draw and missing when none did.
-#'   The
-#'   row count is what decides this, not the argument used, so a length-one
-#'   `truncation_grid` takes the one-row form.
+#'   no single truth, so it reports `n_terms` in its place. A result of one row
+#'   then adds `bias`, `mc_se`, `boot_sd`, and `bias_to_sd`, while a result of
+#'   more rows replaces those four with `n_levels`, `bias_min`, and `bias_max`,
+#'   the last two taken over the rows that kept a draw and missing when none
+#'   did. The number of rows, not the argument used, decides which columns
+#'   appear, so a length-one `truncation_grid` gives the one-row form only when
+#'   the estimand also has a single term.
 #'
 #' @references
 #' Petersen ML, Porter KE, Gruber S, Wang Y, van der Laan MJ (2012). Diagnosing
 #' and responding to violations in the positivity assumption. *Statistical
-#' Methods in Medical Research*, 21(1):31--54. \doi{10.1177/0962280210386207}
+#' Methods in Medical Research*, 21(1):31-54. \doi{10.1177/0962280210386207}
 #'
 #' @examples
 #' set.seed(1)
@@ -853,7 +891,7 @@ validate_eta_estimand_args <- function(
 #' Resolve the truncation levels for a run or a sweep
 #'
 #' Returns the per-level lower and upper probability bounds. A `truncation_grid`
-#' takes precedence, a single `truncation` bound is honoured verbatim, and when
+#' takes precedence, a single `truncation` bound is used as supplied, and when
 #' both are `NULL` the run applies no truncation.
 #'
 #' The upper bound belongs to two levels alone. There the simplex is
@@ -2340,8 +2378,8 @@ eta_finite_rows <- function(x) {
 #' working-model basis \eqn{h(a)} needs the integrals of \eqn{h_j h_k f} and
 #' \eqn{h_j \mu f} against the normal density \eqn{f} of `marginal`. The rule
 #' integrates them over \eqn{\mu \pm 6\sigma} of that law, which leaves out a
-#' mass of about `2e-9`: further out than any bootstrap draw plausibly lands,
-#' and so no part of the estimand an estimator could see. Within that range the
+#' mass of about `2e-9`, far beyond the range bootstrap draws reach in
+#' practice. Within that range the
 #' rule is adaptive Gauss-Kronrod quadrature. Each panel carries the 15-point
 #' Kronrod rule and its embedded 7-point Gauss rule, whose difference estimates
 #' the panel's error, and the panel with the largest error relative to the
@@ -2832,12 +2870,13 @@ eta_exposure_marginal <- function(a) {
   list(mean = center, sd = sqrt(mean((a - center)^2)))
 }
 
-#' The normal marginal the fitted treatment mechanism draws the exposure from
+#' The normal distribution matching the moments of the bootstrap exposure
 #'
 #' The bootstrap draws the exposure as `m_n(W*) + sigma_n Z` over resampled
-#' covariate rows, so the drawn exposure has mean `mean(m_n(W))` and variance
-#' `var(m_n(W)) + sigma_n^2`, both taken over the observed rows with divisor
-#' `n`. Those are the limits of the moments `eta_exposure_marginal()` reads off
+#' covariate rows, a mixture of normals rather than a normal, so the drawn
+#' exposure has mean `mean(m_n(W))` and variance `var(m_n(W)) + sigma_n^2`,
+#' both taken over the observed rows with divisor `n`. The normal with those
+#' moments is the density the projection weights by. Those are the limits of the moments `eta_exposure_marginal()` reads off
 #' each draw, which makes the normal law with them the marginal the stabilized
 #' weight reweights the bootstrap world to, and so the one the truth is
 #' projected under. A linear treatment model with an intercept fitted by least
@@ -3328,7 +3367,7 @@ eta_bias_bootstrap <- function(
   )
 }
 
-#' Mark the contrasts a draw leaves a level of empty
+#' Identify the contrasts with an exposure level a draw does not hold
 #'
 #' @param a_star The drawn exposure codes.
 #' @param spec The discrete exposure specification from `eta_spec()`.
@@ -4805,9 +4844,11 @@ eta_project <- function(values, rule, marginal, spec) {
 #'
 #' The weighted least-squares fit of the working model to the outcomes at the
 #' exposure values actually drawn, weighted by the truncated stabilized density
-#' ratio. The stabilized weight reweights the draw to the normal marginal its
-#' numerator fits, independent of the covariates, so the fit targets the same
-#' projection G-computation computes. A draw where a working-model term or the
+#' ratio. An uncapped stabilized weight reweights the draw to the normal
+#' marginal its numerator fits, independent of the covariates, so the fit
+#' targets the same projection g-computation computes. A capped weight no
+#' longer reweights to that marginal exactly, and the difference is part of the
+#' bias a capped level reports. A draw where a working-model term or the
 #' outcome is undefined is left out of the fit, as a model fitted with missing
 #' values omitted would leave it, which is why the projection is taken over the
 #' exposure values where every term is defined.
@@ -4838,9 +4879,10 @@ eta_ipw_continuous <- function(y, design, weights, spec) {
 #' conditional variance. The bootstrap world is the fitted mechanism, so whether
 #' its weights cross that line is known exactly rather than estimated: the
 #' marginal variance is that of the law the exposure is drawn from and the
-#' conditional variance is the fitted one. Past the line the uncapped inverse
-#' probability weighting estimates are heavy-tailed, and their mean, spread,
-#' and Monte Carlo error settle slowly however many draws are taken. A capped
+#' conditional variance is the fitted one. Past the line the uncapped weights
+#' have an infinite second moment, so the inverse probability weighting
+#' estimates can be heavy-tailed, and their mean, spread, and Monte Carlo
+#' error can settle slowly as draws are added. A capped
 #' level bounds the weight and is unaffected, so the note is made only when
 #' some level is uncapped.
 #'
@@ -4866,7 +4908,7 @@ eta_note_weight_variance <- function(observed, caps) {
     "treatment mechanism: the marginal variance of the exposure,",
     "{marginal_shown}, is at least twice the conditional variance,",
     "{conditional_shown}. Uncapped inverse probability weighting estimates",
-    "are heavy-tailed, so their bias and spread settle slowly as",
+    "can be heavy-tailed, so their bias and spread can settle slowly as",
     "{.arg n_boot} grows; a {.arg truncation_grid} level caps the weight."
   ))
   invisible(NULL)
