@@ -319,7 +319,9 @@ numeric_hdr_thresholds <- function(
     # The pass that orders the rows evaluates every row on the first grid. When
     # those densities fit within `hdr_grid_kept_values`, they are kept for the
     # blocks rather than evaluated a second time.
-    keep_first <- n_rows * hdr_grid_points <= hdr_grid_kept_values
+    # Compared as a row count, so the bound holds where the number of values
+    # would pass the integer range.
+    keep_first <- n_rows <= hdr_grid_kept_values / hdr_grid_points
     if (keep_first) {
       first_densities <- matrix(0, n_rows, hdr_grid_points)
     }
