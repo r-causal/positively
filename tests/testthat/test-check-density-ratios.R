@@ -539,6 +539,7 @@ test_that("a real lmtp fit with censoring reports censored rows as zeros", {
   skip_on_cran()
   skip_if_not_installed("lmtp")
   skip_if_not_installed("SuperLearner")
+  skip_if_not_installed("nnls")
   # SuperLearner attaches nnls on first use and announces it; attaching it
   # beforehand keeps that announcement out of the test output.
   withr::local_package("nnls")
