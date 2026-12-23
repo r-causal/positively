@@ -337,8 +337,8 @@ test_that("a normal density through the numeric grid reproduces the closed form"
 })
 
 # A residual kernel density estimator: f(a | l) is the mean of normal bumps of
-# width `bandwidth` centred at the fitted mean plus each residual. Its bumps can
-# be far narrower than its overall spread, the case a single spread per row
+# width `bandwidth` centered at the fitted mean plus each residual. Its bumps
+# can be far narrower than its overall spread, the case a single spread per row
 # misjudges.
 make_residual_kde <- function(bandwidth) {
   new_hdr_density(
@@ -425,18 +425,18 @@ test_that("the numeric-grid cutoff keeps its coverage for a mixture of narrow mo
 })
 
 test_that("the numeric-grid cutoff resolves a mode narrower than the grid step", {
-  # One normal mode a fifth of a default grid step wide, centred on a grid
+  # One normal mode a fifth of a default grid step wide, centered on a grid
   # value and between two of them. Its first reading spans one or two grid
   # values, too few to say how wide it is.
   grid <- seq(-10, 20, length.out = 1024)
   step <- grid[[2]] - grid[[1]]
   sd_mode <- 0.2 * step
   for (offset in c(0, 0.13, 0.37)) {
-    centre <- grid[[600]] + offset * step
+    center <- grid[[600]] + offset * step
     est <- new_hdr_density(
       fit = function(formula, data) list(),
       density = function(state, a, newdata) {
-        rep(stats::dnorm(a, centre, sd_mode), nrow(newdata))
+        rep(stats::dnorm(a, center, sd_mode), nrow(newdata))
       }
     )
     cutoff <- expect_no_warning(
@@ -467,8 +467,8 @@ test_that("the numeric-grid cutoff keeps its coverage on a large sample", {
     est <- new_hdr_density(
       fit = function(formula, data) list(),
       density = function(state, a, newdata) {
-        centre <- if (shared) rep(0.0123, nrow(newdata)) else newdata$mu
-        stats::dnorm(a, centre, sigma)
+        center <- if (shared) rep(0.0123, nrow(newdata)) else newdata$mu
+        stats::dnorm(a, center, sigma)
       }
     )
     cutoff <- expect_no_warning(
