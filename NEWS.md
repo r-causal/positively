@@ -7,13 +7,13 @@ causal inference, covering binary, categorical, and continuous exposures as
 well as time-varying treatments.
 
 * `check_positivity()` detects the exposure type, or uses the one declared in
-  `exposure_type`, and runs the diagnostics appropriate to that type:
-  `check_edp()` and `check_port()` for every type, `check_extrapolation()` for
-  binary exposures, and `check_hat_values()` and `check_hdr()` for continuous
-  exposures, and returns a `positivity_check()` container. `check_eta_bias()`
-  and `check_density_ratios()` need an outcome or supplied ratios, so they are
-  called separately. `sniff_violations()` collects the findings from a set of
-  diagnostics into one table.
+  `exposure_type`, runs the diagnostics appropriate to that type, and returns a
+  `positivity_check()` container. It runs `check_edp()` and `check_port()` for
+  every type, `check_extrapolation()` for binary exposures, and
+  `check_hat_values()` and `check_hdr()` for continuous exposures.
+  `check_eta_bias()` and `check_density_ratios()` need an outcome or supplied
+  ratios, so they are called separately. `sniff_violations()` collects the
+  findings from a set of diagnostics into one table.
 
 * Point-treatment diagnostics:
 
