@@ -26,8 +26,26 @@ expect_snapshot_abort <- function(expr, class = "positively_error") {
   env <- rlang::quo_get_env(quo)
 
   eval(rlang::expr(testthat::expect_error(!!code, class = !!class)), env)
-  # The snapshot skips on CRAN only after evaluating the expression a second
-  # time, so skipping first keeps the class assertion and spares that run.
-  testthat::skip_on_cran()
+  # On CRAN the snapshot evaluates the expression a second time and then
+  # compares nothing, without ending the block. A snapshot of NULL stands in
+  # there: it spares that second run, and it still tells testthat the test holds
+  # snapshots, so their recorded entries are kept rather than pruned as unused.
+  # Every later class assertion in the test still runs on CRAN.
+  if (running_on_cran()) {
+    testthat::expect_snapshot(NULL)
+    return(invisible(NULL))
+  }
   eval(rlang::expr(testthat::expect_snapshot(!!code, error = TRUE)), env)
+}
+
+# Mirrors testthat's own on_cran(), which is unexported: a run counts as CRAN
+# when NOT_CRAN is unset and R is not interactive, or when NOT_CRAN is set to
+# anything other than true. This is the rule that decides whether a snapshot is
+# compared.
+running_on_cran <- function() {
+  not_cran <- Sys.getenv("NOT_CRAN")
+  if (identical(not_cran, "")) {
+    return(!interactive())
+  }
+  !isTRUE(as.logical(not_cran))
 }
