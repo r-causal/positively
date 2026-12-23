@@ -17,21 +17,22 @@ knitr::opts_chunk$set(
 )
 ```
 
-A modified treatment policy asks what would happen under an intervention that
-shifts each subject's treatment as a function of their observed history, rather
-than setting everyone to a fixed level. Estimators for these policies reweight
-the observed data to the interventional world using a density ratio
-$r = g^*(a \mid h) / g(a \mid h)$, the ratio of the intervention treatment law
-to the observed treatment law. The ratio is large wherever the observed
-conditional treatment density is small, which is where positivity is
-threatened. Reading the distribution of these ratios is therefore a positivity
+A modified treatment policy specifies an intervention as a function of a
+subject's naturally occurring treatment and observed history, rather than
+setting everyone to a fixed level. Some estimators for these policies use the
+density ratio $r = g^*(a \mid h) / g(a \mid h)$, where $g^*$ is the
+intervention density and $g$ is the observed treatment density for treatment
+$a$ given history $h$. A large ratio indicates that the intervention places
+substantially more density on that treatment value than the observed mechanism
+does, and large ratios can indicate limited support for the intervention.
+Summarizing the distribution of these ratios is therefore a positivity
 diagnostic for the policy.
 
-`check_density_ratios()` summarizes user-supplied ratios. It accepts a numeric
-vector for a point treatment, an n-by-T matrix whose columns are time points
-for a time-varying treatment, and a fitted lmtp object whose
-density-ratio component it reads. A `propensity::psw` weight vector is also
-accepted.
+`check_density_ratios()` summarizes density ratios that you supply. It accepts
+a numeric vector for a point treatment, a matrix with one row per subject and
+one column per time point for a time-varying treatment, and a fitted lmtp
+object, from which it extracts the density ratios. A `propensity::psw` weight
+vector is also accepted.
 
 ## Setup
 
@@ -41,17 +42,17 @@ library(positively)
 
 ## What the summaries measure
 
-Because a density ratio is a Radon-Nikodym derivative, its mean is one whenever
-the intervention law is absolutely continuous with respect to the observed law.
-The mean is a specification check rather than a violation detector: well-behaved
-weights on average do not guarantee positivity. The signal lives in the upper
-tail and in the Kish effective sample size
-$(\sum_i r_i)^2 / \sum_i r_i^2$, which equals the sample size when the ratios
-are equal and falls as a few large weights come to dominate. Petersen and
-colleagues (2012) recommend inspecting the weight distribution for exactly this
-reason: a near violation of positivity appears as a heavy upper tail, while an
-observed density close to zero for some treatment level produces ratios that
-are large or exactly zero.
+If the intervention assigns no probability to treatment values outside the
+observed support, the expected density ratio under the observed distribution is
+one. The sample mean can still differ from one because of sampling variation or
+estimation error, and a sample mean near one does not establish adequate
+support. Inspect the upper quantiles, the maximum, and the Kish effective sample
+size $(\sum_i r_i)^2 / \sum_i r_i^2$, which equals the sample size when the
+ratios are equal and positive and declines as a few large weights come to
+dominate. Petersen and colleagues (2012) recommend inspecting the weight
+distribution for this reason: near violations of positivity surface as a heavy
+upper tail. At an observed treatment value with a positive denominator, a zero
+ratio means that the intervention density is zero.
 
 ## A hand-built point-treatment example
 
@@ -82,9 +83,9 @@ check_density_ratios(well_behaved)
 ```
 
 The mean is one, as construction guarantees. The quantiles sit close together,
-the maximum is a small multiple of the median, and the effective sample size
-retains most of the 1000 observations. These weights carry no positivity
-warning.
+the maximum is a small multiple of the median, and the vector has relatively
+little weight concentration, so its effective sample size retains most of the
+1000 observations.
 
 The heavy-tailed ratios have the same mean and the same sample size, but the
 distribution is different.
@@ -94,28 +95,29 @@ heavy_ratios <- check_density_ratios(heavy_tail)
 heavy_ratios
 ```
 
-The upper quantiles climb steeply, a small fraction of ratios exceed ten, and
-the effective sample size fraction falls to roughly a fifth of the observations.
-The estimate for this policy rests on a much smaller effective sample than the
-raw count suggests, and it is sensitive to the handful of subjects carrying the
-largest weights.
+The second vector has the same mean, but its upper quantiles climb steeply, a
+small fraction of ratios exceed ten, and its effective sample size is roughly
+one-fifth of the nominal sample size. A weighted estimate using these ratios
+could be sensitive to a small number of observations.
 
 The `autoplot()` method draws the distribution of the raw ratios. The long
-right tail is the visual counterpart of the collapsed effective sample size.
+right tail is the visual counterpart of the low effective sample size.
 
 ```{r heavy-tail-plot, fig.alt = "Histogram of hand-built density ratios with a long right tail extending well above the bulk of the distribution near one."}
 autoplot(heavy_ratios, type = "distribution")
 ```
 
-## A mean below one signals leaked support
+## Interpreting a mean below one and zero ratios
 
-For ratios of the treatment laws alone, a mean visibly below one is informative
-in its own right. It can mark a structural violation in which intervention
-probability mass falls outside the observed support, so some ratios are exactly
-zero. Ratios that also encode censoring, as those from lmtp do, read
-differently; the lmtp section below explains how. The following ratios are
-rescaled to mean one and then have a block of values set to zero, mimicking
-subjects for whom the shifted treatment is never observed.
+A mean below one can arise from sampling variation, estimation error, or
+intervention probability outside the observed support. Exact-zero ratios have a
+separate interpretation. For treatment-only ratios, they occur at observed
+treatment values to which the intervention assigns zero density. Ratios that
+also reflect censoring, as those from lmtp do, need a different interpretation;
+the lmtp section below explains why. The following example rescales 500 ratios
+to mean one and then sets 40 of them to zero to illustrate how this affects the
+reported mean and `prop_zero`. It does not simulate a particular cause of a
+support violation.
 
 ```{r degenerate}
 set.seed(1)
@@ -126,9 +128,9 @@ degenerate[sample(500, 40)] <- 0
 check_density_ratios(degenerate)
 ```
 
-The mean now prints below one. The proportion of exact-zero ratios is reported
-as the `prop_zero` statistic, which the long summary from `tidy()` exposes
-directly.
+The mean now prints below one, at 0.924. The proportion of exact-zero ratios is
+reported as the `prop_zero` statistic, which the long summary from `tidy()`
+exposes directly.
 
 ```{r degenerate-tidy, eval = requireNamespace("dplyr", quietly = TRUE)}
 tidy(check_density_ratios(degenerate)) |>
@@ -137,11 +139,13 @@ tidy(check_density_ratios(degenerate)) |>
 
 ## Time-varying treatments and cumulative products
 
-For a time-varying treatment, supply one column per time point. The diagnostic
-summarizes the per-time ratios and also their cumulative product across time
-points, which is the density ratio of the whole treatment history. Mild
-per-step non-overlap compounds multiplicatively, so the cumulative effective
-sample size can fall even while each per-time fraction stays healthy.
+For a time-varying treatment, supply a matrix with one row per subject and one
+column per time point, in chronological order. At time `t`, the cumulative
+ratio for a subject is the product of that subject's ratios through `t`.
+Because limited support at each time point compounds multiplicatively, the
+cumulative effective sample size can decline substantially even when the
+effective sample size at each individual time point remains relatively
+large.
 
 ```{r matrix}
 set.seed(20260706)
@@ -154,18 +158,19 @@ longitudinal <- check_density_ratios(per_time)
 longitudinal
 ```
 
-The printed per-time effective sample size fraction is moderate, but the
-cumulative fraction is far lower: the three per-step distributions multiply into
-a history weight with a much heavier tail. `glance()` returns the headline
-cumulative statistics in one row.
+The printed per-time effective sample size fraction at the final time point is
+moderate, but the cumulative fraction is far lower, because the products of each
+subject's ratios are much more concentrated than the ratios at any single time
+point. `glance()` returns the headline cumulative statistics in one row.
 
 ```{r matrix-glance}
 glance(longitudinal)
 ```
 
-The `type = "cumulative"` plot shows the cumulative-product quantiles across
-time points. The gap between the upper quantiles and the median widens with each
-step, which is the sequential positivity signature.
+The `type = "cumulative"` plot shows the quantiles of the cumulative ratios
+across time points. In this example, the cumulative weights become more
+concentrated over time, as shown by the widening gap between the median and the
+upper quantiles.
 
 ```{r matrix-plot, fig.alt = "Cumulative-product quantiles of density ratios across three time points, with upper quantiles rising away from the median as time increases."}
 autoplot(longitudinal, type = "cumulative")
@@ -173,18 +178,16 @@ autoplot(longitudinal, type = "cumulative")
 
 ## A fitted longitudinal policy with lmtp
 
-In practice the ratios come from a fitted model. The lmtp package
-estimates modified treatment policy effects and stores the estimated density
-ratios in the fitted object. The chunk below is gated on lmtp being
-installed, so the vignette builds either way.
+In practice the ratios come from a fitted model. The lmtp package estimates
+modified treatment policy effects and stores the estimated density ratios in the
+fitted object. This example requires the optional lmtp package.
 
-The model fits a shift intervention that lowers each time-varying treatment by
-one unit, on the `sim_t4` example data. The settings are chosen for a fast
-demonstration: a subset of the rows, two cross-fitting folds, and a single
-generalized linear learner. A serious analysis would use more folds and a
-richer learner library.
+Using the `sim_t4` example data, we reduce each treatment by one unit, with a
+minimum of zero. To keep the demonstration brief, we use 300 observations, two
+cross-fitting folds, and a generalized linear model for each nuisance function.
+Choose the models and cross-fitting strategy to suit the application.
 
-```{r lmtp, eval = requireNamespace("lmtp", quietly = TRUE)}
+```{r lmtp, eval = requireNamespace("lmtp", quietly = TRUE), message = FALSE}
 library(lmtp)
 
 set.seed(20260706)
@@ -209,23 +212,27 @@ fit <- lmtp_sdr(
 check_density_ratios(fit)
 ```
 
-Passing the fit reads its density-ratio component and produces the same
-summaries as a hand-built matrix. The per-time effective sample size fraction
-describes the overlap at the final time point, while the cumulative fraction
-describes the overlap for the full four-step history. A large gap between them
-points to sequential positivity strain that no single time point reveals.
+Passing the fit extracts its density ratios and produces the same summaries as
+a hand-built matrix. The per-time effective sample size fraction describes the
+concentration of the final time point's ratios. The cumulative fraction
+describes the concentration of their products across all four time points.
+Compare them to assess how much weight concentration accumulates over
+follow-up.
 
-Three features of the ratios lmtp stores shape how the summaries read. The
-stored ratios are per time point, not cumulative, and in an analysis with
-censoring a row censored at or before a time point, or no longer at risk there,
-has a ratio of exactly zero. `prop_zero` then counts censored rows rather than
-violations, and the per-time mean at later time points falls below one, roughly
-to the share of rows still uncensored, while the cumulative summaries remain
-the ones to read. Under a static intervention, rows whose observed treatment departs
-from the intervention carry ratios near `3e-9` rather than zero, so `prop_zero`
-does not count them. Finally, lmtp trims the stored ratios at their 0.999
-quantile by default, so the maximum and the upper quantiles describe the
-trimmed ratios.
+Three features of the ratios lmtp stores affect their interpretation. First,
+the stored ratios are per time point, not cumulative, and they can reflect both
+treatment and censoring. With censoring, a subject who has been censored or is
+no longer at risk can contribute a zero ratio, so `prop_zero` can reflect the
+risk-set definition rather than a violation, and the per-time mean at a later
+time point can fall below one even when treatment support is adequate.
+Interpret both statistics in light of the fitted intervention and censoring
+process. This example has no censoring. Second, under a static intervention
+fitted with `mtp = TRUE`, the default in lmtp since version 1.5.2, a row whose
+observed treatment departs from the intervention carries a very small positive
+ratio rather than zero, so `prop_zero` does not count it. With `mtp = FALSE`,
+such a row carries a ratio of exactly zero and `prop_zero` counts it. Finally,
+lmtp trims the stored ratios at their 0.999 quantile by default, so the maximum
+and the upper quantiles describe the trimmed ratios.
 
 ```{r lmtp-plot, eval = requireNamespace("lmtp", quietly = TRUE), fig.alt = "Cumulative-product quantiles of lmtp density ratios across four time points, showing the spread of the history weight widening over time."}
 autoplot(check_density_ratios(fit), type = "cumulative")
@@ -233,12 +240,10 @@ autoplot(check_density_ratios(fit), type = "cumulative")
 
 ## Inverse-probability weights from a propensity model
 
-Inverse-probability weights for a binary treatment are also density ratios: they
-reweight each treatment arm toward a target population. `check_density_ratios()`
-accepts a `propensity::psw` vector, so weights from a fitted
-propensity model can be inspected with the same summaries. The example uses the
-`nhefs_weights` data from the halfmoon package, gated on that package being
-installed.
+`check_density_ratios()` can also summarize inverse probability weights from a
+binary propensity model, including a `propensity::psw` vector, with the same
+summaries. The following example uses unstabilized average treatment effect
+weights from the `nhefs_weights` dataset in the optional halfmoon package.
 
 ```{r nhefs, eval = requireNamespace("halfmoon", quietly = TRUE)}
 library(halfmoon)
@@ -246,20 +251,21 @@ library(halfmoon)
 check_density_ratios(nhefs_weights$w_ate)
 ```
 
-Average treatment effect weights use a different normalization from a
-mean-one modified treatment policy ratio, so their mean is near two rather than
-one. The informative quantities are the same as before: the upper tail and the
-Kish effective sample size fraction, which report how concentrated the weights
-are and how much of the sample they leave effective.
+These weights typically have a mean near two under adequate support, whereas
+normalized intervention density ratios have expectation one. Interpret the mean
+and the absolute thresholds on the supplied scale. The upper quantiles and the
+Kish effective sample size fraction still describe how concentrated the weights
+are, and the fraction is unchanged when every weight is multiplied by the same
+positive constant.
 
 ## Where to go next
 
-The *Getting started with positively* vignette introduces `check_positivity()`
-and the diagnostics it composes for point treatments. `check_positivity()` does
-not compose `check_density_ratios()`, because the ratios have to be supplied by
-you rather than computed from the data, but `check_density_ratios()` reads and
-plots through the same `tidy()`, `glance()`, and `autoplot()` interface as every
-other diagnostic in the package.
+Call `check_density_ratios()` directly with a vector, a matrix, or a fitted
+model; `check_positivity()` does not run it, because the ratios must be
+supplied rather than computed from exposure and covariate columns. Its results
+support `tidy()`, `glance()`, and `autoplot()`, like every other diagnostic in
+the package. For diagnostics calculated from exposure and covariate columns, see
+*Getting started with positively*, `vignette("positively")`.
 
 ## References
 
