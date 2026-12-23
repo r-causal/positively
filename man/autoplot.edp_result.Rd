@@ -16,21 +16,26 @@
 A \link[ggplot2:ggplot]{ggplot2::ggplot} object.
 }
 \description{
-Draws one view of a \code{\link[=check_edp]{check_edp()}} result. \code{type = "boxplot"}, the default,
-boxes EDP by intervention. Its whiskers reach the fifth and the ninety-fifth
-percentile, following Ring and Schomaker (2026) rather than Tukey's fences,
-and the values outside them are drawn as points. For the estimator variant
-it draws the outcome-model and the treatment-model measure side by side in a
-facet per intervention. \code{type = "histogram"} shows the distribution of EDP
-faceted by intervention, \code{type = "ecdf"} shows its empirical cumulative
-distribution colored by intervention, and \code{type = "density"} draws one
-density ridgeline per intervention, which needs the \pkg{ggridges} package.
-Each of those three draws one measure: \code{edp} for the data variant and
-\code{edp_outcome} for the estimator variant, the measure carrying the exposure
-dimension and so the one an intervention moves. \code{type = "scatter"} plots
-\code{edp_outcome} against \code{edp_treatment} colored by \code{ideal_weight}; it needs
-the estimator variant and aborts for the data variant.
-\code{\link[=pull_plot_data]{pull_plot_data()}} returns the tibble any of these views draws.
+Draws one view of a \code{\link[=check_edp]{check_edp()}} result. The default \code{type = "boxplot"}
+displays effective data points (EDP) by intervention. Whiskers extend to the
+fifth and ninety-fifth percentiles, following Ring and Schomaker (2026)
+rather than Tukey's fences, with observations beyond them shown as points.
+For the estimator variant, each panel compares \code{edp_outcome} and
+\code{edp_treatment} for one intervention.
+}
+\details{
+The histogram, empirical cumulative distribution (\code{"ecdf"}), and ridgeline
+density (\code{"density"}) views display \code{edp} for the data variant and
+\code{edp_outcome} for the estimator variant, the measure that includes the
+exposure dimension and therefore changes with the intervention. The
+histogram is faceted by intervention, the empirical cumulative distribution
+view colors the interventions, and the density view draws one ridgeline per
+intervention and requires \pkg{ggridges}.
+
+The estimator-only \code{"scatter"} view plots \code{edp_outcome} against
+\code{edp_treatment}, with color indicating \code{ideal_weight}; it is an error for the
+data variant. \code{\link[=pull_plot_data]{pull_plot_data()}} returns the tibble any of these views
+draws.
 }
 \examples{
 set.seed(1)

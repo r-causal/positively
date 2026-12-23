@@ -2,21 +2,25 @@
 
 #' Plot an effective-data-points diagnostic
 #'
-#' Draws one view of a [check_edp()] result. `type = "boxplot"`, the default,
-#' boxes EDP by intervention. Its whiskers reach the fifth and the ninety-fifth
-#' percentile, following Ring and Schomaker (2026) rather than Tukey's fences,
-#' and the values outside them are drawn as points. For the estimator variant
-#' it draws the outcome-model and the treatment-model measure side by side in a
-#' facet per intervention. `type = "histogram"` shows the distribution of EDP
-#' faceted by intervention, `type = "ecdf"` shows its empirical cumulative
-#' distribution colored by intervention, and `type = "density"` draws one
-#' density ridgeline per intervention, which needs the \pkg{ggridges} package.
-#' Each of those three draws one measure: `edp` for the data variant and
-#' `edp_outcome` for the estimator variant, the measure carrying the exposure
-#' dimension and so the one an intervention moves. `type = "scatter"` plots
-#' `edp_outcome` against `edp_treatment` colored by `ideal_weight`; it needs
-#' the estimator variant and aborts for the data variant.
-#' [pull_plot_data()] returns the tibble any of these views draws.
+#' Draws one view of a [check_edp()] result. The default `type = "boxplot"`
+#' displays effective data points (EDP) by intervention. Whiskers extend to the
+#' fifth and ninety-fifth percentiles, following Ring and Schomaker (2026)
+#' rather than Tukey's fences, with observations beyond them shown as points.
+#' For the estimator variant, each panel compares `edp_outcome` and
+#' `edp_treatment` for one intervention.
+#'
+#' The histogram, empirical cumulative distribution (`"ecdf"`), and ridgeline
+#' density (`"density"`) views display `edp` for the data variant and
+#' `edp_outcome` for the estimator variant, the measure that includes the
+#' exposure dimension and therefore changes with the intervention. The
+#' histogram is faceted by intervention, the empirical cumulative distribution
+#' view colors the interventions, and the density view draws one ridgeline per
+#' intervention and requires \pkg{ggridges}.
+#'
+#' The estimator-only `"scatter"` view plots `edp_outcome` against
+#' `edp_treatment`, with color indicating `ideal_weight`; it is an error for the
+#' data variant. [pull_plot_data()] returns the tibble any of these views
+#' draws.
 #'
 #' @param object An `edp_result` from [check_edp()].
 #' @param type One of `"boxplot"`, `"histogram"`, `"ecdf"`, `"density"`, or
@@ -59,11 +63,11 @@ method(autoplot, edp_result) <- function(
 
 #' The boxplot view of an EDP diagnostic
 #'
-#' The boxes are drawn from summaries computed ahead of the plot, because the
-#' whiskers reach the fifth and the ninety-fifth percentile rather than Tukey's
-#' fences, and the values outside them are a point layer of their own. That
-#' layer draws the `outliers` list-column unchopped, so it holds no rows at all
-#' when every value lies within the whiskers.
+#' The boxplot uses precomputed summaries with whiskers at the fifth and
+#' ninety-fifth percentiles rather than Tukey's fences. Values outside the
+#' whiskers are extracted from the `outliers` list-column and drawn in a
+#' separate point layer, which holds no rows when every value lies within the
+#' whiskers.
 #'
 #' @param object An `edp_result`.
 #'
@@ -279,8 +283,8 @@ autoplot_edp_scatter <- function(object, call = rlang::caller_env()) {
   subtitle <- if (nrow(infinite_rows) > 0) {
     "Crosses mark infinite ideal weight, where outcome support is zero"
   }
-  # The colour label belongs to the finite layer's mapping; without finite rows
-  # there is no colour aesthetic, so naming it draws an unknown-label message.
+  # The color label belongs to the finite layer's mapping; without finite rows
+  # there is no color aesthetic, so naming it draws an unknown-label message.
   color_label <- if (nrow(finite_rows) > 0) {
     "Ideal weight"
   }

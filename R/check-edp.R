@@ -29,19 +29,22 @@ edp_result <- new_class(
 #'
 #' `check_edp()` computes the effective-data-points (EDP) positivity diagnostic
 #' of Ring and Schomaker (2026) for binary, categorical, and continuous
-#' exposures. For every observation moved to a candidate intervention value, it
-#' sums a product kernel over the sample to measure how much observed support
-#' surrounds that intervened-on point.
+#' exposures. For each observation, it holds the covariates fixed and
+#' substitutes a candidate exposure value. It then sums the similarities between
+#' this hypothetical observation and all observed rows. The resulting effective
+#' data points (EDP) measure local support for the intervention.
 #'
 #' @details
-#' For each observation \eqn{i} the diagnostic forms the intervened-on point
-#' \eqn{o^*_i = (l_i, a^*)}, holding the covariates at their observed values and
-#' setting the exposure to an intervention value \eqn{a^*}. The effective data
-#' points at that point are
+#' For each observation \eqn{i} the diagnostic forms the hypothetical
+#' observation \eqn{o^*_i = (l_i, a^*)}, holding the covariates at their
+#' observed values and setting the exposure to an intervention value
+#' \eqn{a^*}. Its effective data points are
 #' \deqn{\mathrm{EDP}_i(a^*) = \sum_{j=1}^{n} k(o_j, o^*_i),}
 #' a sum over the whole sample of a product kernel that multiplies one factor per
 #' dimension. Each factor lies in \eqn{[0, 1]}, so \eqn{0 \le \mathrm{EDP} \le
-#' n}. A continuous dimension with half-distance \eqn{h} contributes
+#' n}. Let \eqn{\delta} denote the difference between the observed and
+#' hypothetical values in one continuous dimension, and let \eqn{h} denote its
+#' half-distance. That dimension contributes
 #' \eqn{0.5^{(\delta / h)^2}}, which equals `1` at \eqn{\delta = 0} and exactly
 #' `0.5` at \eqn{|\delta| = h}; this is a reparameterized Gaussian kernel. A
 #' categorical dimension contributes `1` on a match and `categorical_similarity`
@@ -56,35 +59,33 @@ edp_result <- new_class(
 #' numeric, logical, factor, or character columns; convert a date or another
 #' ordered type to numeric first.
 #'
-#' An intervention need not be a single value every observation is moved to. A
-#' function supplied through `values` is a rule \eqn{d} applied to the observed
-#' exposure, so observation \eqn{i} is moved to \eqn{d(a_i)} and the
-#' intervened-on point is \eqn{o^*_i = (l_i, d(a_i))}. Lowering every observed
-#' dose by five units is `function(.x) .x - 5`. EDP is then read per natural
-#' observation under the shift rather than at one common target; the algorithm
-#' is unchanged, and only the intervened-on points come from the rule. Because
-#' those points differ across observations, the exposure factor of the kernel
-#' compares every observed exposure against a target that moves with the
-#' observation rather than against a single \eqn{a^*}. A run therefore holds one
-#' \eqn{n \times n} matrix of exposure-kernel values per function intervention,
-#' materialized before any summing and held for the duration of the run.
+#' For a continuous exposure, an intervention can be a function of the observed
+#' dose. A function supplied through `values` is a rule \eqn{d} applied to the
+#' observed exposure, so observation \eqn{i} is moved to \eqn{d(a_i)} and the
+#' hypothetical observation is \eqn{o^*_i = (l_i, d(a_i))}. For example,
+#' `function(.x) .x - 5` lowers each observation's dose by five units. The
+#' diagnostic then evaluates support at each observation's new dose rather than
+#' at one common target; the algorithm is otherwise unchanged. Each function
+#' that produces observation-specific targets requires an additional
+#' \eqn{n \times n} matrix of exposure similarities, held for the duration of
+#' the run, which can substantially increase memory use.
 #'
-#' The default half-distances are `1 * sd` for each continuous covariate and
-#' `0.5 * sd` for a continuous exposure, the paper's rule of thumb for the data
-#' variant. The paper gives no half-distances for the estimator variant, so the
-#' package applies the same defaults there by its own choice. These are marginal
-#' scales, so a mid-support gap in a strongly multimodal exposure can be masked
-#' by an inflated standard deviation; supply `bw_exposure` or `bw_covariates`
-#' directly when a robust scale is preferable. As the half-distances grow without
-#' bound every kernel factor approaches `1` and EDP approaches `n`, which renders
-#' the diagnostic uninformative; at a half-distance of `0` a continuous dimension
-#' counts only exact matches.
+#' By default, the half-distance is one sample standard deviation for each
+#' continuous covariate and half a sample standard deviation for a continuous
+#' exposure, the paper's rule of thumb for the data variant. The paper gives no
+#' half-distances for the estimator variant, so the package applies the same
+#' defaults there by its own choice. These marginal scales can obscure gaps
+#' between modes, because a strongly multimodal exposure has an inflated
+#' standard deviation. Use `bw_exposure` or `bw_covariates` to supply
+#' alternative half-distances.
 #'
-#' EDP is a product kernel, so adding dimensions can only lower it. It is
-#' meaningful relative across observations and strata for a fixed covariate set,
-#' never against a universal threshold; compare a stratum against another stratum
-#' or a candidate value against another candidate value rather than against a
-#' fixed cutoff.
+#' As the half-distances increase, the continuous kernel factors approach one.
+#' Categorical matches and mismatches still contribute their specified weights.
+#' If all dimensions are continuous, EDP approaches the sample size. A
+#' half-distance of zero counts only exact matches. Adding a dimension while
+#' holding the other kernel settings fixed cannot increase EDP. Compare EDP
+#' across observations, strata, or interventions with the same covariates and
+#' kernel settings. There is no universal cutoff.
 #'
 #' The estimator variant reframes EDP around the two nuisance models of a causal
 #' estimator. `edp_outcome` conditions on the exposure and the outcome-model
@@ -95,10 +96,10 @@ edp_result <- new_class(
 #' a construction of this package. The paper defines the ideal weight as the
 #' inverse of the treatment density at the intervention and notes only that a
 #' kernel can gauge it; the ratio here is proportional to the inverse of a
-#' kernel estimate of that density only when the two covariate sets and their
-#' half-distances coincide. Either way it grows where treatment support is thin.
-#' Where a target has no outcome-model support, `edp_outcome` is zero and
-#' `ideal_weight` is infinite.
+#' kernel estimate of the conditional treatment density only when both models
+#' use the same covariates and half-distances. With different covariate sets,
+#' interpret it as a comparison of the two support measures. The ratio is
+#' infinite when `edp_outcome` is zero and `edp_treatment` is positive.
 #'
 #' @param .data A data frame.
 #' @param .exposure The exposure column, selected with data-masking.
@@ -118,12 +119,12 @@ edp_result <- new_class(
 #'   numbers, so `1`, `1L`, and `TRUE` name the same intervention on a 0/1 or
 #'   logical exposure and `1e5` matches an exposure value of `100000L`;
 #'   otherwise they are compared by their labels, as for a factor or character
-#'   exposure. Every value must be one the exposure can take, or the call is an
-#'   error: a level of a factor exposure (a declared level no observation takes
-#'   is accepted and reads as zero support), one of the two observed values of a
-#'   binary exposure, or an observed value of a character exposure. A numeric or
-#'   logical categorical exposure accepts any number, and a number no
-#'   observation takes reads as zero support.
+#'   exposure. For factor exposures, you may supply any declared level,
+#'   including an unused one. For binary exposures, use one of the two observed
+#'   values. For character exposures, use an observed label. Numeric or logical
+#'   exposures treated as categorical also accept unobserved numeric categories.
+#'   With the default match kernel, an unobserved category has zero support.
+#'   Any other value is an error.
 #'
 #'   A vector holds one intervention value \eqn{a^*} per element, the value every
 #'   observation is moved to. A list holds the same single values and, for a
@@ -135,12 +136,11 @@ edp_result <- new_class(
 #'   error.
 #'
 #'   Every intervention carries a label, which names it in the results and along
-#'   a plot's axis. In a vector, every element is labeled by `as.character()` of
-#'   the value itself and any names the vector carries are ignored. In a list, a
-#'   named element is labeled by its name, an unnamed single value by
-#'   `as.character()` of the value itself, and an unnamed function is an error,
-#'   since it has nothing else to be called by. Two elements of a list cannot
-#'   share a label.
+#'   a plot's axis. Vector elements are labeled with `as.character()` of their
+#'   values, regardless of their names, and interventions with the same label
+#'   share a group in plots. In a list, named elements use their names, unnamed
+#'   single values use their values, and functions must be named. List labels
+#'   must be unique.
 #' @param variant One of `"data"` (report a single `edp` per point, the default)
 #'   or `"estimator"` (report `edp_outcome`, `edp_treatment`, and
 #'   `ideal_weight`).
@@ -153,7 +153,9 @@ edp_result <- new_class(
 #'   default) uses `1 * sd` per covariate.
 #' @param categorical_similarity The kernel value in `[0, 1]` for non-matching
 #'   categories, shared by categorical exposures and categorical covariates.
-#'   Defaults to `0`. A positive value masks categorical violations.
+#'   Defaults to `0`, so mismatched categories contribute no weight. Positive
+#'   values give mismatches some weight and can make gaps in categorical support
+#'   less apparent.
 #' @param exposure_type One of `"auto"` (detect from the data, the default),
 #'   `"binary"`, `"categorical"`, or `"continuous"`. A supplied type is
 #'   authoritative and detection is not consulted, so it is rejected only when
