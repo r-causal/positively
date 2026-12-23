@@ -72,6 +72,16 @@ sim_edp_categorical <- function(n, seed = 1) {
   tibble::tibble(exposure = factor(base), z2 = z2)
 }
 
+# Binary exposure with good overlap on one Gaussian covariate, carried both as
+# 0/1 numbers and as the equivalent logical column, so one intervention can be
+# written in either coding.
+sim_edp_codings <- function(n, seed = 1) {
+  withr::local_seed(seed)
+  x1 <- stats::rnorm(n)
+  a <- stats::rbinom(n, 1L, stats::plogis(0.5 * x1))
+  tibble::tibble(a = a, a_logical = a == 1L, x1 = x1)
+}
+
 # Continuous exposure that tracks a covariate: g(a* | l) shrinks as l moves away
 # from a*, which drives ideal_weight up where support is thin.
 sim_edp_estimator <- function(n, seed = 1) {
@@ -1969,6 +1979,140 @@ test_that("check_edp() validates a user-supplied intervention-value grid", {
   )
 })
 
+test_that("a logical exposure matches 0/1 intervention values by value", {
+  data <- sim_edp_codings(120)
+  reference <- check_edp(data, a, x1, exposure_type = "binary")
+
+  vector_values <- check_edp(
+    data,
+    a_logical,
+    x1,
+    values = c(0, 1),
+    exposure_type = "binary"
+  )
+  list_values <- check_edp(
+    data,
+    a_logical,
+    x1,
+    values = list(0, 1),
+    exposure_type = "binary"
+  )
+
+  expect_gt(min(reference@results$edp), 0)
+  expect_equal(vector_values@results$edp, reference@results$edp)
+  expect_equal(list_values@results$edp, reference@results$edp)
+})
+
+test_that("logical intervention values match a 0/1 exposure by value", {
+  data <- sim_edp_codings(120)
+  reference <- check_edp(data, a, x1, exposure_type = "binary")
+  logical_values <- check_edp(
+    data,
+    a,
+    x1,
+    values = c(FALSE, TRUE),
+    exposure_type = "binary"
+  )
+
+  expect_equal(logical_values@results$edp, reference@results$edp)
+})
+
+test_that("an integer exposure matches a value written in scientific notation", {
+  data <- sim_edp_codings(120)
+  data$a_large <- as.integer(data$a * 100000L)
+  reference <- check_edp(
+    data,
+    a_large,
+    x1,
+    values = c(0L, 100000L),
+    exposure_type = "binary"
+  )
+  scientific <- check_edp(
+    data,
+    a_large,
+    x1,
+    values = c(0, 1e5),
+    exposure_type = "binary"
+  )
+
+  expect_gt(min(reference@results$edp), 0)
+  expect_equal(scientific@results$edp, reference@results$edp)
+})
+
+test_that("check_edp() rejects an intervention value a discrete exposure never takes", {
+  data <- sim_edp_codings(120)
+  data$a_factor <- factor(ifelse(data$a == 1, "treated", "control"))
+
+  expect_error(
+    check_edp(
+      data,
+      a_factor,
+      x1,
+      values = c("control", "traeted"),
+      exposure_type = "binary"
+    ),
+    class = "positively_args_error"
+  )
+  expect_error(
+    check_edp(
+      data,
+      a_factor,
+      x1,
+      values = list("control", "traeted"),
+      exposure_type = "binary"
+    ),
+    class = "positively_args_error"
+  )
+  expect_error(
+    check_edp(data, a, x1, values = c(0, 2), exposure_type = "binary"),
+    class = "positively_args_error"
+  )
+
+  data$a_character <- ifelse(data$a == 1, "treated", "control")
+  expect_error(
+    check_edp(
+      data,
+      a_character,
+      x1,
+      values = "traeted",
+      exposure_type = "categorical"
+    ),
+    class = "positively_args_error"
+  )
+})
+
+test_that("a declared factor level no observation takes reads as zero support", {
+  data <- sim_edp_codings(120)
+  data$a_factor <- factor(
+    ifelse(data$a == 1, "treated", "control"),
+    levels = c("control", "treated", "unused")
+  )
+  res <- check_edp(
+    data,
+    a_factor,
+    x1,
+    values = c("treated", "unused"),
+    exposure_type = "binary"
+  )
+  edp <- split(res@results$edp, res@results$intervention)
+
+  expect_gt(min(edp$treated), 0)
+  expect_true(all(edp$unused == 0))
+})
+
+test_that("an unused factor level adds no default intervention", {
+  data <- sim_edp_codings(120)
+  data$a_factor <- factor(
+    ifelse(data$a == 1, "treated", "control"),
+    levels = c("control", "treated", "unused")
+  )
+  res <- check_edp(data, a_factor, x1, exposure_type = "binary")
+
+  expect_setequal(unique(res@results$intervention), c("control", "treated"))
+  expect_identical(glance(res)$n_values, 2L)
+  expect_gt(glance(res)$edp_min, 0)
+})
+
 test_that("check_edp() rejects empty estimator covariate selections", {
   data <- sim_edp_gaussian(60)
 
@@ -2233,6 +2377,23 @@ test_that("the value and estimator-selection error messages are stable", {
     values = 0,
     exposure_type = "continuous"
   ))
+})
+
+test_that("the unknown discrete intervention-value message is stable", {
+  local_quiet()
+  data <- sim_edp_codings(60)
+  data$a_factor <- factor(ifelse(data$a == 1, "treated", "control"))
+
+  expect_snapshot_abort(
+    check_edp(
+      data,
+      a_factor,
+      x1,
+      values = c("control", "traeted"),
+      exposure_type = "binary"
+    ),
+    class = "positively_args_error"
+  )
 })
 
 test_that("the function-intervention error messages are stable", {
