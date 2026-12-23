@@ -4882,6 +4882,170 @@ test_that("an order-dependent term or a near-constant outside vector is a classe
   )
 })
 
+test_that("a matrix term compares each of its columns on its own scale", {
+  withr::local_seed(2)
+  n <- 300
+  data <- list(
+    a = stats::rbinom(n, 1, 0.5),
+    x1 = stats::rnorm(n),
+    x2 = stats::rnorm(n),
+    stamp = 1.7e9 + stats::runif(n) * 86400 * 30
+  )
+  z <- stats::rnorm(n)
+  ts <- 1.7e9 + stats::runif(n) * 5
+  outside <- cbind(ts, z)
+  checked <- function(formula) {
+    eta_check_formula_rows(formula, "exposure_formula", data, deparse1(formula))
+  }
+  for (formula in list(
+    a ~ x1 + cbind(stamp, z),
+    a ~ x1 + cbind(1e9 * x2, z),
+    a ~ x1 + cbind(1, ts),
+    a ~ x1 + outside
+  )) {
+    expect_error(checked(formula), class = "positively_formula_error")
+  }
+  for (formula in list(
+    a ~ x1 + cbind(stamp, x2),
+    a ~ x1 + poly(stamp, 2),
+    a ~ x1 + splines::ns(stamp, 3),
+    a ~ poly(x1, x2, degree = 2),
+    a ~ cbind(stamp - mean(stamp), x2 - mean(x2)),
+    a ~ scale(cbind(stamp, x2)),
+    a ~ cbind(1, x1, stamp)
+  )) {
+    expect_no_error(checked(formula))
+  }
+})
+
+test_that("a variable of many values on a large scale is compared on its spread", {
+  local_quiet()
+  data <- sim_eta_good(n = 200)
+  offset_counts <- 1e15 + sample.int(4, nrow(data), replace = TRUE)
+  expect_error(
+    fit_eta(data, "ipw", exposure_formula = a ~ offset_counts + x2, n_boot = 2),
+    class = "positively_formula_error"
+  )
+})
+
+test_that("a formula that fails with a constant from its environment is not told to move it", {
+  local_quiet()
+  data <- sim_eta_good(n = 200)
+  degree <- 400
+  error <- expect_error(
+    fit_eta(
+      data,
+      "ipw",
+      exposure_formula = a ~ poly(x1, degree) + x2,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  expect_no_match(conditionMessage(error), ".covariates", fixed = TRUE)
+})
+
+test_that("a summary of the exposure taken inside a formula is a classed error", {
+  local_quiet()
+  binary <- sim_eta_good(n = 300)
+  expect_snapshot_abort(
+    fit_eta(
+      binary,
+      "gcomp",
+      outcome_formula = y ~ I(a - mean(a)) + x1 + x2,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  continuous <- sim_eta_continuous(n = 200, seed = 1)
+  expect_error(
+    fit_eta(
+      continuous,
+      "gcomp",
+      exposure_type = "continuous",
+      outcome_formula = y ~ I(a - mean(a)) + x1 + x2,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  expect_snapshot_abort(
+    fit_eta(
+      continuous,
+      "gcomp",
+      exposure_type = "continuous",
+      msm_formula = ~ a + I(a > median(a)),
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  expect_error(
+    fit_eta(
+      continuous,
+      "gcomp",
+      exposure_type = "continuous",
+      msm_formula = ~ cut(a, c(-Inf, stats::quantile(a, 1:2 / 3), Inf)),
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+})
+
+test_that("a summary held fixed by the fit or taken as a constant is evaluated as written", {
+  local_quiet()
+  binary <- sim_eta_good(n = 300)
+  plain <- fit_eta(
+    binary,
+    "gcomp",
+    outcome_formula = y ~ a + x1 + x2,
+    n_boot = 2
+  )
+  scaled <- fit_eta(
+    binary,
+    "gcomp",
+    outcome_formula = y ~ scale(a) + x1 + x2,
+    n_boot = 2
+  )
+  expect_equal(scaled@truth, plain@truth)
+  centred <- fit_eta(
+    binary,
+    "gcomp",
+    outcome_formula = y ~ a + I(x1 - mean(x1)) + x2,
+    n_boot = 2
+  )
+  expect_equal(centred@truth, plain@truth)
+
+  continuous <- sim_eta_continuous(n = 200, seed = 1)
+  centre <- mean(continuous$a)
+  breaks <- stats::quantile(continuous$a, 1:2 / 3)
+  formulas <- list(
+    list(outcome_formula = y ~ I(a - centre) + x1 + x2),
+    list(msm_formula = ~ I(a - centre)),
+    list(msm_formula = ~ scale(a)),
+    list(msm_formula = ~ poly(a, 2)),
+    list(msm_formula = ~ splines::ns(a, 3)),
+    list(msm_formula = ~ cut(a, c(-Inf, breaks, Inf)))
+  )
+  for (formula in formulas) {
+    res <- rlang::inject(fit_eta(
+      continuous,
+      "gcomp",
+      exposure_type = "continuous",
+      !!!formula,
+      n_boot = 2
+    ))
+    expect_identical(S7::S7_class(res)@name, "eta_bias_result")
+  }
+
+  skip_if_not_installed("nnet")
+  categorical <- sim_eta_categorical(n = 300)
+  res <- fit_eta(
+    categorical,
+    "gcomp",
+    outcome_formula = y ~ relevel(a, "b") + x1 + x2,
+    n_boot = 2
+  )
+  expect_identical(S7::S7_class(res)@name, "eta_bias_result")
+})
+
 test_that("a formula that fails on the columns keeps its own error", {
   local_quiet()
   data <- sim_eta_good(n = 200)
