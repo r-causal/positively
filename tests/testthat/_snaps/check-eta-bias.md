@@ -23,7 +23,7 @@
         n_boot = 50))
     Condition
       Warning in `check_eta_bias()`:
-      Dropped 2 of 50 bootstrap draws with a non-finite estimate.
+      Dropped 2 of 50 bootstrap draws that left an exposure level empty or gave a non-finite estimate.
       i Such draws arise when a bootstrap exposure leaves a level empty, when a fitted probability is exactly 0 or 1, or when a weight is degenerate.
 
 # the continuous truncation grid messages are stable
@@ -441,6 +441,66 @@
       Caused by error in `relevel.factor()`:
       ! 'ref' must be an existing level
 
+# a treatment model infinite at an observed row is a classed error
+
+    Code
+      fit_eta(data, "ipw", exposure_formula = a ~ log(x1) + x2, n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `exposure_formula` must be defined at every observed row.
+      x `a ~ log(x1) + x2` has no finite fitted value at 2 observed rows.
+
+# a sweep prints a term that kept no draw
+
+    Code
+      print(res)
+    Output
+      
+      -- ETA bias --------------------------------------------------------------------
+      Exposure: "a3" (categorical)
+      Observations: 120
+      Estimator: ipw
+      Bootstrap draws: 2 (2 dropped)
+      Estimand terms: 2
+      Truncation levels: 2
+      ETA.Bias (v - u): -0.082 (-1.53 bootstrap SDs) to -0.082 (-1.53 bootstrap SDs)
+      ETA.Bias (w - u): no estimate, as every bootstrap draw was dropped
+
+# an outcome formula undefined at every node is a classed error
+
+    Code
+      withr::with_seed(1, check_eta_bias(data, a, yy, x, estimator = "gcomp",
+        exposure_type = "continuous", outcome_formula = yy ~ cut(a, 6) + x, n_boot = 2))
+    Condition
+      Error in `check_eta_bias()`:
+      ! `outcome_formula` must be a model that can be evaluated at any exposure value.
+      x `yy ~ cut(a, 6) + x` could not be evaluated at exposure values away from the observed data.
+      i A term whose levels follow the values it is given fails where those values reach only one of them; give it fixed levels, as in `factor(a > 0, levels = c(FALSE, TRUE))`.
+
+# a rule stopped at its panel cap says so when it leaves no projection
+
+    Code
+      eta_continuous_truth(observed, spec, n, max_panels = 4L)
+    Condition
+      Warning:
+      The quadrature rule for the continuous truth reached its limit of 4 panels before meeting its tolerance.
+      i Its integrals carry an estimated relative error of up to 1.5, against a tolerance of 1e-06.
+      i A working model or outcome model with many jumps in the exposure, such as `cut()` into many cells, needs more panels than the rule allows.
+      Error:
+      ! The working model has no projection over the range the exposure is drawn from.
+      x Its terms are undefined over too much of that range, or do not vary enough there, for their coefficients to be told apart.
+      i The quadrature rule stopped at its limit of 4 panels, which can leave a narrow cell of the working model with no node to fit it.
+
+# the treatment model never reads the outcome
+
+    Code
+      fit_eta(data, "ipw", exposure_formula = a ~ y + x1, n_boot = 5)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `exposure_formula` must not read the outcome.
+      x `a ~ y + x1` reads `y`.
+      i The bootstrap draws the exposure from the treatment model before it draws the outcome, so the model is written in the covariates.
+
 # an outcome formula undefined at observed exposures is a classed error
 
     Code
@@ -542,8 +602,8 @@
     Condition
       Error in `check_eta_bias()`:
       ! Every bootstrap draw was dropped, leaving no estimate to compare against the truth.
-      i A draw is dropped when its estimate is not finite, or when an estimator supplied as a function raises an error on it.
-      i A non-finite estimate arises when a bootstrap exposure leaves a level empty, when a fitted probability is exactly 0 or 1, or when a weight is degenerate.
+      i A draw is dropped when it leaves an exposure level empty, when its estimate is not finite, or when an estimator supplied as a function raises an error on it.
+      i A non-finite estimate arises when a fitted probability is exactly 0 or 1, or when a weight is degenerate.
 
 # the custom estimator print method is stable
 

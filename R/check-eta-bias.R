@@ -253,7 +253,9 @@ eta_bias_result <- new_class(
 #'   `truncation` and `truncation_grid` bound a fitted nuisance model the function
 #'   never receives, so supplying either alongside one is an error. A draw the
 #'   function raises an error on is dropped exactly as a non-finite estimate is,
-#'   and a run whose every draw was dropped is an error.
+#'   as is a draw of a discrete exposure that leaves a level empty, from every
+#'   contrast that level enters, and a run whose every draw was dropped is an
+#'   error.
 #' @param exposure_formula An optional model formula for the treatment mechanism.
 #'   `NULL` (the default) fits a main-effects model of the exposure on the
 #'   covariates, logistic at two levels, a multinomial logit past two, and a
@@ -264,6 +266,10 @@ eta_bias_result <- new_class(
 #'   formula with any other response, or none, is an error, as is one with a
 #'   term undefined at some observed row, such as `log()` of a covariate that
 #'   is not positive, since those rows would have no mechanism to draw from.
+#'   The outcome is not among the variables the treatment model reads, so
+#'   `a ~ .` stands for the covariates alone and a formula that names the
+#'   outcome is an error. A string is read as a formula, as
+#'   [stats::as.formula()] reads it.
 #' @param outcome_formula An optional model formula for the outcome regression.
 #'   `NULL` (the default) fits a main-effects model of the outcome on the
 #'   exposure and covariates, in which a discrete exposure enters as a
@@ -284,7 +290,8 @@ eta_bias_result <- new_class(
 #'   the model is undefined. A term whose levels follow the values it is given,
 #'   such as [stats::relevel()] of a factor built from the exposure, fails on a
 #'   set of exposure values that reaches only one level, which is an error;
-#'   give such a term fixed levels.
+#'   give such a term fixed levels. A string is read as a formula, as
+#'   [stats::as.formula()] reads it.
 #' @param outcome_type One of `"auto"` (detect from the outcome, the default),
 #'   `"continuous"`, or `"binary"`.
 #' @param truncation An optional length-two numeric vector `c(lower, upper)`
@@ -538,6 +545,18 @@ check_eta_bias <- function(
     )
   }
 
+  # A formula written as a string is read in the caller's environment, as a
+  # modelling function reads one.
+  exposure_formula <- eta_read_formula(
+    exposure_formula,
+    "exposure_formula",
+    rlang::caller_env()
+  )
+  outcome_formula <- eta_read_formula(
+    outcome_formula,
+    "outcome_formula",
+    rlang::caller_env()
+  )
   formulas <- resolve_eta_formulas(
     exposure_formula,
     outcome_formula,
@@ -987,7 +1006,12 @@ resolve_eta_formulas <- function(
   call = rlang::caller_env()
 ) {
   if (!is.null(exposure_formula)) {
-    validate_eta_exposure_formula(exposure_formula, exposure_name, call = call)
+    validate_eta_exposure_formula(
+      exposure_formula,
+      exposure_name,
+      outcome_name,
+      call = call
+    )
   }
   default <- is.null(exposure_formula) && is.null(outcome_formula)
   # Backquoting keeps non-syntactic names intact through parsing, and escapes a
@@ -1016,6 +1040,37 @@ resolve_eta_formulas <- function(
   )
 }
 
+#' Read a model formula supplied as a string
+#'
+#' A modelling function such as [stats::lm()] accepts its formula as a string,
+#' so a string here is read as one too, in the environment of the call that
+#' supplied it. Anything else is returned as it is, for the checks downstream.
+#'
+#' @param formula The supplied formula, a string, or `NULL`.
+#' @param arg The name of the argument, used in the error.
+#' @param env The environment the formula is read in.
+#' @param call The calling environment, used to build the error's call.
+#'
+#' @return The formula, or `formula` unchanged when it is not a string.
+#' @keywords internal
+#' @noRd
+eta_read_formula <- function(formula, arg, env, call = rlang::caller_env()) {
+  if (!is.character(formula) || length(formula) != 1L || is.na(formula)) {
+    return(formula)
+  }
+  rlang::try_fetch(
+    stats::as.formula(formula, env = env),
+    error = function(cnd) {
+      abort(
+        "{.arg {arg}} must be a formula or a string that reads as one.",
+        error_class = "positively_formula_error",
+        call = call,
+        parent = cnd
+      )
+    }
+  )
+}
+
 #' Require a treatment-model formula whose response is the bare exposure
 #'
 #' The treatment model is fitted to the exposure in the coding the bootstrap
@@ -1023,23 +1078,44 @@ resolve_eta_formulas <- function(
 #' drawn from. A response that transforms the exposure, or a formula with no
 #' response, would fit a model of some other variable while the draws and the
 #' weights treat it as a model of the exposure, so either is an error rather
-#' than a silently different mechanism.
+#' than a silently different mechanism. The outcome has no place among the
+#' predictors either: the bootstrap draws the exposure from the treatment model
+#' before it draws the outcome, so a model that reads the outcome has nothing to
+#' be read at.
 #'
 #' @param exposure_formula The supplied treatment-model formula.
 #' @param exposure_name The exposure column name.
+#' @param outcome_name The outcome column name.
 #' @param call The calling environment, used to build the error's call.
 #'
-#' @return `exposure_formula`, invisibly, when its response is the exposure.
+#' @return `exposure_formula`, invisibly, when its response is the exposure
+#'   and its predictors leave out the outcome.
 #' @keywords internal
 #' @noRd
 validate_eta_exposure_formula <- function(
   exposure_formula,
   exposure_name,
+  outcome_name,
   call = rlang::caller_env()
 ) {
   two_sided <- inherits(exposure_formula, "formula") &&
     length(exposure_formula) == 3L
   if (two_sided && identical(exposure_formula[[2L]], as.name(exposure_name))) {
+    if (outcome_name %in% all.vars(exposure_formula[[3L]])) {
+      formula_shown <- deparse1(exposure_formula)
+      abort(
+        c(
+          "{.arg exposure_formula} must not read the outcome.",
+          x = "{.code {formula_shown}} reads {.code {outcome_name}}.",
+          i = paste(
+            "The bootstrap draws the exposure from the treatment model before",
+            "it draws the outcome, so the model is written in the covariates."
+          )
+        ),
+        error_class = "positively_formula_error",
+        call = call
+      )
+    }
     return(invisible(exposure_formula))
   }
   found <- if (!inherits(exposure_formula, "formula")) {
@@ -1429,9 +1505,11 @@ eta_finite_rows <- function(x) {
 #' node, where neither rule has a node to see it: the integrand at each end is
 #' compared with the polynomial through the nodes extended to that end, and
 #' their difference over the gap between the end and the node is added to the
-#' panel's error. The error estimate remains an estimate, and the tests compare
-#' the rule against closed forms for jumps placed beside panel edges and for
-#' working models of many cells.
+#' panel's error. The error estimate remains an estimate rather than a bound: a
+#' small jump beside a strong smooth change can escape the search and be
+#' under-read by the estimate, so the rule can stop with an error well above its
+#' tolerance. The tests compare the rule against closed forms for jumps placed
+#' beside panel edges and for working models of many cells.
 #'
 #' An exposure value where a term of the basis or the curve is undefined, such
 #' as a value below zero for `log()`, contributes nothing: those values are
@@ -1458,7 +1536,9 @@ eta_finite_rows <- function(x) {
 #'
 #' @return A list of the `nodes` where every term is defined, in increasing
 #'   order, their Kronrod `weights` against Lebesgue measure, the working-model
-#'   `design` at the nodes, and the `curve` values there.
+#'   `design` at the nodes, and the `curve` values there; whether the rule
+#'   `met` its tolerance; and `curve_undefined`, whether the curve is undefined
+#'   at every node where the working model is defined.
 #' @keywords internal
 #' @noRd
 eta_projection_rule <- function(
@@ -1672,7 +1752,10 @@ eta_projection_rule <- function(
     nodes = nodes[defined],
     weights = weights[defined],
     design = terms[defined, -ncol(terms), drop = FALSE],
-    curve = terms[defined, ncol(terms)]
+    curve = terms[defined, ncol(terms)],
+    met = met,
+    curve_undefined = !any(is.finite(terms[, ncol(terms)])) &&
+      any(eta_finite_rows(terms[, -ncol(terms), drop = FALSE]))
   )
 }
 
@@ -2163,7 +2246,14 @@ eta_bias_bootstrap <- function(
   # continuous truth is projected under the marginal law the bootstrap draws the
   # exposure from, which is the law the stabilized weight reweights to.
   if (continuous) {
-    projection <- eta_continuous_truth(observed, spec, n, call = call)
+    projection <- eta_continuous_truth(
+      observed,
+      spec,
+      n,
+      outcome_formula = formulas$outcome,
+      exposure_name = exposure_name,
+      call = call
+    )
     truth <- projection$truth
   } else {
     truth <-
@@ -2239,6 +2329,15 @@ eta_bias_bootstrap <- function(
       )
       mu <- observed$qmat[cbind(idx, match(a_star, spec$grid))]
     }
+    # A draw that holds no exposure at some level has nothing to say about a
+    # contrast against that level, whichever estimator reads it. Inverse
+    # probability weighting divides by an empty sum there and drops the draw on
+    # its own, but the outcome refit zeroes the aliased coefficient of the
+    # missing level, which would hand G-computation and the augmented estimator
+    # a contrast of exactly zero, and an estimator of the caller's own may read
+    # such a draw any way at all. The contrasts the empty level enters are
+    # dropped for every estimator alike.
+    lost <- if (!continuous) eta_empty_contrasts(a_star, spec)
     y_star <- draw_bootstrap_outcome(
       mu = mu,
       outcome_type = outcome_type,
@@ -2249,6 +2348,7 @@ eta_bias_bootstrap <- function(
     if (custom) {
       draw_warnings$end_draw()
       estimates[b, 1L, ] <- estimate_draw(assemble_draw(idx, a_star, y_star))
+      estimates[b, , lost] <- NA_real_
       next
     }
     refit <- hold(fitters$refit(idx, a_star, y_star))
@@ -2297,19 +2397,7 @@ eta_bias_bootstrap <- function(
         )
       }
     }
-    # A draw that holds no exposure at some level has nothing to say about a
-    # contrast against that level. Inverse probability weighting divides by an
-    # empty sum there and drops the draw on its own, but the outcome refit
-    # zeroes the aliased coefficient of the missing level, which would hand
-    # G-computation and the augmented estimator a contrast of exactly zero. The
-    # contrasts the empty level enters are dropped for every estimator alike.
-    if (!continuous) {
-      empty <- !spec$grid %in% a_star
-      if (any(empty)) {
-        lost <- empty[-spec$reference] | empty[[spec$reference]]
-        estimates[b, , lost] <- NA_real_
-      }
-    }
+    estimates[b, , lost] <- NA_real_
   }
 
   # A refit can leave an estimator with no finite estimate to report; such draws
@@ -2330,8 +2418,8 @@ eta_bias_bootstrap <- function(
     abort(
       c(
         "Every bootstrap draw was dropped, leaving no estimate to compare against the truth.",
-        i = "A draw is dropped when its estimate is not finite, or when an estimator supplied as a function raises an error on it.",
-        i = "A non-finite estimate arises when a bootstrap exposure leaves a level empty, when a fitted probability is exactly 0 or 1, or when a weight is degenerate."
+        i = "A draw is dropped when it leaves an exposure level empty, when its estimate is not finite, or when an estimator supplied as a function raises an error on it.",
+        i = "A non-finite estimate arises when a fitted probability is exactly 0 or 1, or when a weight is degenerate."
       ),
       error_class = "positively_degenerate_boot_error",
       call = call
@@ -2341,7 +2429,7 @@ eta_bias_bootstrap <- function(
   if (n_dropped > 0) {
     warn(
       c(
-        "Dropped {n_dropped} of {n_boot} bootstrap draws with a non-finite estimate.",
+        "Dropped {n_dropped} of {n_boot} bootstrap draws that left an exposure level empty or gave a non-finite estimate.",
         i = "Such draws arise when a bootstrap exposure leaves a level empty, when a fitted probability is exactly 0 or 1, or when a weight is degenerate."
       ),
       warning_class = "positively_degenerate_boot_warning",
@@ -2358,6 +2446,20 @@ eta_bias_bootstrap <- function(
     boot_estimates = boot_estimates,
     n_valid = n_valid
   )
+}
+
+#' Mark the contrasts a draw leaves a level of empty
+#'
+#' @param a_star The drawn exposure codes.
+#' @param spec The discrete exposure specification from `eta_spec()`.
+#'
+#' @return A logical vector, one entry per estimand term, `TRUE` where the
+#'   draw holds no exposure at the term's level or at the reference level.
+#' @keywords internal
+#' @noRd
+eta_empty_contrasts <- function(a_star, spec) {
+  empty <- !spec$grid %in% a_star
+  empty[-spec$reference] | empty[[spec$reference]]
 }
 
 #' Fit the observed models, requiring both models at every observed row
@@ -2850,9 +2952,33 @@ eta_fitters <- function(
 #' @keywords internal
 #' @noRd
 eta_multinom_probs <- function(formula, frame, n, k) {
-  # A row where a covariate term is undefined is padded back as missing rather
-  # than dropped, so the fitted matrix keeps one row per observation and the
-  # caller can name the fault.
+  # A row where a covariate term is undefined, missing or infinite, is left out
+  # of the fit and padded back as missing, so the fitted matrix keeps one row
+  # per observation and the caller can name the fault. nnet::multinom() would
+  # pass an infinite value on to its optimizer, which fails with no word of
+  # which term is at fault.
+  model_frame <- stats::model.frame(
+    formula,
+    data = frame,
+    na.action = stats::na.pass
+  )
+  usable <- Reduce(
+    `&`,
+    lapply(model_frame, function(column) {
+      column <- as.matrix(column)
+      if (is.numeric(column)) {
+        eta_finite_rows(column)
+      } else {
+        rowSums(is.na(column)) == 0
+      }
+    }),
+    rep(TRUE, n)
+  )
+  if (!all(usable)) {
+    frame <- lapply(frame, function(column) {
+      if (is.matrix(column)) column[usable, , drop = FALSE] else column[usable]
+    })
+  }
   fit <- nnet::multinom(
     formula,
     data = frame,
@@ -2863,17 +2989,20 @@ eta_multinom_probs <- function(formula, frame, n, k) {
   # Reshaping to the expected dimensions would recycle silently if a future
   # nnet returned a different shape, and a recycled probability matrix is a
   # plausible-looking wrong answer rather than a failure.
-  if (!is.matrix(fitted) || nrow(fitted) != n || ncol(fitted) != k) {
+  if (!is.matrix(fitted) || nrow(fitted) != sum(usable) || ncol(fitted) != k) {
     shape <- paste(dim(as.matrix(fitted)), collapse = " by ")
+    n_usable <- sum(usable)
     abort(
       c(
-        "The fitted multinomial probabilities must be {n} by {k}.",
+        "The fitted multinomial probabilities must be {n_usable} by {k}.",
         x = "{.fn nnet::multinom} returned {shape}."
       ),
       error_class = "positively_size_error"
     )
   }
-  matrix(fitted, nrow = n, ncol = k)
+  probabilities <- matrix(NA_real_, nrow = n, ncol = k)
+  probabilities[usable, ] <- fitted
+  probabilities
 }
 
 #' Fast matrix fitters for the default main-effects models
@@ -3098,13 +3227,20 @@ eta_fitters_formula <- function(
   # A row where a term of the formula is undefined, as at a drawn exposure
   # outside the domain of log(), is left out of the fit, which is what makes
   # each refit target the projection over the exposures where every term is
-  # defined.
+  # defined. The fit records which rows it kept, since a row left out of an
+  # observed fit is an error rather than a restriction.
   fit_glm <- function(formula, frame, family) {
+    n_rows <- nrow(frame)
     frame <- stats::model.frame(
       formula,
       data = frame,
       na.action = stats::na.omit
     )
+    kept <- rep(TRUE, n_rows)
+    omitted <- attr(frame, "na.action")
+    if (!is.null(omitted)) {
+      kept[omitted] <- FALSE
+    }
     terms <- attr(frame, "terms")
     design <- stats::model.matrix(terms, frame)
     response <- stats::model.response(frame)
@@ -3113,6 +3249,7 @@ eta_fitters_formula <- function(
     # the missing-value screen of the model frame but has no fit, so its rows
     # are left out as well.
     usable <- eta_finite_rows(cbind(design, response, offset))
+    kept[kept] <- usable
     if (!all(usable)) {
       design <- design[usable, , drop = FALSE]
       response <- if (is.matrix(response)) {
@@ -3136,7 +3273,8 @@ eta_fitters_formula <- function(
       contrasts = attr(design, "contrasts"),
       family = family,
       coef = coef,
-      df_residual = fit$df.residual
+      df_residual = fit$df.residual,
+      kept = kept
     )
   }
   predict_fit <- function(fit, frame) {
@@ -3177,22 +3315,34 @@ eta_fitters_formula <- function(
   # needs it: 0 and 1 for the logistic fit at two levels and the level
   # indicators for the multinomial one. Both read it from a frame of their own
   # rather than the shared one, whose exposure column is coded for the outcome
-  # model.
+  # model. The outcome is left out of that frame, so a formula such as
+  # `a ~ .` reads the covariates alone.
+  #
+  # A row the fit leaves out because a term is undefined there has no
+  # mechanism, and its fitted value is marked missing rather than read off a
+  # linear predictor the inverse link would map to a probability near zero, so
+  # that the observed fit can name the fault.
   fit_ps <- if (spec$type == "continuous") {
     function(frame, exposure) {
+      frame[[outcome_name]] <- NULL
       ps_fit <- fit_glm(formulas$exposure, frame, gaussian_family)
-      eta_normal_mechanism(exposure, predict_fit(ps_fit, frame))
+      fitted <- predict_fit(ps_fit, frame)
+      fitted[!ps_fit$kept] <- NA_real_
+      eta_normal_mechanism(exposure, fitted)
     }
   } else if (spec$k == 2) {
     function(frame, exposure) {
+      frame[[outcome_name]] <- NULL
       frame[[exposure_name]] <- exposure
       ps_fit <- fit_glm(formulas$exposure, frame, binomial_family)
       positive <- predict_fit(ps_fit, frame)
+      positive[!ps_fit$kept] <- NA_real_
       list(gmat = cbind(1 - positive, positive))
     }
   } else {
     function(frame, exposure) {
       ps_frame <- as.list(frame)
+      ps_frame[[outcome_name]] <- NULL
       ps_frame[[exposure_name]] <- eta_exposure_indicator(exposure, spec)
       list(
         gmat = eta_multinom_probs(
@@ -3347,6 +3497,9 @@ eta_fitters_formula <- function(
     q_fit <- fit$q_fit
     fit$q_fit <- NULL
     residuals <- y - predict_fit(q_fit, frame)
+    # A row the outcome fit left out has no residual, whatever prediction the
+    # inverse link makes there.
+    residuals[!q_fit$kept] <- NA_real_
     fit$residuals <- residuals
     fit$sigma <- sqrt(sum(residuals^2) / q_fit$df_residual)
     if (spec$type == "continuous") {
@@ -3507,11 +3660,15 @@ eta_estimate <- function(estimator, a, y, gmat, qmat, spec) {
 #' the truth. The tolerance is the cost of every G-computation draw, since each
 #' evaluates its refit at every node, so it is set where the error stays well
 #' below the Monte Carlo error of a run of a few thousand draws rather than as
-#' tight as the rule could go. Checked against closed forms where they exist
-#' and against a far tighter run of the same rule where they do not, the
+#' tight as the rule could go. In the cases tested against closed forms, and
+#' against a far tighter run of the same rule where there is none, the
 #' coefficients of smooth and piecewise-constant working models come out within
 #' about `1e-7` of their exact values, and those with a jump at the edge of a
-#' term's domain, such as `log()` near zero, within a few times that. A rule that reaches its panel
+#' term's domain, such as `log()` near zero, within a few times that. The rule's
+#' error is an estimate rather than a bound, though: a small jump beside a
+#' strong trend in the curve can escape both the search for jumps and the
+#' error estimate, and leave an error near `1e-5` in the coefficient of the
+#' indicator that carries it. A rule that reaches its panel
 #' limit first, as a working model of a few hundred cells can, says so in a
 #' `positively_quadrature_warning`.
 #'
@@ -3519,12 +3676,20 @@ eta_estimate <- function(estimator, a, y, gmat, qmat, spec) {
 #' to: the working-model terms are undefined over too much of the range the
 #' exposure is drawn from, or do not vary enough there for their coefficients
 #' to be told apart. That is an error rather than a bias computed from a
-#' missing value.
+#' missing value. An outcome model defined at the observed exposure and at no
+#' node of the rule is one whose terms follow the values they are given, and
+#' the error names it rather than the working model. A rule stopped at its
+#' panel limit can leave a narrow cell of the working model with no node, and
+#' the error says so.
 #'
 #' @param observed The observed fit, carrying `curve`, `ps_fitted`, and
 #'   `ps_sigma`.
 #' @param spec The continuous exposure specification from `eta_spec()`.
 #' @param n The number of observed rows.
+#' @param outcome_formula The outcome-model formula, or `NULL` when the curve
+#'   comes from no formula.
+#' @param exposure_name The exposure column name, used in the error.
+#' @param max_panels The most panels the rule may use.
 #' @param call The calling environment, used to build the error's call.
 #'
 #' @return A list of the `truth` and the `rule` the draws reuse.
@@ -3534,6 +3699,9 @@ eta_continuous_truth <- function(
   observed,
   spec,
   n,
+  outcome_formula = NULL,
+  exposure_name = NULL,
+  max_panels = 256L,
   call = rlang::caller_env()
 ) {
   marginal <- eta_mechanism_marginal(observed$ps_fitted, observed$ps_sigma)
@@ -3542,18 +3710,37 @@ eta_continuous_truth <- function(
     marginal,
     spec,
     rel_tol = 1e-6,
-    max_panels = 256L,
+    max_panels = max_panels,
     call = call
   )
   truth <- eta_project(rule$curve, rule, marginal, spec)
   if (!all(is.finite(truth))) {
+    if (rule$curve_undefined && !is.null(outcome_formula)) {
+      eta_abort_away(
+        "outcome_formula",
+        deparse1(outcome_formula),
+        exposure_name,
+        condition = NULL,
+        call = call
+      )
+    }
+    capped <- if (!rule$met) {
+      c(
+        i = paste(
+          "The quadrature rule stopped at its limit of {max_panels} panels,",
+          "which can leave a narrow cell of the working model with no node",
+          "to fit it."
+        )
+      )
+    }
     abort(
       c(
         "The working model has no projection over the range the exposure is drawn from.",
         x = paste(
           "Its terms are undefined over too much of that range, or do not",
           "vary enough there, for their coefficients to be told apart."
-        )
+        ),
+        capped
       ),
       error_class = "positively_domain_error",
       call = call
@@ -3737,6 +3924,9 @@ eta_bias_n_retained <- function(x) {
   min(lengths(x@boot_estimates))
 }
 
+# The reading of a term whose every bootstrap draw was dropped.
+eta_no_draw_text <- "no estimate, as every bootstrap draw was dropped"
+
 #' State the span of the bias over several readings
 #'
 #' A span pairs each end of the bias range with the ratio to the bootstrap
@@ -3751,6 +3941,11 @@ eta_bias_n_retained <- function(x) {
 #' @keywords internal
 #' @noRd
 eta_bias_span <- function(rows) {
+  # which.min() and which.max() pass over a reading with no draw, so the span
+  # is taken over the readings that have one, and a term with none says so.
+  if (!any(is.finite(rows$bias))) {
+    return(eta_no_draw_text)
+  }
   low <- which.min(rows$bias)
   high <- which.max(rows$bias)
   bias <- round(rows$bias[c(low, high)], 3)
@@ -3844,7 +4039,9 @@ method(print, eta_bias_result) <- function(x, ...) {
   # which its size is judged, since the Monte Carlo error says only how well it
   # was measured. Each end of a span carries the ratio of its own level.
   reading <- function(rows) {
-    if (n_levels == 1) {
+    if (!any(is.finite(rows$bias))) {
+      eta_no_draw_text
+    } else if (n_levels == 1) {
       cli::format_inline(
         "{round(rows$bias, 3)} (MC SE {round(rows$mc_se, 3)}; {round(rows$bias_to_sd, 2)} bootstrap SDs)"
       )

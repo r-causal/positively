@@ -73,7 +73,9 @@ at anything else reports an estimand mismatch as part of its bias.
 \code{truncation} and \code{truncation_grid} bound a fitted nuisance model the function
 never receives, so supplying either alongside one is an error. A draw the
 function raises an error on is dropped exactly as a non-finite estimate is,
-and a run whose every draw was dropped is an error.}
+as is a draw of a discrete exposure that leaves a level empty, from every
+contrast that level enters, and a run whose every draw was dropped is an
+error.}
 
 \item{exposure_formula}{An optional model formula for the treatment mechanism.
 \code{NULL} (the default) fits a main-effects model of the exposure on the
@@ -84,7 +86,11 @@ fitted on, 0 for the first level and 1 for the second at two levels, the
 level indicators past two, and the exposure itself when continuous. A
 formula with any other response, or none, is an error, as is one with a
 term undefined at some observed row, such as \code{log()} of a covariate that
-is not positive, since those rows would have no mechanism to draw from.}
+is not positive, since those rows would have no mechanism to draw from.
+The outcome is not among the variables the treatment model reads, so
+\code{a ~ .} stands for the covariates alone and a formula that names the
+outcome is an error. A string is read as a formula, as
+\code{\link[stats:as.formula]{stats::as.formula()}} reads it.}
 
 \item{outcome_formula}{An optional model formula for the outcome regression.
 \code{NULL} (the default) fits a main-effects model of the outcome on the
@@ -106,7 +112,8 @@ dropped, and an exposure value that reaches one is treated as a value where
 the model is undefined. A term whose levels follow the values it is given,
 such as \code{\link[stats:relevel]{stats::relevel()}} of a factor built from the exposure, fails on a
 set of exposure values that reaches only one level, which is an error;
-give such a term fixed levels.}
+give such a term fixed levels. A string is read as a formula, as
+\code{\link[stats:as.formula]{stats::as.formula()}} reads it.}
 
 \item{outcome_type}{One of \code{"auto"} (detect from the outcome, the default),
 \code{"continuous"}, or \code{"binary"}.}

@@ -4223,18 +4223,6 @@ test_that("a custom estimator drops the draws that leave a level empty", {
   expect_identical(classes, "positively_degenerate_boot_warning")
 })
 
-test_that("the dropped-draw warning names an empty level as a cause", {
-  local_quiet()
-  skip_if_not_installed("nnet")
-  data <- sim_eta_rare_exposure_level()
-  expect_snapshot(
-    res <- withr::with_seed(
-      1,
-      check_eta_bias(data, a3, y, x, estimator = "gcomp", n_boot = 50)
-    )
-  )
-})
-
 test_that("a sweep prints a term that kept no draw", {
   local_quiet()
   withr::local_seed(31)
