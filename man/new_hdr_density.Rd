@@ -17,21 +17,26 @@ returning the per-row density cutoff. \code{NULL} (the default) requests the
 numeric-grid fallback. When it is \code{NULL}, \code{\link[=check_hdr]{check_hdr()}} evaluates \code{density}
 on a grid of 1,024 exposure values spanning the observed exposure range
 padded by its own width on each side, calling it once per grid value with
-a single \code{a} and every row of \code{newdata}. It then refines the grid wherever
-it does not resolve the density: it evaluates \code{density} at the midpoint of
-each grid interval, and splits again every interval whose midpoint density
-departs from the straight line between its ends by enough to misread a
-share of about \eqn{10^{-5}} of some row's mass. A narrow bump, including
-one that falls between two grid values, is split until it is resolved,
-while smooth stretches stop at once. Each cutoff is then solved exactly for
-the density read as straight lines between grid values, which holds the
-implied coverage to within a few ten-thousandths of \code{mass} for a resolved
-density. The refined grid is capped at 16,384 points and at about 8.4
-million density values in all; when the cap stops it short of splitting
-intervals that could misread more than 0.001 of a row's mass, the cutoff is
-only approximate and a warning of class \code{positively_hdr_resolution_warning}
-says so. A bump so narrow that the first grid reads it as zero everywhere
-goes unseen, so supply a closed-form \code{hdr_threshold} for such estimators.}
+a single \code{a} and a block of at most 512 rows of \code{newdata}. It then refines
+the grid wherever it does not resolve the density: it evaluates \code{density}
+at the midpoint of each grid interval, and splits again every interval
+whose midpoint density departs from the straight line between its ends by
+enough to misread a share of about \eqn{10^{-5}} of some row's mass. A
+narrow bump, including one that falls between two grid values, is split
+until it is resolved, while smooth stretches stop at once. Each cutoff is
+then solved exactly for the density read as straight lines between grid
+values, which holds the implied coverage to within a few ten-thousandths
+of \code{mass} for a resolved density. Each block of rows is refined on a grid
+of its own, capped at 16,384 points, and with more than one block the rows
+are grouped by where their density lies, so memory stays bounded while the
+number of calls grows with the number of blocks. When the cap stops a
+block's grid short, the misreading on the intervals it left whole is
+carried into an estimate of each cutoff's coverage error, and a warning of
+class \code{positively_hdr_resolution_warning} reports the rows whose coverage
+may be off by more than 0.001. A bump narrower than about a twentieth of
+the first grid's step can fall between the grid values and the first
+midpoints, where it reads as nearly zero, and go unseen, so supply a
+closed-form \code{hdr_threshold} for such estimators.}
 
 \item{label}{A single string naming the estimator, stored on the object and
 reported by the \code{\link[=check_hdr]{check_hdr()}} result. Defaults to \code{"custom"}.}

@@ -147,8 +147,8 @@ edp_result <- new_class(
 #'   numeric covariate except one with exactly two distinct values. `NULL` (the
 #'   default) uses `1 * sd` per covariate.
 #' @param categorical_similarity The kernel value in `[0, 1]` for non-matching
-#'   categories, shared by categorical exposures and categorical covariates
-#'   covariates. Defaults to `0`. A positive value masks categorical violations.
+#'   categories, shared by categorical exposures and categorical covariates.
+#'   Defaults to `0`. A positive value masks categorical violations.
 #' @param exposure_type One of `"auto"` (detect from the data, the default),
 #'   `"binary"`, `"categorical"`, or `"continuous"`. A supplied type is
 #'   authoritative and detection is not consulted, so it is rejected only when

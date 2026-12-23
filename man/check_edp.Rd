@@ -82,8 +82,8 @@ numeric covariate except one with exactly two distinct values. \code{NULL} (the
 default) uses \code{1 * sd} per covariate.}
 
 \item{categorical_similarity}{The kernel value in \verb{[0, 1]} for non-matching
-categories, shared by categorical exposures and categorical covariates
-covariates. Defaults to \code{0}. A positive value masks categorical violations.}
+categories, shared by categorical exposures and categorical covariates.
+Defaults to \code{0}. A positive value masks categorical violations.}
 
 \item{exposure_type}{One of \code{"auto"} (detect from the data, the default),
 \code{"binary"}, \code{"categorical"}, or \code{"continuous"}. A supplied type is
