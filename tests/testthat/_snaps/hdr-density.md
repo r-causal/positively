@@ -288,6 +288,16 @@
       x The estimator's conditional density is zero or non-finite at every grid value for those observations.
       i Supply a closed-form `hdr_threshold` to `new_hdr_density()`, or use a density whose mass falls inside the padded exposure range.
 
+# the wrong-length density message is stable
+
+    Code
+      hdr_thresholds(make_three_value_density(), list(), data.frame(l = 1:5), 0.9, c(
+        0, 2))
+    Condition
+      Error:
+      ! The estimator's conditional density must return one value per row of `newdata`.
+      x It returned 3 values for 5 rows.
+
 # new_hdr_density() validation messages are stable
 
     Code

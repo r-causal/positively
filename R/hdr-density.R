@@ -308,16 +308,25 @@ numeric_hdr_thresholds <- function(
   n_rows <- nrow(newdata)
   order_rows <- seq_len(n_rows)
   if (n_rows > hdr_grid_block_rows) {
-    centres <- numeric(n_rows)
+    centers <- numeric(n_rows)
     n_undefined <- 0L
     for (rows in hdr_grid_blocks(order_rows)) {
-      densities <- hdr_grid_densities(estimator, state, newdata, rows, grid)
+      densities <- hdr_grid_densities(
+        estimator,
+        state,
+        newdata,
+        rows,
+        grid,
+        call = call
+      )
       totals <- rowSums(densities)
       n_undefined <- n_undefined + sum(!is.finite(totals) | totals <= 0)
-      centres[rows] <- as.double(densities %*% grid) / totals
+      centers[rows] <- as.double(densities %*% grid) / totals
     }
     abort_undefined_hdr_grid(n_undefined, totals = TRUE, call = call)
-    order_rows <- order(centres)
+    # Rows whose centers tie are taken in their original order, so the blocks,
+    # and with them the cutoffs, do not depend on how the sort breaks ties.
+    order_rows <- order(centers, order_rows)
   }
 
   cutoffs <- numeric(n_rows)
@@ -325,7 +334,14 @@ numeric_hdr_thresholds <- function(
   n_points <- 0L
   for (rows in hdr_grid_blocks(order_rows)) {
     evaluate <- function(values, totals = FALSE) {
-      densities <- hdr_grid_densities(estimator, state, newdata, rows, values)
+      densities <- hdr_grid_densities(
+        estimator,
+        state,
+        newdata,
+        rows,
+        values,
+        call = call
+      )
       bad <- if (totals) {
         row_totals <- rowSums(densities)
         !is.finite(row_totals) | row_totals <= 0
@@ -462,7 +478,9 @@ refine_hdr_grid <- function(evaluate, grid, grid_densities) {
     }
     room <- hdr_grid_max_points - length(grid)
     if (length(lefts) > room) {
-      worst <- order(apply(abs(pending), 2L, max), decreasing = TRUE)
+      # Intervals with equal estimates are kept in grid order, so which of
+      # them the cap leaves whole does not depend on how the sort breaks ties.
+      worst <- order(-apply(abs(pending), 2L, max), seq_along(lefts))
       kept <- seq_along(lefts) %in% worst[seq_len(max(room, 0))]
       stopped$lefts <- c(stopped$lefts, lefts[!kept])
       stopped$rights <- c(stopped$rights, rights[!kept])
@@ -560,8 +578,16 @@ hdr_grid_coverage_error <- function(refined, cutoffs, mass) {
 #'   value.
 #' @keywords internal
 #' @noRd
-hdr_grid_densities <- function(estimator, state, newdata, rows, grid) {
+hdr_grid_densities <- function(
+  estimator,
+  state,
+  newdata,
+  rows,
+  grid,
+  call = rlang::caller_env()
+) {
   n_all <- nrow(newdata)
+  n_rows <- length(rows)
   every_row <- identical(rows, seq_len(n_all))
   data <- if (every_row) newdata else newdata[rows, , drop = FALSE]
   # grid_densities[j, k] = f_hat(grid[k] | l_j); vapply fills one column per
@@ -570,11 +596,37 @@ hdr_grid_densities <- function(estimator, state, newdata, rows, grid) {
     grid,
     function(a) {
       values <- estimator@density(state, a, data)
-      if (!every_row && length(values) == n_all) values[rows] else values
+      if (!every_row && length(values) == n_all) {
+        values <- values[rows]
+      }
+      if (length(values) != n_rows) {
+        abort_hdr_density_length(length(values), n_rows, call)
+      }
+      values
     },
-    numeric(length(rows))
+    numeric(n_rows)
   )
-  matrix(grid_densities, nrow = length(rows))
+  matrix(grid_densities, nrow = n_rows)
+}
+
+#' Abort when a density returns the wrong number of values for a block of rows
+#'
+#' @param n_values The number of values the density returned.
+#' @param n_rows The number of rows it was asked for.
+#' @param call The calling environment, used to build the error's call.
+#'
+#' @return Does not return.
+#' @keywords internal
+#' @noRd
+abort_hdr_density_length <- function(n_values, n_rows, call) {
+  abort(
+    c(
+      "The estimator's conditional density must return one value per row of {.arg newdata}.",
+      x = "It returned {n_values} value{?s} for {n_rows} row{?s}."
+    ),
+    error_class = "positively_size_error",
+    call = call
+  )
 }
 
 #' Abort when the numeric-grid cutoff is undefined for some rows
