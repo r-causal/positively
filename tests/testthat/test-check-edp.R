@@ -1735,7 +1735,7 @@ test_that("the scatter view separates infinite ideal weights into their own laye
   # Three strata under exact categorical matching: two treated at different rates
   # give distinct finite ideal weights, and a never-treated stratum has zero
   # outcome support, so its ideal weight is infinite. The finite rows drive the
-  # continuous colour gradient; the infinite rows need a fixed distinguishable
+  # continuous color gradient; the infinite rows need a fixed distinguishable
   # aesthetic in a separate layer.
   data <- data.frame(
     exposure = c(
@@ -1767,7 +1767,7 @@ test_that("the scatter view separates infinite ideal weights into their own laye
 
   finite_layer <- built$data[[which(layer_rows == n_finite)]]
   infinite_layer <- built$data[[which(layer_rows == n_infinite)]]
-  # The finite rows keep the continuous colour mapping.
+  # The finite rows keep the continuous color mapping.
   expect_gt(length(unique(finite_layer$colour)), 1)
   # The infinite rows carry a single fixed shape distinct from the finite layer.
   expect_length(unique(infinite_layer$shape), 1)

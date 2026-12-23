@@ -10,7 +10,7 @@ histogram_bars <- function(plot) {
   built_layer(plot, "count")
 }
 
-# The fill and the colour a stock geom_histogram draws with, read off a
+# The fill and the color a stock geom_histogram draws with, read off a
 # reference figure. ggplot2 4.0 resolves a geom's defaults from the theme, so
 # `default_aes` holds the rule rather than the value it settles on, and
 # `get_geom_defaults()` postdates the declared ggplot2 floor of 3.5.0. Building
