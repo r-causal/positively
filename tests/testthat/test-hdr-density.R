@@ -707,6 +707,24 @@ test_that("the first grid is evaluated once for rows in more than one block", {
   expect_identical(counter$calls, 2L)
 })
 
+test_that("a row count past the integer range of the kept bound still runs", {
+  # 2,097,152 rows times the 1,024-point first grid is 2^31, one past the
+  # largest integer, so the bound on kept values must not be computed in
+  # integers. The density stops at its first call, which shows the rows reached
+  # it.
+  data <- data.frame(l = integer(2097152))
+  est <- new_hdr_density(
+    fit = function(formula, data) list(),
+    density = function(state, a, newdata) {
+      rlang::abort("Reached the density.", class = "test_density_reached")
+    }
+  )
+  expect_error(
+    hdr_thresholds(est, list(), data, 0.9, c(0, 1)),
+    class = "test_density_reached"
+  )
+})
+
 test_that("numeric-grid cutoffs are pinned for one block of distinct means", {
   skip_on_cran()
   data <- withr::with_seed(6, {
