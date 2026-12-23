@@ -17,20 +17,30 @@ knitr::opts_chunk$set(
 )
 ```
 
-positively provides diagnostics for positivity violations and extrapolation in causal inference. Causal effect estimates rest on the positivity assumption: every unit must have a non-zero probability of receiving each level of the exposure within every stratum of the covariates. Where that probability is zero, or close to it, you face one of two problems: 1) for an exposure-based model, like Inverse Probability Weighting, you get a biased and unstable estimate or 2) for an outcome-based model, like a regression model, an estimate comes from the model extrapolating rather than from observed comparisons.
+positively provides diagnostics for positivity violations and extrapolation in
+causal inference. Causal effect estimates rest on the positivity assumption,
+which requires support for the exposure values of interest within each
+covariate stratum of the target population. For a discrete exposure, this means
+positive conditional probability. For a continuous exposure, it means positive
+conditional density at the relevant values. Limited support can produce extreme
+weights and unstable estimates in inverse probability weighting. With outcome
+regression, it can require predictions for exposure and covariate combinations
+that are poorly represented in the data. Both approaches can yield biased
+estimates.
 
-Positivity violations come in two kinds, and they call for different responses.
-A structural violation is one where treatment is impossible for a subgroup, so
-no amount of additional data would fill the gap. A practical violation is one
-where treatment is rare in a region of covariate space, so both exposure levels
-remain observed overall but the propensity approaches zero or one in the tails.
-Structural violations usually mean the causal question has to be narrowed to the
-population where the exposure is possible. Practical violations are a
-finite-sample problem that shows up as unstable weights and inflated variance,
-and they can sometimes be managed by trimming, truncation, or a change of
-estimand. Distinguishing the two is the first task a positivity diagnostic
-faces, so the methods in positively locate the covariate regions responsible for
-a violation in addition to measuring its overall severity.
+Positivity problems come in two kinds, and they call for different responses. A
+structural positivity violation occurs when an exposure level is impossible for
+a subgroup of the target population, so no amount of additional data would fill
+the gap. A practical positivity problem occurs when the exposure level is
+possible but the available sample contains too few observations for a reliable
+comparison. Structural violations usually mean the causal question has to be
+narrowed to the population in which the exposure is possible. Practical problems
+arise from the finite sample, show up as unstable weights and inflated variance,
+and can sometimes be managed by trimming, truncation, or a change of estimand.
+An empty cell can arise in either situation, so distinguishing them generally
+requires knowledge of the treatment process or the study design. The diagnostics
+in positively help by locating the covariate regions that warrant investigation,
+in addition to measuring the overall severity of limited support.
 
 ## Setup
 
@@ -43,33 +53,32 @@ if (requireNamespace("dplyr", quietly = TRUE)) {
 ```
 
 positively includes a small simulated dataset, `pos_violations`, with two known
-problems planted in it so that a diagnostic can be checked against ground truth.
-It has a binary `exposure`, two numeric covariates `x1` and `x2`, and a
-two-level factor `region`.
+problems built into its data-generating mechanism, so that a diagnostic can be
+compared against them. It has a binary `exposure`, two numeric covariates `x1`
+and `x2`, and a two-level factor `region`.
 
 ```{r data}
 pos_violations
 ```
 
-The two planted violations are documented in `?pos_violations`. The first is
-structural: no subject with `region == "b"` and `x2 > 1` is ever exposed,
-because the true propensity is zero there. The second is practical: exposure
-depends steeply on `x1`, so the fitted propensity drops below 0.01 in the lower
-tail of `x1` and rises above 0.99 in the upper tail, while both exposure levels
-stay observed across the sample as a whole. A good set of diagnostics should
-recover both, and distinguish the empty subgroup from the near-empty tails.
+The two known problems are documented in `?pos_violations`. The first is
+structural: the simulation sets the probability of exposure to zero for subjects
+with `region == "b"` and `x2 > 1`, so no subject in that subgroup is exposed.
+The second is practical: exposure depends steeply on `x1`, so a fitted
+propensity score falls below 0.01 in the lower tail of `x1` and rises above 0.99
+in the upper tail, while both exposure levels remain observed in the sample as a
+whole. Because the simulation mechanism is known, we can compare the reported
+regions with the structural and practical problems built into the data.
 
-## Running check_positivity()
+## Running `check_positivity()`
 
-`check_positivity()` detects the exposure type, or uses the one you declare in
-`exposure_type`, then checks positivity with the set of diagnostics appropriate
-to that type, composing the individual `check_*()` functions with their
-defaults. It collects each diagnostic's output into a container you can read and
-plot. You give it the data, the exposure column, and the covariates. The
-covariates are required, with no default, so that outcome columns are never
-swept in by accident.
-`vignette("continuous-exposures")` covers when declaring the type is the right
-call.
+Supply a data frame, an exposure column, and the covariates you want to assess.
+`check_positivity()` detects the exposure type and runs the corresponding
+default diagnostics, then collects their results into one object that you can
+print, summarize, and plot. You can override detection with `exposure_type`.
+Select the covariates explicitly and exclude the outcome; the argument has no
+default. See `vignette("continuous-exposures")` for an example of overriding
+detection.
 
 ```{r check}
 check <- check_positivity(pos_violations, exposure, c(x1, x2, region))
@@ -84,74 +93,68 @@ positivity regression trees (`port`), and an extrapolation check
 check
 ```
 
-The header states the exposure, its type, the sample size, and the covariates
-once for the whole run. Each diagnostic then gets a section, headed by the name
-you extract it with, reading what that diagnostic found. Diagnostics that found
-something come first, and the rest follow in the order they were requested.
+The printed report lists the exposure, its type, the sample size, and the
+covariates. Each diagnostic then has a section named after the result you can
+extract. Diagnostics with findings appear first, and the rest follow in the
+order they were requested.
 
-The `port` section reports how many covariate subgroups it examined and how many
-read as low support, and spells out the rule that produced the count rather than
-leaving you to assemble it from the parameters. The `extrapolation` section
-reports the geometric scale it judges nearness by, then how many units have an
-opposite-exposure unit within one of it and how many fall inside the opposite
-group's convex hull. The `edp` section reports the range of effective data
-points across the intervention values. The footer names what to do next.
+The positivity regression tree (PoRT) section reports how many subgroups were
+reported, how many have low support, and the criteria for low support. The
+extrapolation section reports the geometric variability that sets its distance
+scale, the number of observations with an opposite-group neighbor within that
+distance, and the convex-hull results when the hull test runs. The effective
+data points (EDP) section reports the range of support across the intervention
+values. The footer points to the functions for inspecting the results further.
 
 ## Reading the container
 
-`summary()` summarizes the container as a whole. It reports one row per
-statistic per diagnostic: the `value` the diagnostic computed and, for the
-statistics it pairs with a cut, the `threshold` behind that value. A threshold
-is stated in the units of the quantity it cuts, which are not always the units
-of the value beside it. The `port` count of low-support subgroups sits beside
-`beta`, a prevalence, because the cut was applied to each subgroup's prevalence
-in turn and the count is what came back. An `NA` means the overview has no one
-number to show, not that the diagnostic read nothing against anything.
+`summary(check)` returns one row per reported numeric statistic. `value`
+contains the result, and `threshold` gives the associated cutoff when one is
+available. For example, the PoRT count of low-support subgroups is paired with
+`beta`, the prevalence threshold used to classify each subgroup, so the count
+and its threshold have different units. Likewise, `prop_supported` is paired
+with the Gower distance cutoff applied to each observation. A threshold is `NA`
+when the statistic has no single numeric cutoff.
 
 ```{r summary-container}
 summary(check)
 ```
 
-`sniff_violations()` answers the other question: not what every diagnostic
-measured, but what any of them found. It returns one row per finding across the
-whole run, with the number behind each row in the `threshold` column where
-there is one. That number is the run's own resolved value rather than a package
-default, and it need not be an argument you passed: a subgroup flagged on the
-upper tail of the PoRT reading rule shows `1 - beta`, derived from `beta`, and
-`phi_hat` sits beside a null quantile computed from the data. A convex-hull
-test has no number behind it, so its row states `NA`. A diagnostic
-that found nothing contributes no rows, so an empty table is an answer rather
-than a failure.
+`sniff_violations(check)` returns only findings, one row per finding across
+all diagnostics. Its `threshold` column gives the cutoff resolved for this run
+rather than a package default. A PoRT subgroup flagged for low prevalence shows
+`beta`, and one flagged for high prevalence under the low-support rule shows
+`1 - beta`. A convex-hull membership test has no numeric cutoff, so its row
+reports `NA`. A diagnostic without findings contributes no rows. An empty result
+means that no finding met the reporting criteria; it does not establish that
+positivity holds.
 
 ```{r sniff}
 sniff_violations(check)
 ```
 
-`scope` says what a row is about, and rows of different kinds are not
-comparable. A `subgroup` row names a covariate region you can act on, an
-`overall` row is a reading taken across the whole run, and a `unit` row is one
-row of a distribution whose aggregate is the reading. Unit rows are available on
-request, and they are not included by default because a diagnostic reporting per
-unit produces far more rows than one reporting per subgroup.
+The `scope` column identifies whether a finding concerns a covariate-defined
+subgroup, a diagnostic as a whole (`overall`), or an individual observation
+(`unit`), and rows of different scopes are not comparable. Unit-level rows can
+be far more numerous, so they are excluded by default and available with
+`scope = "unit"`.
 
 ```{r sniff-unit}
 sniff_violations(check, scope = "unit")
 ```
 
-To pull a single diagnostic out of the container, name it with `$` or `[[`. Its
-`tidy()` method returns that diagnostic's own tidy tibble, one row per unit or
-per subgroup depending on the method, and its `glance()` method returns the wide
-row of statistics the overview drew on.
+Extract an individual diagnostic with `$` or `[[`. Its `tidy()` method returns
+the detailed results, whose row structure depends on the method, and its
+`glance()` method returns a one-row summary.
 
-```{r tidy-child}
+```{r tidy-diagnostic}
 tidy(check$port)
 ```
 
-`autoplot()` draws the whole container as a panel of each diagnostic's default
-view. The panel needs the patchwork package. Each view keeps the size the panel
-gives it, so a panel reads well for diagnostics whose default view is compact.
-PoRT reports a couple of hundred subgroups here, and its default chart is worth
-a figure of its own, so the panel below holds the other two.
+`autoplot(check)` combines the default diagnostic plots using the optional
+patchwork package. The PoRT plot contains about 200 subgroups in this example,
+which is too many for one panel of a combined figure, so we display the two
+smaller plots together and plot PoRT separately.
 
 ```{r container-plot, eval = requireNamespace("dplyr", quietly = TRUE) && requireNamespace("patchwork", quietly = TRUE), message = FALSE, fig.width = 9, fig.height = 3.5, fig.alt = "Boxplots of effective data points at the two candidate exposure values, both spanning most of the range from zero to the largest observed value with points beyond their whiskers, beside histograms of the fraction of nearby opposite-group units faceted by exposure group, each rising from near zero to a peak around four tenths."}
 compact <- check_positivity(
@@ -164,33 +167,32 @@ compact <- check_positivity(
 autoplot(compact)
 ```
 
-Naming a diagnostic draws that one alone, and arguments go with the name, so
-`autoplot(check, "port", low_support_only = TRUE)` draws the PoRT chart
-restricted to its low-support subgroups. Naming a diagnostic composes nothing,
-so it works without patchwork.
+To plot a single diagnostic, name it and pass its plot arguments, for example
+`autoplot(check, "port", low_support_only = TRUE)`. Single-diagnostic plots do
+not require patchwork.
 
-Each diagnostic can also be called directly. Calling
-`check_port()`, `check_edp()`, or `check_extrapolation()` directly returns the
-same diagnostic object that `check_positivity()` composed, and each object
-carries its own plot method through `autoplot()`. The sections below call the
-individual functions so that we can plot and interpret each diagnostic in turn.
+Each diagnostic can also be called directly. Calling `check_port()`,
+`check_edp()`, or `check_extrapolation()` returns the same diagnostic object
+that `check_positivity()` stores, with its own `autoplot()` method. The sections
+below call the individual functions so that we can plot and interpret each
+diagnostic in turn.
 
 ## PoRT: locating the subgroups
 
-The positivity regression tree of Danelian et al. (2023) grows a shallow tree to
-find subgroups where one exposure level is rare or absent. It is the most direct
-diagnostic for the structural-versus-practical distinction, because it reports
-each problem as a human-readable rule over the covariates.
+The positivity regression tree (PoRT) algorithm of Danelian et al. (2023)
+identifies covariate-defined subgroups in which an exposure level is rare or
+absent. It describes each subgroup with a rule over the covariates, which helps
+you investigate why support is limited.
 
 ```{r port}
 port <- check_port(pos_violations, exposure, c(x1, x2, region))
 port
 ```
 
-The `low_support` column marks subgroups meeting the algorithm's published rule:
-a prevalence at or below `beta` or at or above `1 - beta` among subgroups at
-least `alpha` of the sample. Filtering to the low-support rows shows what PoRT
-found.
+The `low_support` column marks the subgroups that meet the low-support rule: a
+subgroup qualifies if it contains at least a fraction `alpha` of the sample and
+its exposure prevalence is at most `beta` or at least `1 - beta`. Filtering to
+the low-support rows shows what PoRT found.
 
 ```{r port-low-support}
 tidy(port) |>
@@ -198,16 +200,15 @@ tidy(port) |>
   select(description, n, prevalence, low_support)
 ```
 
-PoRT recovers both planted violations and describes them in the covariates. The
-rule `x2 >= ... & region = b` has an exposure prevalence of exactly zero: this
-is the structural subgroup, the cell that is empty by construction. The two `x1`
-rules, one in the lower tail with prevalence near 0.05 and one in the upper tail
-with prevalence near 0.96, are the practical near-violation, where exposure is
-almost but not entirely determined by `x1`. The `autoplot()` method draws the
-reported subgroups as a bar chart of prevalence, with dashed reference lines at
-`beta` and `1 - beta` and the low-support subgroups highlighted. The default
-draws every reported subgroup; `low_support_only = TRUE` restricts the chart to
-the low-support subgroups.
+No subject in the reported `region` and `x2` subgroup is exposed. We know from
+the simulation design that exposure is impossible in this region, so this rule
+corresponds to the structural violation. The two `x1` subgroups have exposure
+prevalences near 0.05 and 0.96, consistent with the simulated practical
+positivity problem, in which exposure is almost but not entirely determined by
+`x1`. The `autoplot()` method draws the reported subgroups as a bar chart of
+prevalence, with dashed reference lines at `beta` and `1 - beta` and the
+low-support subgroups highlighted. The default draws every reported subgroup;
+`low_support_only = TRUE` restricts the chart to the low-support subgroups.
 
 ```{r port-plot, fig.alt = "Horizontal bar chart of exposure prevalence for the low-support PoRT subgroups, drawn near prevalence zero and one against dashed reference lines."}
 autoplot(port, low_support_only = TRUE)
@@ -215,10 +216,13 @@ autoplot(port, low_support_only = TRUE)
 
 ## Effective data points: how much support surrounds each intervention
 
-The effective-data-points diagnostic of Ring and Schomaker (2026) measures, for
-each unit moved to a candidate exposure value, how much of the observed sample
-lies nearby in covariate space. It sums a product kernel over the data, so the
-result runs from zero, meaning no observed support, up to the sample size. For a
+The effective data points (EDP) diagnostic of Ring and Schomaker (2026)
+measures local support for a proposed intervention. For each observation, it
+holds the covariates fixed, substitutes the candidate exposure value, and
+compares the resulting exposure and covariate profile with every observed row.
+Each row contributes a similarity weight between zero and one, and EDP is the
+sum of those weights, so it ranges from zero up to the sample size. A smaller
+value indicates less local support under the selected kernel settings. For a
 binary exposure the candidate values are the two levels, 0 and 1.
 
 ```{r edp}
@@ -226,135 +230,153 @@ edp <- check_edp(pos_violations, exposure, c(x1, x2, region))
 tidy(edp)
 ```
 
-Effective data points are a relative measure. They are meaningful when compared
-across units or across candidate values for a fixed covariate set, not against a
-universal threshold. Units in a thinly supported region carry a low value at the
-exposure level they rarely receive, because few observed neighbors surround the
-intervened-on point. The `autoplot()` method reads effective data points by
-candidate value. The default view boxes them, with whiskers at the fifth and the
-ninety-fifth percentile following Ring and Schomaker (2026) and the values
-outside them drawn as points. `type = "histogram"` opens the same numbers up as
-a distribution faceted by candidate value; the left tail near zero is the set of
-units with little observed support under that intervention.
+EDP is a relative measure. Compare it across observations or candidate values
+with the same covariates and kernel settings; there is no universal cutoff.
+Observations in a thinly supported region have a low value at the exposure level
+they rarely receive, because few observed rows resemble the hypothetical
+observation. The default `autoplot()` view draws a boxplot for each candidate
+value, with whiskers at the fifth and ninety-fifth percentiles following Ring
+and Schomaker (2026) and the values outside them drawn as points.
+`type = "histogram"` shows the same values as a distribution faceted by
+candidate value; the left tail near zero contains the observations with little
+support under that intervention.
 
 ```{r edp-plot, fig.alt = "Histograms of effective data points faceted by candidate exposure value, each with a left tail of low-support observations near zero."}
 autoplot(edp, type = "histogram")
 ```
 
-The planted regions make the comparison concrete. The following labels each
-unit by the planted problem it belongs to: the structural subgroup is
-`region == "b"` with `x2 > 1`, and the practical tails are the outer five
-percent of `x1`. The labels are keyed by `.id`, the row identifier carried by
-the per-unit results of `check_edp()` and `check_extrapolation()`, so they can
-be joined to both sets of results below.
+The known problems make the comparison concrete. The following labels each
+observation by the known problem it belongs to. We label subjects in the
+structural subgroup, `region == "b"` with `x2 > 1`, first. Among the remaining
+subjects, we label those below the fifth percentile of `x1` as `x1 lower tail`
+and those above the ninety-fifth percentile as `x1 upper tail`. These
+percentile-based groups approximate the regions of interest and need not
+coincide with the PoRT rules. The labels are keyed by `.id`, the row identifier in the per-observation
+results of `check_edp()` and `check_extrapolation()`, so they can be joined to
+both sets of results below.
 
-```{r planted-regions}
-planted <- pos_violations |>
+```{r known-problems}
+known <- pos_violations |>
   mutate(
     .id = row_number(),
-    planted = case_when(
+    problem = case_when(
       region == "b" & x2 > 1 ~ "structural",
-      x1 < quantile(x1, 0.05) | x1 > quantile(x1, 0.95) ~ "x1 tail",
+      x1 < quantile(x1, 0.05) ~ "x1 lower tail",
+      x1 > quantile(x1, 0.95) ~ "x1 upper tail",
       .default = "elsewhere"
     )
   ) |>
-  select(.id, planted)
+  select(.id, problem)
 
-planted |>
-  count(planted)
+known |>
+  count(problem)
 ```
 
-Comparing effective data points at the exposed level across those labels shows
-the thin support directly.
+Comparing the median EDP under each intervention across those labels shows
+where support is limited.
 
-```{r edp-planted}
+```{r edp-known}
 tidy(edp) |>
-  filter(value == 1) |>
-  left_join(planted, by = ".id") |>
-  group_by(planted) |>
-  summarize(edp = median(edp))
+  left_join(known, by = ".id") |>
+  group_by(problem) |>
+  summarize(
+    edp_0 = median(edp[value == 0]),
+    edp_1 = median(edp[value == 1])
+  )
 ```
 
-The median unit elsewhere in the sample has about 73 effective data points
-under the exposed intervention. The planted regions carry a fraction of that:
-about 21 in the structural subgroup and about 11 in the `x1` tails, the same
-regions PoRT reported as rules.
+Elsewhere in the sample, the median EDP is about 80 under exposure `0` and about
+73 under exposure `1`. In the structural subgroup it falls to about 21 under
+exposure `1`, the level no subject there receives. The two tails mirror each
+other: in the lower tail of `x1`, where exposure is rare, the median EDP is
+about 5 under exposure `1`, and in the upper tail, where few subjects are
+unexposed, it is about 6 under exposure `0`. Each tail retains about 50 EDP under the exposure
+level its subjects usually receive.
 
 ## Extrapolation: distance and the convex hull
 
-The extrapolation check follows the logic of King and Zeng (2006): a unit whose
-covariate profile has no near neighbor in the opposite exposure group can only
-be compared by extrapolating the model beyond the observed data. It measures
-nearness with a Gower distance that handles numeric and categorical covariates
-together, and, when the covariate count is small enough, tests whether each unit
-falls inside the convex hull of the opposite group.
+The extrapolation diagnostic follows King and Zeng (2006) and evaluates two
+aspects of support. Gower distance, which handles numeric and categorical
+covariates together, measures how close each observation is to observations in
+the opposite exposure group. The convex-hull test asks whether the observation's
+numeric covariate profile can be represented as a weighted average of profiles
+in that group, using nonnegative weights that sum to one. The two criteria
+differ: a profile can be inside the hull even when it has few nearby neighbors.
+
+The convex-hull calculations and plot in this example require the optional
+lpSolve package. If it is unavailable, `in_hull` is `NA` and the hull plot
+cannot be drawn. The distance-based results remain available.
 
 ```{r extrapolation}
 extrapolation <- check_extrapolation(pos_violations, exposure, c(x1, x2, region))
 tidy(extrapolation)
 ```
 
-`summary()` aggregates the results by exposure group. It reports, for each
-group, the average distance to the nearest opposite-group unit, the share of
-units with a neighbor within one geometric variability, and the share inside the
-opposite group's hull.
+Geometric variability is half the mean of all entries in the Gower distance
+matrix, including the zero distance from each observation to itself.
+`summary()` aggregates the results by exposure group. For each group, it reports
+the mean distance to the nearest opposite-group observation, the proportion with
+such an observation within one geometric variability, and the proportion inside
+the opposite group's numeric convex hull.
 
 ```{r extrapolation-summary}
 summary(extrapolation)
 ```
 
-The same planted labels trace the extrapolation results to the unit level.
+The same labels trace the extrapolation results to individual observations.
 
-```{r extrapolation-planted}
+```{r extrapolation-known}
 tidy(extrapolation) |>
-  left_join(planted, by = ".id") |>
-  group_by(planted) |>
+  left_join(known, by = ".id") |>
+  group_by(problem) |>
   summarize(
     frac_nearby = median(frac_nearby),
     in_hull = mean(in_hull)
   )
 ```
 
-The `x1` tails are the extreme case on both measures. The median tail unit has
-about a tenth of the opposite group nearby, against a third elsewhere, and
-about a fifth of tail units fall inside the opposite group's hull, against 86
-percent elsewhere. The structural subgroup sits between the two: its units
-have fewer opposite-group neighbors than the rest of the sample, but the hull
-test runs on the numeric covariates alone, so a subgroup defined partly by
-`region` separates less sharply here than in PoRT, which searches the
-categorical covariate directly. The `type = "distribution"` plot shows the
-distribution of `frac_nearby` within each exposure group. Most units carry a
-third to a half of the opposite group nearby, and the thin left tail is the
-handful with almost none.
+The `x1` tails have the least local support on both measures. The median
+observation in either tail has about a tenth of the opposite group nearby,
+against a third elsewhere. No observation in the lower tail falls inside the
+opposite group's hull, and about 42 percent of the upper tail does, against 86
+percent elsewhere. The structural subgroup falls between them: its observations
+have fewer opposite-group neighbors than those elsewhere, but the hull test uses
+the numeric covariates alone, so a subgroup defined partly by `region` separates
+less sharply here than in PoRT, which splits on the categorical covariate
+directly. The `type = "distribution"` plot shows the distribution of
+`frac_nearby` within each exposure group. Most observations have a third to a
+half of the opposite group nearby, and a thin left tail has almost none.
 
 ```{r extrapolation-distribution, fig.alt = "Histograms of the fraction of nearby opposite-group units, faceted by exposure group, each rising from a thin left tail near zero to a peak around four tenths."}
 autoplot(extrapolation, type = "distribution")
 ```
 
-When the convex-hull test runs, the `type = "hull"` plot shows how many units of
-each group fall inside the opposite group's hull. Units outside the hull require
-extrapolation by construction.
+When the convex-hull test runs, the `type = "hull"` plot shows how many
+observations of each group fall inside the opposite group's hull. A comparison
+for an observation outside the hull requires extrapolation in the sense of King
+and Zeng (2006), even when the observation has close neighbors.
 
-```{r extrapolation-hull, fig.alt = "Stacked bars per exposure group showing the share of units inside versus outside the opposite group's convex hull."}
+```{r extrapolation-hull, eval = requireNamespace("dplyr", quietly = TRUE) && requireNamespace("lpSolve", quietly = TRUE), fig.alt = "Stacked bars per exposure group showing the share of units inside versus outside the opposite group's convex hull."}
 autoplot(extrapolation, type = "hull")
 ```
 
-The three diagnostics tell one story about the planted problems, each at its
-own resolution. PoRT names the structural subgroup and the practical tails as
-explicit rules. Effective data points shrink to a fraction of the sample
-median in both regions under the exposed intervention. The extrapolation check
-places the `x1` tails far from any opposite-group neighbor and largely outside
-the hull, and it places the structural subgroup below the rest of the sample on
-nearby support, with the caveat that its hull test reads only the numeric
-covariates.
+The three diagnostics identify related aspects of limited support. PoRT
+reports covariate rules for the affected subgroups. EDP is lower in the
+structural subgroup under exposure `1`, and in each `x1` tail under the exposure
+level that tail rarely receives, than among subjects labeled `elsewhere`.
+Subjects in the tails also have a smaller fraction of nearby opposite-group
+observations and are less often inside the opposite group's numeric convex hull.
+The structural subgroup has less nearby support than the rest of the sample,
+with the caveat that its hull test uses only the numeric covariates.
 
 ## Choosing diagnostics beyond the defaults
 
-The default set depends on the exposure type. A categorical exposure drops the
-extrapolation check; a continuous exposure adds hat values and highest density
-regions and categorizes the exposure for PoRT. You can also request an explicit
-subset with the `diagnostics` argument and tune any method through `args`, a
-named list of per-method option lists.
+The default set depends on the exposure type. Binary exposures use EDP, PoRT,
+and the extrapolation diagnostic. Categorical exposures use EDP and PoRT.
+Continuous exposures use EDP, PoRT with a categorized exposure, hat values, and
+highest density region non-overlap. Specify `diagnostics` to select a subset and
+`args`, a named list of per-method option lists, to supply method-specific
+options.
 
 ```{r subset}
 check_positivity(
@@ -366,21 +388,23 @@ check_positivity(
 )
 ```
 
-Two diagnostics are never run by `check_positivity()`, because each needs
-something it does not have. `check_eta_bias()` needs an outcome, and
-`check_density_ratios()` needs user-supplied density ratios. Call both directly.
+Call `check_eta_bias()` directly when an outcome is available and
+`check_density_ratios()` when you have fitted or supplied density ratios. For
+longitudinal analyses, use `check_port_seq()` or `check_hdr_seq()`.
 
 The other vignettes go deeper into each area:
 
-- *Positivity for continuous exposures* covers effective data points, hat
-  values, and highest density region non-overlap, and when each one applies.
-- *Identifying Violations: PoRT and sPoRT* covers subgroup trees, tuning `alpha`,
-  `beta`, and `gamma`, and the longitudinal and censoring variants.
-- *Estimator-focused diagnostics* covers ETA.Bias and g-computation
-  extrapolation.
-- *Density ratios and modified treatment policies* covers
-  `check_density_ratios()` with hand-built ratios and with a fitted longitudinal
-  model.
+- *Positivity for continuous exposures*, `vignette("continuous-exposures")`,
+  covers effective data points, hat values, and highest density region
+  non-overlap, and when each one is informative.
+- *Identifying positivity violations with PoRT and sPoRT*,
+  `vignette("port-and-sport")`, covers subgroup trees, tuning `alpha`, `beta`,
+  and `gamma`, and the longitudinal and censoring variants.
+- *Estimator-focused diagnostics*, `vignette("estimator-focused")`, covers
+  ETA.Bias and g-computation extrapolation.
+- *Density ratios and modified treatment policies*,
+  `vignette("density-ratios")`, covers `check_density_ratios()` with hand-built
+  ratios and with a fitted longitudinal model.
 
 ## References
 
@@ -391,6 +415,7 @@ in-sample positivity violations using regression trees: the PoRT algorithm.
 
 King G, Zeng L (2006). The Dangers of Extreme Counterfactuals. *Political
 Analysis*, 14(2):131-159.
+[doi:10.1093/pan/mpj004](https://doi.org/10.1093/pan/mpj004)
 
 Ring K, Schomaker M (2026). A Diagnostic to Find and Help Combat Stochastic
 Positivity Issues, with a Focus on Continuous Treatments. *Journal of Causal
