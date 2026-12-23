@@ -22,8 +22,7 @@ check_hat_values(
 \item{.exposure}{The continuous exposure column, selected with data-masking.
 Under the default \code{exposure_type = "auto"}, \code{check_hat_values()} aborts when
 the exposure is detected as binary or categorical; declaring
-\code{exposure_type = "continuous"} passes any numeric column through the type
-gate.}
+\code{exposure_type = "continuous"} accepts any numeric column.}
 
 \item{.covariates}{The covariate columns, selected with tidyselect. Numeric,
 logical, factor, and character columns are accepted; a factor or character
@@ -32,8 +31,9 @@ treatment-contrast indicators when the factor is unordered and as
 polynomial contrasts when it is ordered. The two encodings span the same
 space, so the hat values are the same either way.}
 
-\item{probs}{A numeric vector of exposure percentiles, each in \verb{[0, 1]}, at
-which candidate points are formed. Defaults to \code{seq(0.05, 0.95, by = 0.05)}, which is this package's choice: the paper's Box 1 names no
+\item{probs}{A numeric vector of probabilities in \verb{[0, 1]} used to calculate
+candidate exposure quantiles. Defaults to \code{seq(0.05, 0.95, by = 0.05)},
+which is this package's choice: the paper's Box 1 names no
 percentiles. Because \eqn{\hat{\phi}} depends steeply on the grid, read
 it against its null distribution rather than against values reported in
 the paper.}
@@ -49,29 +49,28 @@ its hat value exceeds \code{threshold * p / n}. Defaults to \code{2}.}
 exposures with replacement), or \code{"gaussian"} (draw from a matched normal).
 A uniform null is deliberately not offered; see Details.}
 
-\item{conf_level}{The null quantile, strictly between 0 and 1, against which the observed
-\eqn{\hat{\phi}} is compared. Defaults to \code{0.95}.}
+\item{conf_level}{The probability used to select the comparison quantile of
+the null distribution. Must be strictly between zero and one. The default,
+\code{0.95}, selects the 0.95 quantile.}
 
 \item{exposure_type}{One of \code{"auto"} (detect from the data, the default) or
-\code{"continuous"}. A supplied type is authoritative and detection is not
-consulted, so \code{"continuous"} is rejected only when the exposure column is
-not numeric. Declaring it on a numeric column with few distinct values, a
-dose recorded at a handful of milligram levels for instance, is exactly the
-supported use: the unique-value heuristic reads such a column as
-categorical, so under \code{"auto"} the call aborts. Because numeric is the whole
-of the requirement, a two-valued numeric column is then accepted as well,
-which is the price of an authoritative declaration.}
+\code{"continuous"}. Set \code{exposure_type = "continuous"} to analyze a numeric
+dose that automatic detection classifies as categorical, such as a dose
+recorded at a handful of milligram levels. This setting requires only a
+numeric column, so it also accepts numeric columns with only two distinct
+values. Use it only when a continuous-exposure analysis is appropriate.}
 }
 \value{
 A \code{hat_values_result} object, an S7 subclass of
 \link{positivity_diagnostic}. Its \verb{@results} tibble has one row per candidate
 point with columns \code{.id} (the covariate row index), \code{prob} (the exposure
-percentile), \code{value} (the candidate exposure value \eqn{d_q}), \code{hat_value}
-(the leverage), and \code{high_leverage} (the logical flag). It also carries the
-scalar properties \verb{@phi_hat}, \verb{@null_dist}, \verb{@null_quantile},
-\verb{@exceeds_null}, and \verb{@p}, the number of model parameters
-\eqn{p = q + 2} for \code{q} encoded design columns, which sets the
-\eqn{2p/n} leverage cutoff.
+percentile), \code{value} (the candidate exposure value \eqn{d_j}), \code{hat_value}
+(the leverage), and \code{high_leverage} (the logical flag). It also stores the
+observed proportion \verb{@phi_hat}, the vector of null replicates \verb{@null_dist},
+the null quantile \verb{@null_quantile}, the logical comparison \verb{@exceeds_null},
+and the number of design columns \verb{@p}, \eqn{p = q + 2} for \code{q} encoded
+covariate columns. The leverage cutoff is \code{threshold * p / n}, which
+defaults to \eqn{2p/n}.
 
 \code{\link[generics:glance]{generics::glance()}} returns a one-row tibble with \code{n} (the sample size),
 \code{phi_hat}, \code{null_quantile}, \code{exceeds_null} (kept logical), the counts
@@ -87,52 +86,52 @@ the observed leverage profile against a null in which the exposure is drawn
 independently of the covariates.
 }
 \details{
-The method (the paper's Box 1) fits the linear design matrix
-\eqn{M = [1, D, X]}, where \code{D} is the continuous exposure and \code{X} the encoded
-covariates, so the number of parameters is \eqn{p = q + 2} for \code{q} encoded
-design columns. A numeric or logical covariate contributes one column; a
-factor or character covariate contributes one fewer column than it has
-levels, as treatment-contrast indicators when the factor is unordered and as
-polynomial contrasts when it is ordered. The two encodings span the same
+The method (the paper's Box 1) constructs the linear design matrix
+\eqn{M = [1, D, X]}, containing an intercept, the continuous exposure \code{D},
+and the encoded covariates \code{X}. With \code{q} encoded covariate columns, \code{M} has
+\eqn{p = q + 2} columns. A numeric or logical covariate contributes one
+column; a factor or character covariate contributes one fewer column than it
+has levels, as treatment-contrast indicators when the factor is unordered and
+as polynomial contrasts when it is ordered. The two encodings span the same
 space, so \code{q} and the hat values are the same either way. For each requested
-exposure percentile \eqn{d_q}
-and each observed covariate row \eqn{x_i}, it forms the candidate point
-\eqn{x_* = (1, d_q, x_i)} and computes its leverage (hat value)
-\eqn{h_* = x_*^\top (M^\top M)^{-1} x_*}. A candidate is flagged as high
-leverage when \eqn{h_* > \mathrm{threshold} \times p / n}, with the default
-\code{threshold} of 2 reproducing the paper's \eqn{2p/n} rule. The summary
-statistic \eqn{\hat{\phi}} is the proportion of candidates that are high
-leverage.
+exposure quantile \eqn{d_j} and observed covariate vector \eqn{x_i}, it
+constructs the candidate column vector \eqn{x_* = (1, d_j, x_i)^\top} and
+calculates its leverage (hat value) \eqn{h_* = x_*^\top (M^\top M)^{-1} x_*}.
+A candidate is flagged as high leverage when \eqn{h_* > \mathrm{threshold}
+\times p / n}, with the default \code{threshold} of 2 reproducing the paper's
+\eqn{2p/n} rule. The summary statistic \eqn{\hat{\phi}} is the proportion of
+candidates that are high leverage.
 
 Because a high value of \eqn{\hat{\phi}} can arise from the shape of the
 exposure distribution alone, the diagnostic calibrates it against a null in
 which the exposure is drawn independently of the covariates. Each of
 \code{null_reps} replicates redraws the exposure, rebuilds the design matrix, and
-recomputes \eqn{\hat{\phi}} at the same candidate points. A redrawn exposure
-whose design matrix is not full rank, as a bootstrap draw on a few-valued
-exposure can be, has no hat values to compute, so it is drawn again; after
-100 consecutive rank-deficient draws the call is an error of class
-\code{positively_rank_error}. The observed \eqn{\hat{\phi}} is compared against
-the \code{conf_level} quantile of this null distribution; when it exceeds that
-quantile, \code{exceeds_null} is \code{TRUE}. Factor covariates enter the design over
-their observed levels, so a declared level no observation takes adds no
-column.
+recomputes \eqn{\hat{\phi}} at the same candidate points. If a resampled
+exposure produces a rank-deficient design matrix, as a bootstrap draw on a
+few-valued exposure can, the inverse required by the leverage formula is
+undefined. The function then resamples the exposure and raises a
+\code{positively_rank_error} after 100 consecutive rank-deficient draws. The
+observed \eqn{\hat{\phi}} is compared against the \code{conf_level} quantile of
+this null distribution; when it exceeds that quantile, \code{exceeds_null} is
+\code{TRUE}. Factor covariates enter the design over their observed levels, so a
+declared level no observation takes adds no column.
 
 Three null-resampling schemes are available through \code{null_method}.
-\code{"permutation"} (the default) permutes the observed exposures, \code{"bootstrap"}
-resamples them with replacement, and \code{"gaussian"} draws from a normal
-distribution matched to the observed exposure mean and standard deviation.
-The permutation and bootstrap schemes are empirical: they preserve the
-observed exposure distribution exactly. A uniform null is deliberately not
-offered, because a uniform draw discards that distribution: on a skewed
-exposure it spreads the draws more evenly than the data are, which inflates
-the null quantile and costs power against a real violation.
+\code{"permutation"} (the default) randomly reorders the observed exposures,
+preserving their empirical distribution exactly. \code{"bootstrap"} samples from
+that empirical distribution with replacement, so the observed frequencies can
+vary across replicates. \code{"gaussian"} draws from a normal distribution with
+the observed mean and standard deviation. These choices allow the null
+comparison to reflect features of the observed exposure distribution. A
+uniform null is deliberately not offered, because it discards the shape of
+that distribution: on a skewed exposure, it spreads the draws more evenly
+than the data are spread.
 
-The per-candidate \code{high_leverage} flag is a conservative leverage indicator
-that feeds \eqn{\hat{\phi}}, not a calibrated per-unit accept or reject rule.
-The absolute value of \eqn{\hat{\phi}} depends steeply on the candidate
-percentile grid, so the null comparison, not the raw magnitude, carries the
-diagnostic signal.
+\code{high_leverage} identifies candidates above the specified leverage cutoff. It
+is used to calculate \eqn{\hat{\phi}} and does not constitute a calibrated
+test for an individual observation. Because \eqn{\hat{\phi}} depends
+steeply on the percentile grid, interpret it relative to its null
+distribution rather than by its absolute value.
 }
 \examples{
 set.seed(1)

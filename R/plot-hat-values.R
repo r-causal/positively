@@ -3,10 +3,11 @@
 #' Plot a hat-value diagnostic
 #'
 #' Draws one of two views of a [check_hat_values()] result. `type = "null"`
-#' shows the null distribution of \eqn{\hat{\phi}} as a histogram with the
-#' observed \eqn{\hat{\phi}} and the `conf_level` null quantile marked.
-#' `type = "profile"` shows the proportion of high-leverage candidates at each
-#' exposure percentile, the leverage profile across the exposure range.
+#' displays the null distribution of `phi_hat` (\eqn{\hat{\phi}}), the
+#' proportion of candidate points with high leverage, as a histogram. Reference
+#' lines mark the observed proportion and the null quantile selected by
+#' `conf_level`. `type = "profile"` displays the proportion of high-leverage
+#' candidates at each requested exposure percentile.
 #' [pull_plot_data()] returns the tibble either of these views draws.
 #'
 #' @param object A `hat_values_result` from [check_hat_values()].

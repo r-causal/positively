@@ -16,10 +16,11 @@ A \link[ggplot2:ggplot]{ggplot2::ggplot} object.
 }
 \description{
 Draws one of two views of a \code{\link[=check_hat_values]{check_hat_values()}} result. \code{type = "null"}
-shows the null distribution of \eqn{\hat{\phi}} as a histogram with the
-observed \eqn{\hat{\phi}} and the \code{conf_level} null quantile marked.
-\code{type = "profile"} shows the proportion of high-leverage candidates at each
-exposure percentile, the leverage profile across the exposure range.
+displays the null distribution of \code{phi_hat} (\eqn{\hat{\phi}}), the
+proportion of candidate points with high leverage, as a histogram. Reference
+lines mark the observed proportion and the null quantile selected by
+\code{conf_level}. \code{type = "profile"} displays the proportion of high-leverage
+candidates at each requested exposure percentile.
 \code{\link[=pull_plot_data]{pull_plot_data()}} returns the tibble either of these views draws.
 }
 \examples{
