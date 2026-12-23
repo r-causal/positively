@@ -411,7 +411,11 @@ null_phi_distribution <- function(
   vapply(
     seq_len(null_reps),
     function(rep) {
-      null_gram_inverse <- draw_null_gram_inverse(draw_null_dose, covariates)
+      null_gram_inverse <- draw_null_gram_inverse(
+        draw_null_dose,
+        covariates,
+        null_method = null_method
+      )
       null_hat_values <- candidate_hat_values(
         null_gram_inverse,
         candidate_values,
@@ -438,6 +442,8 @@ null_phi_distribution <- function(
 #' @param draw_null_dose A function of no arguments returning one null exposure
 #'   vector.
 #' @param covariates The encoded covariate matrix.
+#' @param null_method The null-resampling scheme, used to word the hint, or
+#'   `NULL` when it is unknown.
 #' @param max_draws The number of consecutive draws allowed per replicate.
 #' @param call The calling environment, used to build the error's call.
 #'
@@ -446,6 +452,7 @@ null_phi_distribution <- function(
 draw_null_gram_inverse <- function(
   draw_null_dose,
   covariates,
+  null_method = NULL,
   max_draws = 100L,
   call = rlang::caller_env()
 ) {
@@ -456,11 +463,18 @@ draw_null_gram_inverse <- function(
       return(gram_inverse_from_qr(null_qr, p))
     }
   }
+  # Gaussian draws are continuous, so they leave the design rank deficient with
+  # probability zero; only the empirical schemes can repeat a dose pattern.
+  hint <- if (identical(null_method, "gaussian")) {
+    "Check the covariates for a pattern the exposure cannot vary within, or supply more observations."
+  } else {
+    "This happens when the exposure takes few distinct values relative to the covariate patterns; try {.code null_method = \"gaussian\"}, whose draws are never rank deficient, or more observations."
+  }
   abort(
     c(
       "The null distribution could not be drawn on a full-rank design.",
       x = "{max_draws} consecutive null draws of the exposure gave a design that is not full rank.",
-      i = "This happens when the exposure takes few distinct values relative to the covariate patterns; try {.code null_method = \"permutation\"} or more observations."
+      i = hint
     ),
     error_class = "positively_rank_error",
     call = call
