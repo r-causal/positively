@@ -26,43 +26,47 @@ density_ratios_result <- new_class(
 
 #' Summarize density ratios for positivity diagnosis
 #'
-#' `check_density_ratios()` summarizes user-supplied density ratios, the
-#' Radon-Nikodym derivatives that arise as weights in modified treatment policy
-#' and longitudinal causal analyses. It is a bring-your-own-numbers diagnostic:
-#' a numeric vector is treated as a point treatment, an n-by-T matrix as a
-#' time-varying treatment whose cumulative products across time points are
-#' summarized alongside the per-time ratios, and an \pkg{lmtp} fit is read for
-#' its density-ratio component.
+#' `check_density_ratios()` summarizes density ratios that you supply, such as
+#' the weights that arise in modified treatment policy and longitudinal causal
+#' analyses. Use a numeric vector for a point treatment, a matrix with one row
+#' per subject and one column per time point for a time-varying treatment, or a
+#' fitted \pkg{lmtp} object. For longitudinal inputs, the function summarizes
+#' both the ratios at each time point and their cumulative products.
 #'
 #' @details
-#' A density ratio is \eqn{r = g^*(a \mid h) / g(a \mid h)}, the intervention
-#' treatment law relative to the observed treatment law. It is the weight that
-#' reweights the observed data to the interventional world, and it is large
-#' exactly where the observed conditional treatment density is small, that is,
-#' where positivity is threatened. Petersen and colleagues (2012) recommend
-#' inspecting the distribution of these weights, because near violations of
-#' positivity surface as a heavy upper tail, while values of the observed
-#' density close to zero for some treatment level signal a violation directly.
+#' For treatment value `a` and history `h`, the density ratio is
+#' \eqn{r = g^*(a \mid h) / g(a \mid h)}, where \eqn{g^*} is the
+#' intervention density and \eqn{g} is the observed treatment density. It is
+#' the Radon-Nikodym derivative that reweights the observed data toward the
+#' intervention. A large ratio indicates that the intervention assigns
+#' substantially more density to that treatment value than the observed
+#' mechanism does, and large ratios can indicate limited support for the
+#' intervention. Petersen and colleagues (2012) recommend inspecting the
+#' distribution of these weights, because near violations of positivity surface
+#' as a heavy upper tail, while values of the observed density close to zero
+#' for some treatment level signal a violation directly.
 #'
-#' Because a density ratio is a Radon-Nikodym derivative, its mean is one by
-#' construction whenever the intervention law is absolutely continuous with
-#' respect to the observed law. The mean is therefore a specification check, not
-#' a violation detector: well-behaved weights alone do not guarantee positivity.
-#' The signal instead lives in the upper tail (the quantiles, the maximum, and
-#' the proportion of ratios above the thresholds) and in the Kish effective
-#' sample size, which collapses as a few large weights come to dominate. For
-#' ratios of the treatment laws alone, a mean visibly below one is itself
-#' informative: it can mark a structural violation in which intervention
-#' probability mass leaks outside the observed support, so that some ratios are
-#' exactly zero. Ratios from an \pkg{lmtp} fit also encode censoring, so that
-#' reading does not carry over to them; see below.
+#' When the intervention distribution is absolutely continuous with respect to
+#' the observed distribution, the expected density ratio under the observed
+#' distribution is one. A sample mean near one therefore does not establish
+#' adequate support. Inspect the upper tail (the quantiles, the maximum, and the
+#' proportion of ratios above the thresholds) and the Kish effective sample
+#' size, which declines as a few large weights come to dominate. The sample
+#' mean can differ from one because of sampling variation or estimation error.
+#' For ratios of the treatment densities alone, a substantially lower mean can
+#' also indicate intervention probability mass outside the observed support. An
+#' observed ratio of zero means that the intervention assigns zero density to
+#' an observed treatment value. Interpret these quantities separately. Ratios
+#' from an \pkg{lmtp} fit also reflect censoring, so these interpretations do
+#' not carry over to them directly; see below.
 #'
-#' The mean and the absolute `thresholds` are read on the scale of the supplied
-#' ratios, so they presume ratios with mean one. Weights from
-#' [propensity::wt_ate()] for a binary exposure, for instance, have a mean near
-#' two, and a [propensity::psw] object is summarized on its own scale without
-#' rescaling. The effective sample size, its fraction, and `prop_zero` do not
-#' depend on the scale.
+#' The function uses the supplied weight scale without rescaling, so interpret
+#' the mean and the absolute `thresholds` in light of the weight definition. For
+#' example, unstabilized binary average treatment effect weights from
+#' [propensity::wt_ate()] typically have a mean near two, and a
+#' [propensity::psw] object is summarized on its own scale. Multiplying all
+#' weights by the same positive constant leaves `ess`, `ess_fraction`, and
+#' `prop_zero` unchanged.
 #'
 #' For each time point the diagnostic reports the mean, the quantiles at `probs`
 #' (named `quantile_50`, `quantile_90`, and so on, with the `probs = 1` quantile
@@ -70,41 +74,42 @@ density_ratios_result <- new_class(
 #' (named `prop_gt_10`, `prop_gt_50`), the proportion of exact-zero ratios
 #' (`prop_zero`), the Kish effective sample size `ess`, and its fraction of the
 #' sample size `ess_fraction`. The Kish effective sample size is
-#' \eqn{(\sum_i r_i)^2 / \sum_i r_i^2}; it equals the sample size when the ratios
-#' are equal and is invariant to their overall scale.
+#' \eqn{(\sum_i r_i)^2 / \sum_i r_i^2}. Equal positive weights give an effective
+#' sample size equal to the sample size, and the function reports zero when all
+#' weights are zero.
 #'
-#' For a matrix input the same summaries are also applied to the cumulative
-#' product of the ratios across time points, under the `cumulative_` prefix.
-#' This is the sequential positivity signature: mild per-step non-overlap
-#' compounds multiplicatively, so the cumulative effective sample size can
-#' collapse even while each per-time fraction stays healthy. For a single-column
-#' matrix the cumulative summaries coincide with the per-time summaries. The
-#' default thresholds of 10 and 50 are conventional weight-magnitude heuristics
-#' rather than values sanctioned by either source paper.
+#' For a matrix, the function also summarizes the product of each subject's
+#' ratios through each time point. These statistics have the prefix
+#' `cumulative_`. Because limited support at each time point compounds
+#' multiplicatively, the cumulative effective sample size can decline
+#' substantially even when the effective sample size at each individual time
+#' point remains relatively large. For a single-column matrix the cumulative
+#' summaries coincide with the per-time summaries. The default thresholds of 10
+#' and 50 are conventional weight-magnitude heuristics rather than values
+#' sanctioned by either source paper.
 #'
 #' An \pkg{lmtp} fit stores per-time ratios rather than their cumulative
-#' product, and those ratios carry the censoring process as well as the
-#' treatment laws. A row censored at or before a time point, or no longer at
-#' risk there, carries a ratio of exactly zero at that time point. In an
-#' analysis with censoring, `prop_zero` therefore counts the censored rows
-#' rather than signaling a violation, and the per-time mean at a later time
-#' point falls below one, roughly to the share of rows still uncensored as that
-#' time point begins. For a static intervention, a row whose observed treatment
-#' departs from the intervention carries a ratio near `3e-9` rather than zero,
-#' so `prop_zero` does not count those rows. \pkg{lmtp} also trims the stored
-#' ratios at their 0.999 quantile by default (the `.trim` setting of
-#' `lmtp::lmtp_control()`), so `max` and the upper quantiles describe the
-#' trimmed ratios rather than the estimated ones.
+#' product, and those ratios can reflect both treatment and censoring. A subject
+#' who has been censored or is no longer at risk can contribute a zero ratio.
+#' Consequently, `prop_zero` can reflect the risk-set definition rather than a
+#' violation, and the per-time mean at a later time point can fall below one
+#' even when treatment support is adequate. Interpret both statistics in light
+#' of the fitted intervention and censoring process. For a static intervention,
+#' a row whose observed treatment departs from the intervention carries a ratio
+#' near `3e-9` rather than zero, so `prop_zero` does not count those rows.
+#' \pkg{lmtp} also trims the stored ratios at their 0.999 quantile by default
+#' (the `.trim` setting of `lmtp::lmtp_control()`), so `max` and the upper
+#' quantiles describe the trimmed ratios rather than the estimated ones.
 #'
 #' @param ratios The density ratios. A numeric vector for a point treatment (a
-#'   [propensity::psw] object is accepted and read through
-#'   [vctrs::vec_data()]), an n-by-T numeric matrix whose columns are time
-#'   points for a time-varying treatment, or a fitted \pkg{lmtp} object whose
+#'   [propensity::psw] object is accepted and read through [vctrs::vec_data()]),
+#'   a numeric matrix with one row per subject and columns in chronological
+#'   order for a time-varying treatment, or a fitted \pkg{lmtp} object whose
 #'   density-ratio component is read out. Ratios must be non-negative, finite,
 #'   and free of missing values.
-#' @param probs A numeric vector of quantile probabilities in `[0, 1]`. Defaults
-#'   to `c(0.5, 0.9, 0.95, 0.99, 1)`; the `1` quantile is reported as the
-#'   maximum.
+#' @param probs A numeric vector of distinct quantile probabilities in
+#'   `[0, 1]`. Defaults to `c(0.5, 0.9, 0.95, 0.99, 1)`. The probability `1`
+#'   requests the maximum.
 #' @param thresholds A numeric vector of positive exceedance thresholds.
 #'   Defaults to `c(10, 50)`.
 #' @param ... Passed to methods.
@@ -363,10 +368,10 @@ density_ratio_statistics <- function(ratios, probs, thresholds) {
 
 #' A minimal, precision-preserving label for a number
 #'
-#' Formats a number to at most eight decimal places and drops trailing zeros, so
-#' that whole numbers stay whole (`50` becomes `"50"`) while distinct fractional
-#' values remain distinct (`99.5` becomes `"99.5"`). This keeps statistic names
-#' unique for arbitrary `probs` and `thresholds`.
+#' Formats numbers to at most eight decimal places and removes trailing zeros,
+#' so that whole numbers stay whole (`50` becomes `"50"`) and fractional values
+#' keep their digits (`99.5` becomes `"99.5"`). Values that differ only beyond
+#' this precision can produce the same label.
 #'
 #' @param x A numeric vector.
 #'
@@ -386,7 +391,7 @@ number_label <- function(x) {
 #'
 #' @param n A whole number.
 #'
-#' @return A single-character suffix.
+#' @return A single string containing the two-letter ordinal suffix.
 #' @keywords internal
 #' @noRd
 ordinal_suffix <- function(n) {

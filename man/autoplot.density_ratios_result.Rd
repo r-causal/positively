@@ -16,11 +16,12 @@ A \link[ggplot2:ggplot]{ggplot2::ggplot} object.
 }
 \description{
 Draws one of two views of a \code{\link[=check_density_ratios]{check_density_ratios()}} result.
-\code{type = "distribution"} shows the distribution of the raw ratios: a histogram
-for a point treatment and a per-time boxplot for a time-varying treatment.
-\code{type = "cumulative"} shows the cumulative-product quantiles across time
-points, the sequential positivity signature, and is available for matrix
-inputs. \code{\link[=pull_plot_data]{pull_plot_data()}} returns the tibble either of these views draws.
+\code{type = "distribution"} draws a histogram for a point treatment or a boxplot
+at each time point for longitudinal data. For results with cumulative
+summaries, \code{type = "cumulative"} plots quantiles of the cumulative density
+ratios over time. This view is available for matrix inputs and fitted
+longitudinal models that provide per-time ratios. \code{\link[=pull_plot_data]{pull_plot_data()}} returns
+the tibble either of these views draws.
 }
 \examples{
 m <- matrix(c(1, 1, 2, 1, 3, 1, 4, 1), nrow = 2)

@@ -3,11 +3,12 @@
 #' Plot a density-ratio diagnostic
 #'
 #' Draws one of two views of a [check_density_ratios()] result.
-#' `type = "distribution"` shows the distribution of the raw ratios: a histogram
-#' for a point treatment and a per-time boxplot for a time-varying treatment.
-#' `type = "cumulative"` shows the cumulative-product quantiles across time
-#' points, the sequential positivity signature, and is available for matrix
-#' inputs. [pull_plot_data()] returns the tibble either of these views draws.
+#' `type = "distribution"` draws a histogram for a point treatment or a boxplot
+#' at each time point for longitudinal data. For results with cumulative
+#' summaries, `type = "cumulative"` plots quantiles of the cumulative density
+#' ratios over time. This view is available for matrix inputs and fitted
+#' longitudinal models that provide per-time ratios. [pull_plot_data()] returns
+#' the tibble either of these views draws.
 #'
 #' @param object A `density_ratios_result` from [check_density_ratios()].
 #' @param type One of `"distribution"` or `"cumulative"`.
