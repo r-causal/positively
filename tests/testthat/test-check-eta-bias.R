@@ -3174,15 +3174,16 @@ test_that("the undefined-term message is stable", {
 # Run an expression, keeping every warning it raises rather than letting it
 # propagate.
 collect_warnings <- function(expr) {
-  caught <- list()
+  caught <- new.env(parent = emptyenv())
+  caught$warnings <- list()
   value <- withCallingHandlers(
     expr,
     warning = function(w) {
-      caught[[length(caught) + 1L]] <<- w
+      caught$warnings <- c(caught$warnings, list(w))
       invokeRestart("muffleWarning")
     }
   )
-  list(value = value, warnings = caught)
+  list(value = value, warnings = caught$warnings)
 }
 
 test_that("factor and character working-model terms keep their observed levels", {

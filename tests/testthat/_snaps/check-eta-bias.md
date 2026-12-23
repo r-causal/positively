@@ -323,6 +323,46 @@
       ! `msm_formula` must be defined at every observed exposure.
       x `~log(a)` has no finite value at 95 observed exposure values.
 
+# the undefined draw warning is stable
+
+    Code
+      res <- withr::with_seed(1, check_eta_bias(data, a, y, w, estimator = "ipw",
+        exposure_type = "continuous", msm_formula = ~ log(a), n_boot = 20))
+    Condition
+      Warning in `check_eta_bias()`:
+      151 of 10000 drawn exposure values fell where a term of the working model or the outcome model is undefined.
+      i Those values are left out of the fits, so each estimator targets the projection over the exposures where every term is defined, which is the truth reported.
+
+# an outcome formula undefined at observed exposures is a classed error
+
+    Code
+      fit_eta(data, "ipw", exposure_type = "continuous", outcome_formula = y ~ log(a) +
+        x1 + x2, n_boot = 5)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `outcome_formula` must be defined at every observed row.
+      x `y ~ log(a) + x1 + x2` has no finite prediction at 95 observed rows.
+
+# a working-model term constant over the observed exposure is a classed error
+
+    Code
+      fit_eta(data, "gcomp", exposure_type = "continuous", msm_formula = ~ I(a > 100),
+      n_boot = 5)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `msm_formula` must have linearly independent terms over the observed exposure.
+      x `~I(a > 100)` has 2 columns but rank 1 there.
+
+# a working model with no projection over the drawn range is a classed error
+
+    Code
+      withr::with_seed(1, check_eta_bias(data, a, y, w, estimator = "gcomp",
+        exposure_type = "continuous", msm_formula = ~ I(a > 10), n_boot = 5))
+    Condition
+      Error in `check_eta_bias()`:
+      ! The working model has no projection over the range the exposure is drawn from.
+      x Its terms are undefined over too much of that range, or do not vary enough there, for their coefficients to be told apart.
+
 # the infinite weight variance note is stable
 
     Code

@@ -104,8 +104,18 @@ eta_bias_result <- new_class(
 #' working model or of `outcome_formula` that is undefined at some exposure
 #' values, as `log(a)` is below zero, restricts the integral to the values where
 #' every term is defined. That is what the weighted fit targets as well, since
-#' a draw where a term is undefined cannot enter it. A working model undefined
-#' at some observed exposure has no fit to the data and is an error.
+#' a draw where a term is undefined cannot enter it. A working model or an
+#' `outcome_formula` undefined at some observed exposure has no fit to the data,
+#' and a working model whose terms are not linearly independent over the
+#' observed exposure has no coefficients to estimate; both are errors.
+#'
+#' The draws evaluate the model terms at every drawn exposure, and G-computation
+#' evaluates each refit across the range the truth is integrated over. The
+#' number of drawn exposure values that fell where a term is undefined is
+#' reported once, in a `positively_domain_warning`, rather than as a warning
+#' from every draw. Any other warning those evaluations raise, such as a spline
+#' basis evaluated beyond its boundary knots, is reported once in a
+#' `positively_draw_warning` with the number of draws that raised it.
 #'
 #' Second, it draws `n_boot` bootstrap datasets. Each resamples the covariate
 #' rows with replacement, draws a bootstrap exposure \eqn{A^*} from the
@@ -1081,7 +1091,9 @@ eta_spec <- function(
 #'
 #' A working model with a term undefined at some observed exposure, such as
 #' `log()` of a value that is not positive, describes exposures the data hold
-#' but cannot be fitted to them, so it is an error.
+#' but cannot be fitted to them, and one whose terms are not linearly
+#' independent over the observed exposure, such as an indicator no observed
+#' value reaches, has no coefficients to estimate. Both are errors.
 #'
 #' @inheritParams eta_spec
 #'
@@ -1097,34 +1109,67 @@ eta_spec_continuous <- function(
   a <- as.double(exposure_vec)
   msm_formula <- msm_formula %||%
     stats::as.formula(paste0("~ `", exposure_name, "`"))
+  formula_shown <- deparse1(msm_formula)
 
   # The working model's terms are read once off the observed exposure, so a
   # data-dependent basis such as scale() or poly() is fixed by the observed
   # exposure and is the same basis at the quadrature nodes and at every drawn
-  # exposure, rather than rebuilt on each. An exposure value where a term is
-  # undefined keeps its row, so the design stays aligned with the values it
-  # was asked for and the row can be recognized and set aside.
-  # A term undefined at an observed exposure warns as the frame is built, and
-  # the error below reports the same values with their count, so the warning
-  # would only repeat it.
-  observed_frame <- suppressWarnings(stats::model.frame(
-    msm_formula,
-    data = stats::setNames(list(a), exposure_name),
-    na.action = stats::na.pass
+  # exposure, rather than rebuilt on each. The levels of a factor or character
+  # term and their contrasts are fixed the same way, so a set of exposure
+  # values that reaches only some levels is still coded against all of them.
+  # An exposure value where a term is undefined keeps its row, so the design
+  # stays aligned with the values it was asked for and the row can be
+  # recognized and set aside.
+  observed <- eta_capture_warnings(tryCatch(
+    {
+      frame <- stats::model.frame(
+        msm_formula,
+        data = stats::setNames(list(a), exposure_name),
+        na.action = stats::na.pass
+      )
+      list(
+        frame = frame,
+        design = stats::model.matrix(attr(frame, "terms"), frame)
+      )
+    },
+    error = function(condition) {
+      abort(
+        c(
+          "{.arg msm_formula} must be a working model of the observed exposure.",
+          x = "{.code {formula_shown}} could not be evaluated on it."
+        ),
+        error_class = "positively_formula_error",
+        call = call,
+        parent = condition
+      )
+    }
   ))
-  msm_terms <- attr(observed_frame, "terms")
+  msm_terms <- attr(observed$value$frame, "terms")
+  levels_seen <- stats::.getXlevels(msm_terms, observed$value$frame)
+  contrasts <- attr(observed$value$design, "contrasts")
   design <- function(values) {
     frame <- stats::model.frame(
       msm_terms,
       data = stats::setNames(list(values), exposure_name),
       na.action = stats::na.pass
     )
-    stats::model.matrix(msm_terms, frame)
+    # A level the observed exposure never took is coded as missing, which
+    # leaves the value undefined rather than inventing a column for it.
+    for (name in names(levels_seen)) {
+      frame[[name]] <- factor(
+        as.character(frame[[name]]),
+        levels = levels_seen[[name]]
+      )
+    }
+    stats::model.matrix(msm_terms, frame, contrasts.arg = contrasts)
   }
-  observed_design <- suppressWarnings(design(a))
+  observed_design <- observed$value$design
+
+  # A term undefined at an observed exposure warns as the frame is built, and
+  # the error reports the same values with their count, so those warnings are
+  # dropped there and passed on otherwise.
   undefined <- sum(!eta_finite_rows(observed_design))
   if (undefined > 0) {
-    formula_shown <- deparse1(msm_formula)
     abort(
       c(
         "{.arg msm_formula} must be defined at every observed exposure.",
@@ -1134,6 +1179,25 @@ eta_spec_continuous <- function(
         )
       ),
       error_class = "positively_domain_error",
+      call = call
+    )
+  }
+  eta_resignal_warnings(observed$warnings)
+  n_columns <- ncol(observed_design)
+  rank <- qr(observed_design)$rank
+  if (rank < n_columns) {
+    abort(
+      c(
+        paste(
+          "{.arg msm_formula} must have linearly independent terms over the",
+          "observed exposure."
+        ),
+        x = paste(
+          "{.code {formula_shown}} has {n_columns} column{?s} but rank",
+          "{rank} there."
+        )
+      ),
+      error_class = "positively_formula_error",
       call = call
     )
   }
@@ -1152,6 +1216,41 @@ eta_spec_continuous <- function(
     design = design,
     estimand = estimand
   )
+}
+
+#' Evaluate an expression, holding back the warnings it raises
+#'
+#' @param expr The expression.
+#'
+#' @return A list of the expression's `value` and the `warnings` it raised, as
+#'   condition objects in the order they were raised.
+#' @keywords internal
+#' @noRd
+eta_capture_warnings <- function(expr) {
+  held <- new.env(parent = emptyenv())
+  held$warnings <- list()
+  value <- withCallingHandlers(
+    expr,
+    warning = function(condition) {
+      held$warnings <- c(held$warnings, list(condition))
+      invokeRestart("muffleWarning")
+    }
+  )
+  list(value = value, warnings = held$warnings)
+}
+
+#' Raise warnings that were held back
+#'
+#' @param warnings A list of warning conditions from `eta_capture_warnings()`.
+#'
+#' @return `NULL`, invisibly.
+#' @keywords internal
+#' @noRd
+eta_resignal_warnings <- function(warnings) {
+  for (condition in warnings) {
+    warning(condition)
+  }
+  invisible(NULL)
 }
 
 #' Which rows of a matrix hold only finite values
@@ -1181,7 +1280,11 @@ eta_finite_rows <- function(x) {
 #' reached. A smooth curve and basis need a handful of panels. A kink or a jump,
 #' as from an indicator or `cut()`, gets panels that shrink around it, so the
 #' error of the rule falls by half with each bisection rather than stalling at
-#' the jump as a fixed rule over the whole line does.
+#' the jump as a fixed rule over the whole line does. The difference of the two
+#' rules is an estimate, and across a jump it can understate the error, most
+#' of all where two jumps bound a cell narrower than a panel: a working model
+#' cut at the ten deciles of the exposure keeps a relative error of about
+#' `3e-6` in its coefficients however tight the tolerance.
 #'
 #' An exposure value where a term of the basis or the curve is undefined, such
 #' as a value below zero for `log()`, contributes nothing: those values are
@@ -1189,10 +1292,13 @@ eta_finite_rows <- function(x) {
 #' law an estimator fitted to drawn exposures targets, since a draw with an
 #' undefined term cannot enter the fit, and it lets the range reach past the
 #' domain of a term that the bootstrap exposure never leaves in practice. The
-#' undefined values are found by evaluating the terms there, so the warnings
-#' that evaluation raises, such as `NaNs produced` or a spline basis noting
-#' values beyond its boundary knots, are about the rule's own probe points
-#' rather than the data and are not passed on.
+#' undefined values are found by evaluating the terms at the probe points the
+#' rule tries, so the warnings that evaluation raises, such as `NaNs produced`
+#' or a spline basis noting values beyond its boundary knots, are about points
+#' the rule chose rather than the data and are not passed on. Evaluating a
+#' bootstrap refit at the nodes the rule keeps can raise the same warnings,
+#' since the nodes reach past the drawn exposures, and those are summarized
+#' with the other warnings the draws raise.
 #'
 #' @param curve A function of exposure values returning the counterfactual mean
 #'   curve at each.
@@ -1622,7 +1728,7 @@ eta_bias_bootstrap <- function(
     spec = spec
   )
   continuous <- spec$type == "continuous"
-  observed <- fitters$observed(a, y)
+  observed <- eta_observed_fit(fitters, a, y, formulas, call = call)
   n <- length(a)
   # The truth is G-computation under the observed fit, which is exact because
   # that fit is the truth of the bootstrap data-generating mechanism. A
@@ -1677,6 +1783,11 @@ eta_bias_bootstrap <- function(
     nrow = n,
     ncol = n_boot
   )
+  # The model terms are evaluated at every drawn exposure, and a term undefined
+  # or extrapolated there warns on each draw. Those warnings are held back and
+  # summarized once the draws are done.
+  draw_warnings <- eta_draw_warnings()
+  hold <- draw_warnings$hold
 
   for (b in seq_len(n_boot)) {
     idx <- index_matrix[, b]
@@ -1685,7 +1796,11 @@ eta_bias_bootstrap <- function(
     # its mean is evaluated at the drawn value itself.
     if (continuous) {
       a_star <- stats::rnorm(n, observed$ps_fitted[idx], observed$ps_sigma)
-      mu <- observed$predict_at(idx, a_star)
+      mu <- hold(observed$predict_at(idx, a_star))
+      design_star <- hold(spec$design(a_star))
+      draw_warnings$count_undefined(
+        sum(!eta_finite_rows(cbind(design_star, mu)))
+      )
     } else {
       a_star <- draw_bootstrap_exposure(
         observed$gmat[idx, , drop = FALSE],
@@ -1701,30 +1816,32 @@ eta_bias_bootstrap <- function(
       sigma = observed$sigma
     )
     if (custom) {
+      draw_warnings$end_draw()
       estimates[b, 1L, ] <- estimate_draw(assemble_draw(idx, a_star, y_star))
       next
     }
-    refit <- fitters$refit(idx, a_star, y_star)
+    refit <- hold(fitters$refit(idx, a_star, y_star))
     if (continuous && estimator == "gcomp") {
       # G-computation reads no weight, so every truncation level holds the same
       # estimate and it is formed once per draw.
-      estimate <- eta_gcomp_continuous(
+      estimate <- hold(eta_gcomp_continuous(
         refit$curve,
         idx,
         eta_exposure_marginal(a_star),
         projection$rule,
         spec
-      )
+      ))
+      draw_warnings$end_draw()
       estimates[b, , ] <- rep(estimate, each = n_levels)
       next
     }
+    draw_warnings$end_draw()
     if (continuous) {
       weights <- eta_stabilized_weights(
         a_star,
         refit$ps_fitted,
         refit$ps_sigma
       )
-      design_star <- spec$design(a_star)
     }
     for (level in seq_len(n_levels)) {
       estimates[b, level, ] <- if (continuous) {
@@ -1761,6 +1878,7 @@ eta_bias_bootstrap <- function(
     column[is.finite(column)]
   })
   n_valid <- lengths(boot_estimates)
+  draw_warnings$report(n, n_boot, call = call)
   # A mean of nothing is not a bias, so a run left with no estimate to compare
   # against the truth says so rather than reporting the summary of an empty
   # vector.
@@ -1795,6 +1913,171 @@ eta_bias_bootstrap <- function(
     boot_sd = vapply(boot_estimates, stats::sd, numeric(1)),
     boot_estimates = boot_estimates,
     n_valid = n_valid
+  )
+}
+
+#' Fit the observed models, requiring the outcome model at every observed row
+#'
+#' A user outcome formula with a term undefined at some observed row, such as
+#' `log(a)` where the exposure is not positive, leaves those rows without a
+#' prediction or a residual, so the bootstrap outcome cannot be drawn there and
+#' the residual spread it is drawn with is not finite. That is an error. The
+#' warnings raised while computing the term there say the same thing and are
+#' dropped with it; otherwise they are passed on.
+#'
+#' @param fitters The fitters from `eta_fitters()`.
+#' @param a The coded exposure.
+#' @param y The outcome.
+#' @param formulas The resolved formulas from `resolve_eta_formulas()`.
+#' @param call The calling environment, used to build the error's call.
+#'
+#' @return The observed fit.
+#' @keywords internal
+#' @noRd
+eta_observed_fit <- function(fitters, a, y, formulas, call) {
+  observed <- eta_capture_warnings(fitters$observed(a, y))
+  undefined <- sum(!is.finite(observed$value$residuals))
+  if (undefined > 0) {
+    formula_shown <- deparse1(formulas$outcome)
+    abort(
+      c(
+        "{.arg outcome_formula} must be defined at every observed row.",
+        x = paste(
+          "{.code {formula_shown}} has no finite prediction at {undefined}",
+          "observed row{?s}."
+        )
+      ),
+      error_class = "positively_domain_error",
+      call = call
+    )
+  }
+  eta_resignal_warnings(observed$warnings)
+  observed$value
+}
+
+#' Hold back the warnings the bootstrap draws raise and summarize them
+#'
+#' Each draw evaluates the model terms at its own drawn exposures, and the
+#' continuous G-computation estimator evaluates its refit at the nodes of the
+#' projection rule, which reach past the drawn exposures. A term that is
+#' undefined or extrapolated there warns on every draw, which repeats one fact
+#' many times, so the warnings are held back while the draws run and reported
+#' once afterwards.
+#'
+#' Drawn exposure values where a term of the working model or of the outcome
+#' model is undefined are counted. Those values are left out of every fit,
+#' which is what makes the estimators target the projection over the exposures
+#' where every term is defined, and the count is reported in a
+#' `positively_domain_warning`. The `NaNs produced` and `NAs produced` warnings
+#' base R raises in a draw that has such values are that same fact and are
+#' dropped. Every other warning is reported in one `positively_draw_warning`
+#' that lists each distinct message with the number of draws that raised it.
+#'
+#' @return A list of closures: `hold(expr)` evaluates an expression and holds
+#'   its warnings, `count_undefined(k)` records the number of undefined drawn
+#'   values in the current draw, `end_draw()` closes the current draw, and
+#'   `report(n, n_boot, call)` raises the summary warnings.
+#' @keywords internal
+#' @noRd
+eta_draw_warnings <- function() {
+  domain_messages <- c(
+    gettext("NaNs produced", domain = "R"),
+    gettext("NAs produced", domain = "R")
+  )
+  state <- new.env(parent = emptyenv())
+  state$draw_counts <- integer()
+  state$held <- character()
+  state$undefined_in_draw <- 0
+  state$undefined_total <- 0
+
+  hold <- function(expr) {
+    withCallingHandlers(
+      expr,
+      warning = function(condition) {
+        state$held <- c(state$held, conditionMessage(condition))
+        invokeRestart("muffleWarning")
+      }
+    )
+  }
+  count_undefined <- function(k) {
+    state$undefined_in_draw <- k
+    state$undefined_total <- state$undefined_total + k
+  }
+  end_draw <- function() {
+    messages <- unique(state$held)
+    if (state$undefined_in_draw > 0) {
+      messages <- setdiff(messages, domain_messages)
+    }
+    for (message in messages) {
+      previous <- if (message %in% names(state$draw_counts)) {
+        state$draw_counts[[message]]
+      } else {
+        0L
+      }
+      state$draw_counts[[message]] <- previous + 1L
+    }
+    state$held <- character()
+    state$undefined_in_draw <- 0
+  }
+  report <- function(n, n_boot, call) {
+    undefined_total <- state$undefined_total
+    draw_counts <- state$draw_counts
+    if (undefined_total > 0) {
+      n_drawn <- n * n_boot
+      warn(
+        c(
+          paste(
+            "{undefined_total} of {n_drawn} drawn exposure values fell where",
+            "a term of the working model or the outcome model is undefined."
+          ),
+          i = paste(
+            "Those values are left out of the fits, so each estimator targets",
+            "the projection over the exposures where every term is defined,",
+            "which is the truth reported."
+          )
+        ),
+        warning_class = "positively_domain_warning",
+        call = call
+      )
+    }
+    if (length(draw_counts) > 0) {
+      messages <- names(draw_counts)
+      counts <- unname(draw_counts)
+      bullets <- vapply(
+        seq_along(messages),
+        function(i) {
+          paste0(
+            "{messages[[",
+            i,
+            "]]} (in {counts[[",
+            i,
+            "]]} of {n_boot} draw{?s})"
+          )
+        },
+        character(1)
+      )
+      names(bullets) <- rep("*", length(bullets))
+      n_messages <- length(messages)
+      warn(
+        c(
+          paste(
+            "Evaluating the model terms on the bootstrap draws raised",
+            "{n_messages} distinct warning{?s}."
+          ),
+          bullets
+        ),
+        warning_class = "positively_draw_warning",
+        call = call
+      )
+    }
+    invisible(NULL)
+  }
+
+  list(
+    hold = hold,
+    count_undefined = count_undefined,
+    end_draw = end_draw,
+    report = report
   )
 }
 
@@ -1838,7 +2121,7 @@ draw_bootstrap_exposure <- function(gmat_rows, spec) {
 #' @param residuals The observed-model residuals, resampled under `"empirical"`.
 #' @param sigma The residual standard deviation, used under `"normal"`.
 #'
-#' @return A numeric vector of bootstrap outcomes.
+#' @return A numeric vector of bootstrap outcomes, missing where `mu` is.
 #' @keywords internal
 #' @noRd
 draw_bootstrap_outcome <- function(
@@ -1850,7 +2133,13 @@ draw_bootstrap_outcome <- function(
 ) {
   n <- length(mu)
   if (outcome_type == "binary") {
-    return(as.double(stats::rbinom(n, 1L, mu)))
+    # An exposure where the outcome model is undefined has no outcome to draw.
+    # rbinom() draws nothing for a missing probability, so skipping those rows
+    # leaves the random stream as it would otherwise be.
+    outcome <- rep(NA_real_, n)
+    defined <- is.finite(mu)
+    outcome[defined] <- stats::rbinom(sum(defined), 1L, mu[defined])
+    return(outcome)
   }
   error <- if (error_dist == "empirical") {
     sample(residuals, size = n, replace = TRUE)
@@ -2287,8 +2576,16 @@ eta_fitters_formula <- function(
   # the factor levels and contrasts the design was built with. Predictions
   # rebuild their frame from those terms, as stats::predict.lm() does, so a
   # basis is never recomputed on the rows being predicted at.
+  # A row where a term of the formula is undefined, as at a drawn exposure
+  # outside the domain of log(), is left out of the fit, which is what makes
+  # each refit target the projection over the exposures where every term is
+  # defined.
   fit_glm <- function(formula, frame, family) {
-    frame <- stats::model.frame(formula, data = frame)
+    frame <- stats::model.frame(
+      formula,
+      data = frame,
+      na.action = stats::na.omit
+    )
     terms <- attr(frame, "terms")
     design <- stats::model.matrix(terms, frame)
     fit <- suppressWarnings(stats::glm.fit(
@@ -2527,16 +2824,20 @@ eta_estimate <- function(estimator, a, y, gmat, qmat, spec) {
 #' The truth of a continuous exposure and the rule its draws reuse
 #'
 #' The projection of the observed fit's counterfactual mean curve under the
-#' normal law the bootstrap draws the exposure from. Its rule is built to a
-#' relative tolerance of `1e-10` on each integral, which holds the truth well
-#' inside any Monte Carlo error a run can reach even where the curve or the
-#' basis jumps. Each G-computation draw reuses a second rule built the same way
-#' to `1e-5`, which is far below the spread of a single draw and needs fewer
-#' curve evaluations, the bulk of that estimator's cost. A truth that is not
-#' finite means the projection has nothing to be fitted to, as when the
-#' working-model terms are defined over too little of the range for their
-#' coefficients to be told apart, and is an error rather than a bias computed
-#' from a missing value.
+#' normal law the bootstrap draws the exposure from, integrated by a rule built
+#' to a relative tolerance of `1e-8` on each integral with at most 256 panels.
+#' Every G-computation draw integrates over the same nodes and weights, so a
+#' draw that recovered the observed curve and marginal exactly would report the
+#' truth exactly, and whatever error the rule leaves cancels from the bias that
+#' estimator reports rather than accumulating in it. The weighting estimator
+#' fits the drawn exposures directly and sees the error only through the truth,
+#' where it is far below any Monte Carlo error a run can reach.
+#'
+#' A truth that is not finite means the projection has nothing to be fitted
+#' to: the working-model terms are undefined over too much of the range the
+#' exposure is drawn from, or do not vary enough there for their coefficients
+#' to be told apart. That is an error rather than a bias computed from a
+#' missing value.
 #'
 #' @param observed The observed fit, carrying `curve`, `ps_fitted`, and
 #'   `ps_sigma`.
@@ -2554,35 +2855,27 @@ eta_continuous_truth <- function(
   call = rlang::caller_env()
 ) {
   marginal <- eta_mechanism_marginal(observed$ps_fitted, observed$ps_sigma)
-  curve <- function(values) observed$curve(seq_len(n), values)
-  truth_rule <- eta_projection_rule(
-    curve,
+  rule <- eta_projection_rule(
+    function(values) observed$curve(seq_len(n), values),
     marginal,
     spec,
-    rel_tol = 1e-10,
-    max_panels = 64L
+    rel_tol = 1e-8,
+    max_panels = 256L
   )
-  truth <- eta_project(truth_rule$curve, truth_rule, marginal, spec)
+  truth <- eta_project(rule$curve, rule, marginal, spec)
   if (!all(is.finite(truth))) {
     abort(
       c(
-        "The working model has no finite projection under the fitted mechanism.",
+        "The working model has no projection over the range the exposure is drawn from.",
         x = paste(
-          "Its terms or the outcome model are undefined over too much of the",
-          "range the exposure is drawn from."
+          "Its terms are undefined over too much of that range, or do not",
+          "vary enough there, for their coefficients to be told apart."
         )
       ),
       error_class = "positively_domain_error",
       call = call
     )
   }
-  rule <- eta_projection_rule(
-    curve,
-    marginal,
-    spec,
-    rel_tol = 1e-5,
-    max_panels = 32L
-  )
   list(truth = truth, rule = rule)
 }
 
@@ -2713,12 +3006,18 @@ eta_note_weight_variance <- function(observed, caps) {
 #' @param weights The observation weights. Defaults to equal weights.
 #'
 #' @return The coefficient vector, including the intercept where the design
-#'   carries one.
+#'   carries one, missing throughout when the fit is not unique.
 #' @keywords internal
 #' @noRd
 eta_msm_coefficients <- function(design, response, weights = 1) {
   weighted <- design * weights
-  drop(solve(crossprod(design, weighted), crossprod(weighted, response)))
+  # A design whose columns are not linearly independent under the weights has
+  # no unique fit, which is reported as missing coefficients for the caller to
+  # drop or reject.
+  tryCatch(
+    drop(solve(crossprod(design, weighted), crossprod(weighted, response))),
+    error = function(condition) rep(NA_real_, ncol(design))
+  )
 }
 
 # ---- Methods --------------------------------------------------------------

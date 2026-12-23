@@ -249,8 +249,18 @@ or the basis, such as one from an indicator or \code{\link[=cut]{cut()}}. A term
 working model or of \code{outcome_formula} that is undefined at some exposure
 values, as \code{log(a)} is below zero, restricts the integral to the values where
 every term is defined. That is what the weighted fit targets as well, since
-a draw where a term is undefined cannot enter it. A working model undefined
-at some observed exposure has no fit to the data and is an error.
+a draw where a term is undefined cannot enter it. A working model or an
+\code{outcome_formula} undefined at some observed exposure has no fit to the data,
+and a working model whose terms are not linearly independent over the
+observed exposure has no coefficients to estimate; both are errors.
+
+The draws evaluate the model terms at every drawn exposure, and G-computation
+evaluates each refit across the range the truth is integrated over. The
+number of drawn exposure values that fell where a term is undefined is
+reported once, in a \code{positively_domain_warning}, rather than as a warning
+from every draw. Any other warning those evaluations raise, such as a spline
+basis evaluated beyond its boundary knots, is reported once in a
+\code{positively_draw_warning} with the number of draws that raised it.
 
 Second, it draws \code{n_boot} bootstrap datasets. Each resamples the covariate
 rows with replacement, draws a bootstrap exposure \eqn{A^*} from the
