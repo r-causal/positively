@@ -66,8 +66,11 @@ eta_bias_result <- new_class(
 #'
 #' The `truth` is the target the fitted mechanism implies, which is available
 #' exactly because that fit is the truth of the bootstrap data-generating
-#' mechanism. It depends on the outcome model alone, so it is identical across
-#' estimators and constant across truncation levels. A discrete exposure is
+#' mechanism. It depends on the fitted models alone, not on the estimator or
+#' the truncation, so it is identical across estimators and constant across
+#' truncation levels. A discrete truth reads the outcome model only; a
+#' continuous one also reads the marginal law of the exposure that the
+#' treatment mechanism implies. A discrete exposure is
 #' summarized by the saturated factor model, whose coefficients are the
 #' G-computation contrasts against the reference level \eqn{a_0},
 #' \eqn{\psi_a = \frac{1}{n}\sum_i [\bar{Q}_n(a, W_i) - \bar{Q}_n(a_0, W_i)]},
@@ -84,7 +87,7 @@ eta_bias_result <- new_class(
 #' the observed exposure. The truth is the coefficients of that projection, the
 #' \eqn{\beta} that minimizes
 #' \eqn{\int f_n(a) \{\mu_n(a) - h(a)^\top \beta\}^2 \, da} for the
-#' working-model basis \eqn{h(a)}, which a 64-node Gauss-Hermite rule evaluates.
+#' working-model basis \eqn{h(a)}.
 #' It is the target the stabilized-weight estimator converges to in the
 #' bootstrap world. That estimator's numerator is the normal density fitted to
 #' the exposure, so the weights reweight each draw toward a pseudo-population in
@@ -93,6 +96,16 @@ eta_bias_result <- new_class(
 #' Projecting under any other law would make the gap between two definitions
 #' of the estimand part of the reported bias whenever \eqn{\mu_n(a)} is not
 #' exactly in the working model, as it is not for a binary outcome.
+#'
+#' The integral is taken over six standard deviations either side of the mean
+#' of \eqn{f_n}, which holds all but about `2e-9` of its mass, by adaptive
+#' Gauss-Kronrod quadrature that refines around a kink or a jump in the curve
+#' or the basis, such as one from an indicator or [cut()]. A term of the
+#' working model or of `outcome_formula` that is undefined at some exposure
+#' values, as `log(a)` is below zero, restricts the integral to the values where
+#' every term is defined. That is what the weighted fit targets as well, since
+#' a draw where a term is undefined cannot enter it. A working model undefined
+#' at some observed exposure has no fit to the data and is an error.
 #'
 #' Second, it draws `n_boot` bootstrap datasets. Each resamples the covariate
 #' rows with replacement, draws a bootstrap exposure \eqn{A^*} from the
@@ -297,7 +310,10 @@ eta_bias_result <- new_class(
 #'   `truncation_upper`, `bias` (ETA.Bias), `mc_se` (the Monte Carlo standard
 #'   error of the bias), `boot_mean` (the mean bootstrap estimate), `boot_sd`
 #'   (the standard deviation of the bootstrap estimates), and `bias_to_sd` (the
-#'   bias divided by `boot_sd`), in that order. `term` names the estimand
+#'   bias divided by `boot_sd`), in that order. An estimator whose bootstrap
+#'   estimates do not vary has a `boot_sd` of zero, so its `bias_to_sd` is
+#'   `Inf` or `-Inf` with the sign of the bias, and `NaN` when the bias is
+#'   zero too. `term` names the estimand
 #'   contrast as `<level> - <reference level>`, so an exposure coded 0/1 has the
 #'   single term `"1 - 0"`; for a continuous exposure it names a working-model
 #'   coefficient instead. A continuous run has no lower cap to
@@ -974,8 +990,8 @@ resolve_eta_formulas <- function(
 #' model, so summarizing its counterfactual means is a contrast against the
 #' reference level and imposes nothing. A binary exposure is the two-level case.
 #' A continuous exposure has no levels to saturate, so the working model is a
-#' genuine restriction, and the counterfactual mean curve is read at quadrature
-#' nodes of a normal marginal rather than at a fixed grid.
+#' genuine restriction, and the counterfactual mean curve is read at the nodes
+#' of a quadrature rule over a normal marginal rather than at a fixed grid.
 #'
 #' @param exposure_vec The exposure column, before coding.
 #' @param exposure_type `"binary"`, `"categorical"`, or `"continuous"`.
@@ -991,9 +1007,8 @@ resolve_eta_formulas <- function(
 #'   discrete specification adds the `grid` of exposure codes, the supplied
 #'   exposure `values` they stand for, the level `labels`, their count `k`, and
 #'   the `reference` index; a continuous one adds
-#'   the working-model `design()` closure, the `estimand` columns of that design,
-#'   and the standard normal quadrature `nodes` and `node_weights` the
-#'   counterfactual mean curve is integrated over.
+#'   the working-model `design()` closure and the `estimand` columns of that
+#'   design.
 #' @keywords internal
 #' @noRd
 eta_spec <- function(
@@ -1005,7 +1020,12 @@ eta_spec <- function(
   call = rlang::caller_env()
 ) {
   if (exposure_type == "continuous") {
-    return(eta_spec_continuous(exposure_vec, msm_formula, exposure_name))
+    return(eta_spec_continuous(
+      exposure_vec,
+      msm_formula,
+      exposure_name,
+      call = call
+    ))
   }
   exposure_factor <- factor(exposure_vec)
   labels <- levels(exposure_factor)
@@ -1048,24 +1068,32 @@ eta_spec <- function(
   )
 }
 
-#' Describe the working model and quadrature rule of a continuous exposure
+#' Describe the working model of a continuous exposure
 #'
 #' The estimand is the working model's coefficients other than the intercept,
 #' fitted by least squares to the counterfactual mean curve under the normal
-#' marginal of the exposure that the stabilized weight reweights to. The
-#' projection is an integral against that normal law, which a Gauss-Hermite
-#' rule evaluates: the nodes and weights here are those of the standard normal,
-#' and each fit shifts and scales the nodes to its own marginal. `k`, `labels`,
-#' and `reference` are the vocabulary of levels, which a continuous exposure has
-#' none of, so `k` is missing rather than one and any branch that reads it
-#' without checking the type fails loudly.
+#' marginal of the exposure that the stabilized weight reweights to. That
+#' projection is an integral against the normal law, evaluated by the rule
+#' `eta_projection_rule()` builds once the observed fit fixes the curve and the
+#' law. `k`, `labels`, and `reference` are the vocabulary of levels, which a
+#' continuous exposure has none of, so `k` is missing rather than one and any
+#' branch that reads it without checking the type fails loudly.
+#'
+#' A working model with a term undefined at some observed exposure, such as
+#' `log()` of a value that is not positive, describes exposures the data hold
+#' but cannot be fitted to them, so it is an error.
 #'
 #' @inheritParams eta_spec
 #'
 #' @return The continuous exposure specification.
 #' @keywords internal
 #' @noRd
-eta_spec_continuous <- function(exposure_vec, msm_formula, exposure_name) {
+eta_spec_continuous <- function(
+  exposure_vec,
+  msm_formula,
+  exposure_name,
+  call = rlang::caller_env()
+) {
   a <- as.double(exposure_vec)
   msm_formula <- msm_formula %||%
     stats::as.formula(paste0("~ `", exposure_name, "`"))
@@ -1073,24 +1101,46 @@ eta_spec_continuous <- function(exposure_vec, msm_formula, exposure_name) {
   # The working model's terms are read once off the observed exposure, so a
   # data-dependent basis such as scale() or poly() is fixed by the observed
   # exposure and is the same basis at the quadrature nodes and at every drawn
-  # exposure, rather than rebuilt on each.
-  observed_frame <- stats::model.frame(
+  # exposure, rather than rebuilt on each. An exposure value where a term is
+  # undefined keeps its row, so the design stays aligned with the values it
+  # was asked for and the row can be recognized and set aside.
+  # A term undefined at an observed exposure warns as the frame is built, and
+  # the error below reports the same values with their count, so the warning
+  # would only repeat it.
+  observed_frame <- suppressWarnings(stats::model.frame(
     msm_formula,
-    data = stats::setNames(list(a), exposure_name)
-  )
+    data = stats::setNames(list(a), exposure_name),
+    na.action = stats::na.pass
+  ))
   msm_terms <- attr(observed_frame, "terms")
   design <- function(values) {
     frame <- stats::model.frame(
       msm_terms,
-      data = stats::setNames(list(values), exposure_name)
+      data = stats::setNames(list(values), exposure_name),
+      na.action = stats::na.pass
     )
     stats::model.matrix(msm_terms, frame)
   }
-  columns <- colnames(design(a))
+  observed_design <- suppressWarnings(design(a))
+  undefined <- sum(!eta_finite_rows(observed_design))
+  if (undefined > 0) {
+    formula_shown <- deparse1(msm_formula)
+    abort(
+      c(
+        "{.arg msm_formula} must be defined at every observed exposure.",
+        x = paste(
+          "{.code {formula_shown}} has no finite value at {undefined}",
+          "observed exposure value{?s}."
+        )
+      ),
+      error_class = "positively_domain_error",
+      call = call
+    )
+  }
+  columns <- colnames(observed_design)
   # A working model written without an intercept contributes every column to the
   # estimand, so the columns are chosen by name rather than by dropping the first.
   estimand <- which(columns != "(Intercept)")
-  rule <- eta_normal_quadrature()
 
   list(
     type = "continuous",
@@ -1100,40 +1150,198 @@ eta_spec_continuous <- function(exposure_vec, msm_formula, exposure_name) {
     reference = NA_integer_,
     terms = columns[estimand],
     design = design,
-    estimand = estimand,
-    nodes = rule$nodes,
-    node_weights = rule$weights
+    estimand = estimand
   )
 }
 
-#' A Gauss-Hermite quadrature rule for the standard normal law
+#' Which rows of a matrix hold only finite values
 #'
-#' The nodes and weights of the `k`-point rule for integrals against the
-#' standard normal density, from the eigendecomposition of the Jacobi matrix of
-#' the probabilists' Hermite polynomials (Golub and Welsch, 1969). The rule
-#' integrates every polynomial of degree below `2 * k` exactly, so a projection
-#' of a working model polynomial in the exposure onto a counterfactual mean curve
-#' that is itself polynomial is exact, and a smooth curve such as a logistic one
-#' converges geometrically in `k`. The default of 64 nodes keeps the relative
-#' error of a logistic projection below about `1e-4` even where the outcome
-#' odds change by a factor of several thousand per standard deviation of the
-#' exposure, and the outermost nodes sit about eleven standard deviations out.
+#' @param x A numeric matrix.
 #'
-#' @param k The number of nodes.
-#'
-#' @return A list of `nodes`, in increasing order, and `weights`, which sum to
-#'   one.
+#' @return A logical vector, one entry per row.
 #' @keywords internal
 #' @noRd
-eta_normal_quadrature <- function(k = 64L) {
-  jacobi <- matrix(0, k, k)
-  off_diagonal <- sqrt(seq_len(k - 1L))
-  jacobi[cbind(seq_len(k - 1L), seq_len(k - 1L) + 1L)] <- off_diagonal
-  jacobi[cbind(seq_len(k - 1L) + 1L, seq_len(k - 1L))] <- off_diagonal
-  decomposition <- eigen(jacobi, symmetric = TRUE)
-  order <- order(decomposition$values)
-  weights <- decomposition$vectors[1L, order]^2
-  list(nodes = decomposition$values[order], weights = weights / sum(weights))
+eta_finite_rows <- function(x) {
+  rowSums(!is.finite(x)) == 0
+}
+
+#' Build the quadrature rule a continuous projection is integrated over
+#'
+#' The projection of the counterfactual mean curve \eqn{\mu(a)} onto the
+#' working-model basis \eqn{h(a)} needs the integrals of \eqn{h_j h_k f} and
+#' \eqn{h_j \mu f} against the normal density \eqn{f} of `marginal`. The rule
+#' integrates them over \eqn{\mu \pm 6\sigma} of that law, which leaves out a
+#' mass of about `2e-9`: further out than any bootstrap draw plausibly lands,
+#' and so no part of the estimand an estimator could see. Within that range the
+#' rule is adaptive Gauss-Kronrod quadrature. Each panel carries the 15-point
+#' Kronrod rule and its embedded 7-point Gauss rule, whose difference estimates
+#' the panel's error, and the panel with the largest error relative to the
+#' tolerance is bisected until the summed error of every integral is below
+#' `rel_tol` times the integral of its absolute value, or `max_panels` is
+#' reached. A smooth curve and basis need a handful of panels. A kink or a jump,
+#' as from an indicator or `cut()`, gets panels that shrink around it, so the
+#' error of the rule falls by half with each bisection rather than stalling at
+#' the jump as a fixed rule over the whole line does.
+#'
+#' An exposure value where a term of the basis or the curve is undefined, such
+#' as a value below zero for `log()`, contributes nothing: those values are
+#' dropped from the rule and the integrals are taken over the rest. That is the
+#' law an estimator fitted to drawn exposures targets, since a draw with an
+#' undefined term cannot enter the fit, and it lets the range reach past the
+#' domain of a term that the bootstrap exposure never leaves in practice. The
+#' undefined values are found by evaluating the terms there, so the warnings
+#' that evaluation raises, such as `NaNs produced` or a spline basis noting
+#' values beyond its boundary knots, are about the rule's own probe points
+#' rather than the data and are not passed on.
+#'
+#' @param curve A function of exposure values returning the counterfactual mean
+#'   curve at each.
+#' @param marginal A list of the `mean` and `sd` of the normal law.
+#' @param spec The continuous exposure specification from `eta_spec()`.
+#' @param rel_tol The relative tolerance on each integral.
+#' @param max_panels The most panels the rule may use.
+#'
+#' @return A list of the `nodes` where every term is defined, in increasing
+#'   order, their Kronrod `weights` against Lebesgue measure, the working-model
+#'   `design` at the nodes, and the `curve` values there.
+#' @keywords internal
+#' @noRd
+eta_projection_rule <- function(curve, marginal, spec, rel_tol, max_panels) {
+  kronrod <- eta_kronrod_constants()
+  # The terms are evaluated at the probe points and every value is kept, so an
+  # undefined term reads as a missing or non-finite value rather than a dropped
+  # row.
+  evaluate <- function(values) {
+    suppressWarnings(list(
+      design = spec$design(values),
+      curve = curve(values)
+    ))
+  }
+  integrand <- function(values) {
+    terms <- evaluate(values)
+    basis <- terms$design
+    density <- stats::dnorm(values, marginal$mean, marginal$sd)
+    pairs <- which(upper.tri(diag(ncol(basis)), diag = TRUE), arr.ind = TRUE)
+    products <- cbind(
+      basis[, pairs[, 1L], drop = FALSE] * basis[, pairs[, 2L], drop = FALSE],
+      basis * terms$curve
+    ) *
+      density
+    products[!eta_finite_rows(products), ] <- 0
+    products
+  }
+  # The Kronrod and Gauss estimates of each integral over each panel, with the
+  # integral of the absolute value that scales the tolerance.
+  integrate_panels <- function(lower, upper) {
+    half <- (upper - lower) / 2
+    values <- outer(kronrod$nodes, half) + rep((upper + lower) / 2, each = 15L)
+    products <- integrand(as.vector(values))
+    n_panels <- length(lower)
+    per_panel <- function(weights, x) {
+      t(vapply(
+        seq_len(n_panels),
+        function(panel) {
+          rows <- (panel - 1L) * 15L + seq_len(15L)
+          half[[panel]] * colSums(weights * x[rows, , drop = FALSE])
+        },
+        numeric(ncol(x))
+      ))
+    }
+    kronrod_sum <- per_panel(kronrod$kronrod, products)
+    gauss_sum <- per_panel(kronrod$gauss, products)
+    list(
+      error = matrix(abs(kronrod_sum - gauss_sum), nrow = n_panels),
+      magnitude = matrix(
+        per_panel(kronrod$kronrod, abs(products)),
+        nrow = n_panels
+      )
+    )
+  }
+
+  edges <- marginal$mean + marginal$sd * seq(-6, 6, length.out = 5L)
+  lower <- edges[-5L]
+  upper <- edges[-1L]
+  panels <- integrate_panels(lower, upper)
+  error <- panels$error
+  magnitude <- panels$magnitude
+  repeat {
+    tolerance <- rel_tol * pmax(colSums(magnitude), .Machine$double.xmin)
+    scaled <- sweep(error, 2L, tolerance, "/")
+    if (all(colSums(scaled) <= 1) || length(lower) >= max_panels) {
+      break
+    }
+    worst <- which.max(apply(scaled, 1L, max))
+    middle <- (lower[[worst]] + upper[[worst]]) / 2
+    halves <- integrate_panels(
+      c(lower[[worst]], middle),
+      c(middle, upper[[worst]])
+    )
+    lower <- c(lower[-worst], lower[[worst]], middle)
+    upper <- c(upper[-worst], middle, upper[[worst]])
+    error <- rbind(error[-worst, , drop = FALSE], halves$error)
+    magnitude <- rbind(magnitude[-worst, , drop = FALSE], halves$magnitude)
+  }
+
+  ordered <- order(lower)
+  lower <- lower[ordered]
+  upper <- upper[ordered]
+  half <- (upper - lower) / 2
+  nodes <- as.vector(
+    outer(kronrod$nodes, half) + rep((upper + lower) / 2, each = 15L)
+  )
+  weights <- as.vector(outer(kronrod$kronrod, half))
+  terms <- evaluate(nodes)
+  defined <- eta_finite_rows(cbind(terms$design, terms$curve))
+  list(
+    nodes = nodes[defined],
+    weights = weights[defined],
+    design = terms$design[defined, , drop = FALSE],
+    curve = terms$curve[defined]
+  )
+}
+
+#' The 15-point Gauss-Kronrod rule on the interval from -1 to 1
+#'
+#' The Kronrod nodes and weights, with the weights of the 7-point Gauss rule
+#' whose nodes are every second Kronrod node and zero elsewhere, as tabulated in
+#' QUADPACK (Piessens and others, 1983).
+#'
+#' @return A list of `nodes`, `kronrod` weights, and `gauss` weights.
+#' @keywords internal
+#' @noRd
+eta_kronrod_constants <- function() {
+  nodes <- c(
+    0.991455371120812639,
+    0.949107912342758525,
+    0.864864423359769073,
+    0.741531185599394440,
+    0.586087235467691130,
+    0.405845151377397167,
+    0.207784955007898468
+  )
+  kronrod <- c(
+    0.022935322010529225,
+    0.063092092629978553,
+    0.104790010322250184,
+    0.140653259715525919,
+    0.169004726639267903,
+    0.190350578064785410,
+    0.204432940075298892
+  )
+  gauss <- c(
+    0,
+    0.129484966168869693,
+    0,
+    0.279705391489276668,
+    0,
+    0.381830050505118945,
+    0
+  )
+  list(
+    nodes = c(-nodes, 0, rev(nodes)),
+    kronrod = c(kronrod, 0.209482141084727828, rev(kronrod)),
+    gauss = c(gauss, 0.417959183673469388, rev(gauss))
+  )
 }
 
 #' The normal marginal a set of exposure values is summarized by
@@ -1420,22 +1628,19 @@ eta_bias_bootstrap <- function(
   # that fit is the truth of the bootstrap data-generating mechanism. A
   # continuous truth is projected under the marginal law the bootstrap draws the
   # exposure from, which is the law the stabilized weight reweights to.
-  truth <- if (continuous) {
-    eta_gcomp_continuous(
-      observed$curve,
-      seq_len(n),
-      eta_mechanism_marginal(observed$ps_fitted, observed$ps_sigma),
-      spec
-    )
+  if (continuous) {
+    projection <- eta_continuous_truth(observed, spec, n, call = call)
+    truth <- projection$truth
   } else {
-    eta_estimate(
-      estimator = "gcomp",
-      a = a,
-      y = y,
-      gmat = observed$gmat,
-      qmat = observed$qmat,
-      spec = spec
-    )
+    truth <-
+      eta_estimate(
+        estimator = "gcomp",
+        a = a,
+        y = y,
+        gmat = observed$gmat,
+        qmat = observed$qmat,
+        spec = spec
+      )
   }
   # The cap is read from the observed fit's weights once, so every draw is
   # truncated by the same rule and the sweep isolates the bound.
@@ -1507,6 +1712,7 @@ eta_bias_bootstrap <- function(
         refit$curve,
         idx,
         eta_exposure_marginal(a_star),
+        projection$rule,
         spec
       )
       estimates[b, , ] <- rep(estimate, each = n_levels)
@@ -2114,6 +2320,10 @@ eta_fitters_formula <- function(
       frame,
       contrasts.arg = fit$contrasts
     )
+    # The design's row names are generated only when something reads them, and
+    # carrying them into the product would build one string per row of a
+    # counterfactual curve stacked over many exposure values.
+    rownames(design) <- NULL
     eta <- drop(design %*% fit$coef)
     offset <- stats::model.offset(frame)
     if (!is.null(offset)) {
@@ -2314,35 +2524,113 @@ eta_estimate <- function(estimator, a, y, gmat, qmat, spec) {
   estimates
 }
 
+#' The truth of a continuous exposure and the rule its draws reuse
+#'
+#' The projection of the observed fit's counterfactual mean curve under the
+#' normal law the bootstrap draws the exposure from. Its rule is built to a
+#' relative tolerance of `1e-10` on each integral, which holds the truth well
+#' inside any Monte Carlo error a run can reach even where the curve or the
+#' basis jumps. Each G-computation draw reuses a second rule built the same way
+#' to `1e-5`, which is far below the spread of a single draw and needs fewer
+#' curve evaluations, the bulk of that estimator's cost. A truth that is not
+#' finite means the projection has nothing to be fitted to, as when the
+#' working-model terms are defined over too little of the range for their
+#' coefficients to be told apart, and is an error rather than a bias computed
+#' from a missing value.
+#'
+#' @param observed The observed fit, carrying `curve`, `ps_fitted`, and
+#'   `ps_sigma`.
+#' @param spec The continuous exposure specification from `eta_spec()`.
+#' @param n The number of observed rows.
+#' @param call The calling environment, used to build the error's call.
+#'
+#' @return A list of the `truth` and the `rule` the draws reuse.
+#' @keywords internal
+#' @noRd
+eta_continuous_truth <- function(
+  observed,
+  spec,
+  n,
+  call = rlang::caller_env()
+) {
+  marginal <- eta_mechanism_marginal(observed$ps_fitted, observed$ps_sigma)
+  curve <- function(values) observed$curve(seq_len(n), values)
+  truth_rule <- eta_projection_rule(
+    curve,
+    marginal,
+    spec,
+    rel_tol = 1e-10,
+    max_panels = 64L
+  )
+  truth <- eta_project(truth_rule$curve, truth_rule, marginal, spec)
+  if (!all(is.finite(truth))) {
+    abort(
+      c(
+        "The working model has no finite projection under the fitted mechanism.",
+        x = paste(
+          "Its terms or the outcome model are undefined over too much of the",
+          "range the exposure is drawn from."
+        )
+      ),
+      error_class = "positively_domain_error",
+      call = call
+    )
+  }
+  rule <- eta_projection_rule(
+    curve,
+    marginal,
+    spec,
+    rel_tol = 1e-5,
+    max_panels = 32L
+  )
+  list(truth = truth, rule = rule)
+}
+
 #' G-computation for a continuous exposure
 #'
 #' A continuous estimand is the working model's coefficients rather than a set of
 #' contrasts, so G-computation is a least-squares projection of the
 #' counterfactual mean curve, the mean outcome prediction at each exposure value,
 #' onto that model. The projection weights each exposure value by a normal
-#' marginal density, which is the law the stabilized weight reweights to, and
-#' the integral is evaluated by the Gauss-Hermite rule `spec` carries, shifted
-#' and scaled to `marginal`. Under the observed fit and the marginal the
-#' bootstrap draws from, this is the truth; on a bootstrap draw, with the
-#' marginal read off the drawn exposure, it is the estimator.
+#' marginal density, which is the law the stabilized weight reweights to, read
+#' here off the drawn exposure, and the integral is evaluated at the nodes of the
+#' rule the truth set. A curve undefined at some node gives no estimate, and the
+#' draw is dropped with the others that fail.
 #'
 #' @param curve A function of `(idx, values)` returning the mean outcome
 #'   prediction over the covariate rows `idx` at each of `values`.
 #' @param idx The covariate rows the curve averages over.
 #' @param marginal A list of the `mean` and `sd` of the normal marginal.
+#' @param rule The quadrature rule from `eta_projection_rule()`.
 #' @param spec The exposure specification from `eta_spec()`.
 #'
 #' @return A named numeric vector, one entry per coefficient.
 #' @keywords internal
 #' @noRd
-eta_gcomp_continuous <- function(curve, idx, marginal, spec) {
-  values <- marginal$mean + marginal$sd * spec$nodes
-  coefficients <- eta_msm_coefficients(
-    spec$design(values),
-    curve(idx, values),
-    spec$node_weights
-  )
-  estimates <- coefficients[spec$estimand]
+eta_gcomp_continuous <- function(curve, idx, marginal, rule, spec) {
+  eta_project(curve(idx, rule$nodes), rule, marginal, spec)
+}
+
+#' Project a curve onto the working model at the nodes of a rule
+#'
+#' @param values The curve at the rule's nodes.
+#' @param rule The quadrature rule from `eta_projection_rule()`.
+#' @param marginal A list of the `mean` and `sd` of the normal law the
+#'   projection is taken under.
+#' @param spec The exposure specification from `eta_spec()`.
+#'
+#' @return A named numeric vector, one entry per coefficient, missing throughout
+#'   when the curve is undefined at some node.
+#' @keywords internal
+#' @noRd
+eta_project <- function(values, rule, marginal, spec) {
+  estimates <- if (all(is.finite(values))) {
+    weights <- rule$weights *
+      stats::dnorm(rule$nodes, marginal$mean, marginal$sd)
+    eta_msm_coefficients(rule$design, values, weights)[spec$estimand]
+  } else {
+    rep(NA_real_, length(spec$estimand))
+  }
   names(estimates) <- spec$terms
   estimates
 }
@@ -2353,7 +2641,10 @@ eta_gcomp_continuous <- function(curve, idx, marginal, spec) {
 #' exposure values actually drawn, weighted by the truncated stabilized density
 #' ratio. The stabilized weight reweights the draw to the normal marginal its
 #' numerator fits, independent of the covariates, so the fit targets the same
-#' projection G-computation computes.
+#' projection G-computation computes. A draw where a working-model term or the
+#' outcome is undefined is left out of the fit, as a model fitted with missing
+#' values omitted would leave it, which is why the projection is taken over the
+#' exposure values where every term is defined.
 #'
 #' @param y The bootstrap outcome.
 #' @param design The working-model design at the drawn exposure.
@@ -2364,7 +2655,12 @@ eta_gcomp_continuous <- function(curve, idx, marginal, spec) {
 #' @keywords internal
 #' @noRd
 eta_ipw_continuous <- function(y, design, weights, spec) {
-  estimates <- eta_msm_coefficients(design, y, weights)[spec$estimand]
+  defined <- eta_finite_rows(cbind(design, y))
+  estimates <- eta_msm_coefficients(
+    design[defined, , drop = FALSE],
+    y[defined],
+    weights[defined]
+  )[spec$estimand]
   names(estimates) <- spec$terms
   estimates
 }

@@ -157,7 +157,10 @@ and truncation level, with the columns \code{term}, \code{truncation_lower},
 \code{truncation_upper}, \code{bias} (ETA.Bias), \code{mc_se} (the Monte Carlo standard
 error of the bias), \code{boot_mean} (the mean bootstrap estimate), \code{boot_sd}
 (the standard deviation of the bootstrap estimates), and \code{bias_to_sd} (the
-bias divided by \code{boot_sd}), in that order. \code{term} names the estimand
+bias divided by \code{boot_sd}), in that order. An estimator whose bootstrap
+estimates do not vary has a \code{boot_sd} of zero, so its \code{bias_to_sd} is
+\code{Inf} or \code{-Inf} with the sign of the bias, and \code{NaN} when the bias is
+zero too. \code{term} names the estimand
 contrast as \verb{<level> - <reference level>}, so an exposure coded 0/1 has the
 single term \code{"1 - 0"}; for a continuous exposure it names a working-model
 coefficient instead. A continuous run has no lower cap to
@@ -208,8 +211,11 @@ pooled maximum-likelihood residual standard deviation
 
 The \code{truth} is the target the fitted mechanism implies, which is available
 exactly because that fit is the truth of the bootstrap data-generating
-mechanism. It depends on the outcome model alone, so it is identical across
-estimators and constant across truncation levels. A discrete exposure is
+mechanism. It depends on the fitted models alone, not on the estimator or
+the truncation, so it is identical across estimators and constant across
+truncation levels. A discrete truth reads the outcome model only; a
+continuous one also reads the marginal law of the exposure that the
+treatment mechanism implies. A discrete exposure is
 summarized by the saturated factor model, whose coefficients are the
 G-computation contrasts against the reference level \eqn{a_0},
 \eqn{\psi_a = \frac{1}{n}\sum_i [\bar{Q}_n(a, W_i) - \bar{Q}_n(a_0, W_i)]},
@@ -226,7 +232,7 @@ default treatment model those are the mean and maximum-likelihood variance of
 the observed exposure. The truth is the coefficients of that projection, the
 \eqn{\beta} that minimizes
 \eqn{\int f_n(a) \{\mu_n(a) - h(a)^\top \beta\}^2 \, da} for the
-working-model basis \eqn{h(a)}, which a 64-node Gauss-Hermite rule evaluates.
+working-model basis \eqn{h(a)}.
 It is the target the stabilized-weight estimator converges to in the
 bootstrap world. That estimator's numerator is the normal density fitted to
 the exposure, so the weights reweight each draw toward a pseudo-population in
@@ -235,6 +241,16 @@ its weighted least-squares fit converges to the projection under \eqn{f_n}.
 Projecting under any other law would make the gap between two definitions
 of the estimand part of the reported bias whenever \eqn{\mu_n(a)} is not
 exactly in the working model, as it is not for a binary outcome.
+
+The integral is taken over six standard deviations either side of the mean
+of \eqn{f_n}, which holds all but about \code{2e-9} of its mass, by adaptive
+Gauss-Kronrod quadrature that refines around a kink or a jump in the curve
+or the basis, such as one from an indicator or \code{\link[=cut]{cut()}}. A term of the
+working model or of \code{outcome_formula} that is undefined at some exposure
+values, as \code{log(a)} is below zero, restricts the integral to the values where
+every term is defined. That is what the weighted fit targets as well, since
+a draw where a term is undefined cannot enter it. A working model undefined
+at some observed exposure has no fit to the data and is an error.
 
 Second, it draws \code{n_boot} bootstrap datasets. Each resamples the covariate
 rows with replacement, draws a bootstrap exposure \eqn{A^*} from the

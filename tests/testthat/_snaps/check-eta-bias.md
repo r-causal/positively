@@ -313,6 +313,16 @@
       ! `reference_level` names the level every contrast is taken against, which a continuous exposure does not have.
       i A continuous estimand is the coefficient set of the working model set by `msm_formula`.
 
+# the undefined-term message is stable
+
+    Code
+      fit_eta(data, "ipw", exposure_type = "continuous", msm_formula = ~ log(a),
+      n_boot = 5)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `msm_formula` must be defined at every observed exposure.
+      x `~log(a)` has no finite value at 95 observed exposure values.
+
 # the infinite weight variance note is stable
 
     Code
