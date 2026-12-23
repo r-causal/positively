@@ -3,10 +3,11 @@
 #' Plot an extrapolation diagnostic
 #'
 #' Draws one of two views of a [check_extrapolation()] result.
-#' `type = "distribution"` shows the distribution of `frac_nearby` as histograms
-#' faceted by exposure group, the share of the opposite group that lies nearby
-#' each observation. `type = "hull"` shows convex-hull membership as stacked bars
-#' per exposure group, and is available only when the hull test ran.
+#' `type = "distribution"` draws a histogram of `frac_nearby` for each exposure
+#' group. For each observation, `frac_nearby` is the fraction of the opposite
+#' group within the Gower distance radius set by `nearby`. `type = "hull"`
+#' displays convex-hull membership by exposure group as stacked bars and
+#' requires a completed hull test.
 #' [pull_plot_data()] returns the tibble either of these views draws.
 #'
 #' @param object An `extrapolation_result` from [check_extrapolation()].

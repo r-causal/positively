@@ -16,10 +16,11 @@ A \link[ggplot2:ggplot]{ggplot2::ggplot} object.
 }
 \description{
 Draws one of two views of a \code{\link[=check_extrapolation]{check_extrapolation()}} result.
-\code{type = "distribution"} shows the distribution of \code{frac_nearby} as histograms
-faceted by exposure group, the share of the opposite group that lies nearby
-each observation. \code{type = "hull"} shows convex-hull membership as stacked bars
-per exposure group, and is available only when the hull test ran.
+\code{type = "distribution"} draws a histogram of \code{frac_nearby} for each exposure
+group. For each observation, \code{frac_nearby} is the fraction of the opposite
+group within the Gower distance radius set by \code{nearby}. \code{type = "hull"}
+displays convex-hull membership by exposure group as stacked bars and
+requires a completed hull test.
 \code{\link[=pull_plot_data]{pull_plot_data()}} returns the tibble either of these views draws.
 }
 \examples{

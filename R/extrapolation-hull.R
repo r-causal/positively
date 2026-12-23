@@ -34,9 +34,9 @@ in_convex_hull <- function(query, reference) {
 #' Convex-hull membership of every unit against the opposite exposure group
 #'
 #' Tests each observation for membership in the convex hull of the opposite
-#' exposure group, using the numeric covariates only. The hull test is defined
-#' for continuous coordinates; categorical covariates carry no ordering and are
-#' excluded, a choice documented in [check_extrapolation()].
+#' exposure group, using the numeric covariates only. Categorical covariates are
+#' excluded because their labels do not generally define meaningful coordinates
+#' for interpolation. See [check_extrapolation()] for the interpretation.
 #'
 #' @param numeric_covariates An `n` by `p` numeric matrix of covariates.
 #' @param group An integer or factor vector of length `n` giving the exposure

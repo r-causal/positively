@@ -36,9 +36,10 @@ extrapolation_result <- new_class(
 #'
 #' @details
 #' Estimating a causal contrast requires comparing treated and untreated units
-#' with similar covariates. Where one exposure group has no nearby members of the
-#' other, the contrast rests on extrapolation rather than data, the concern
-#' framed by Petersen and colleagues (2012) and by King and Zeng (2006).
+#' with similar covariates. A lack of nearby observations in the opposite
+#' exposure group can make a causal contrast sensitive to outcome-model
+#' assumptions, the concern framed by Petersen and colleagues (2012) and by King
+#' and Zeng (2006).
 #'
 #' The Gower distance between two rows is the mean over covariates of a
 #' per-covariate distance: for a numeric covariate, the absolute difference
@@ -48,39 +49,37 @@ extrapolation_result <- new_class(
 #' denominator is the sample range, a single extreme covariate value rescales
 #' every distance on that axis.
 #'
-#' The geometric variability is one half the mean of the full Gower distance
-#' matrix, the quantity the WhatIf software uses. It sets the reference radius:
-#' an observation is counted as nearby-supported when an opposite-group unit
-#' lies within `nearby` geometric variabilities. Three
-#' per-unit statistics are reported: `gower_min` (distance to the nearest
-#' opposite-group unit), `gower_mean` (mean distance to the opposite group), and
-#' `frac_nearby` (the fraction of the opposite group within `nearby` geometric
-#' variabilities). A planted support gap raises `gower_min` and lowers
-#' `frac_nearby` in both directions. The per-group `prop_supported` reported by
-#' [summary()], the `prop_supported` statistic in [glance()], and the print
-#' method share one fixed definition: the fraction of units whose nearest
-#' opposite-group unit lies within one geometric variability
-#' (`gower_min <= geometric_variability`), independent of `nearby`. The per-unit
-#' `low_support` column is the complement of that condition, so `prop_supported`
-#' is the fraction of rows whose `low_support` is `FALSE`.
+#' Geometric variability is half the mean of all entries in the Gower distance
+#' matrix, the quantity of Cuadras and Arenas (1990) that the WhatIf software
+#' uses. Three per-unit statistics are reported: `gower_min` (distance to the
+#' nearest opposite-group unit), `gower_mean` (mean distance to the opposite
+#' group), and `frac_nearby` (the fraction of the opposite group within `nearby`
+#' geometric variabilities). Large `gower_min` values and small `frac_nearby`
+#' values indicate limited local support, and the extent of limited support can
+#' differ between exposure groups.
 #'
-#' When every covariate is constant, all rows coincide, the geometric
-#' variability is zero, and each observation is at distance zero from the
-#' opposite group. Such an observation is fully supported: `gower_min` is zero
-#' and `frac_nearby` is one. Constant numeric covariates likewise contribute
-#' zero distance on their own axis without affecting the others.
+#' The `nearby` argument controls only the radius used to calculate
+#' `frac_nearby`. The support flag uses a fixed radius of one geometric
+#' variability. Specifically, `low_support` is `TRUE` when
+#' `gower_min > geometric_variability`, and `prop_supported` is the proportion
+#' of observations for which `low_support` is `FALSE`. The per-group
+#' `prop_supported` reported by [summary()], the `prop_supported` statistic in
+#' [glance()], and the print method all use this definition.
 #'
-#' The convex-hull test asks whether an observation lies inside the convex hull
-#' of the opposite group, solved as a linear-programming feasibility problem
-#' (weights that are non-negative, sum to one, and reproduce the point). The hull
-#' test uses the numeric covariates only, since categorical covariates carry no
-#' ordering to interpolate over. In-hull membership collapses toward zero as the
-#' covariate dimension grows even under perfect overlap, so the test is
-#' degenerate in high dimensions (D'Amour and colleagues, 2021). It therefore
-#' runs automatically only when there is at least one and at most ten numeric
-#' covariates and \pkg{lpSolve} is installed. With no numeric covariates, more
-#' than ten of them, or \pkg{lpSolve} absent, it is skipped and `in_hull` is
-#' `NA`.
+#' If all covariates are constant, all Gower distances and the geometric
+#' variability are zero. Every observation therefore meets the distance-based
+#' support criterion, with `gower_min = 0` and `frac_nearby = 1`. Constant
+#' numeric covariates likewise contribute zero distance on their own axis
+#' without affecting the others.
+#'
+#' An observation is inside the opposite group's convex hull if its numeric
+#' covariate values can be expressed as a weighted average of that group's
+#' covariate values, using non-negative weights that sum to one. The function
+#' solves this as a linear-programming feasibility problem. The test excludes
+#' categorical covariates. In high dimensions, few observations may fall inside
+#' the hull even when the groups overlap well (D'Amour and colleagues, 2021). By
+#' default, the test runs when there are 1 to 10 numeric covariates and
+#' \pkg{lpSolve} is installed. Otherwise, `in_hull` is `NA`.
 #' Setting `hull = TRUE` forces the test to run and warns when the dimension is
 #' high; `hull = FALSE` skips it.
 #'
@@ -101,11 +100,8 @@ extrapolation_result <- new_class(
 #'   warning when there are no numeric covariates or the dimension is high.
 #'   `FALSE` skips it.
 #' @param exposure_type One of `"auto"` (detect from the data, the default) or
-#'   `"binary"`. A supplied type is authoritative and detection is not consulted,
-#'   so `"binary"` is rejected only when the exposure column does not have
-#'   exactly two distinct values. Declaring it unlocks no call that `"auto"`
-#'   would refuse, since detection reads any two-valued column as binary; it is
-#'   accepted so that every diagnostic takes the same argument.
+#'   `"binary"`. Both require exactly two distinct exposure values. The explicit
+#'   setting is available for consistency with the other diagnostics.
 #'
 #' @return An `extrapolation_result` object, an S7 subclass of
 #'   [positivity_diagnostic]. Its `@results` tibble has one row per observation
@@ -136,6 +132,10 @@ extrapolation_result <- new_class(
 #' and responding to violations in the positivity assumption.
 #' *Statistical Methods in Medical Research*, 21(1):31-54.
 #' \doi{10.1177/0962280210386207}
+#'
+#' Cuadras CM, Arenas C (1990). A distance based regression model for
+#' prediction with mixed data. *Communications in Statistics - Theory and
+#' Methods*, 19(6):2261-2279. \doi{10.1080/03610929008830319}
 #'
 #' D'Amour A, Ding P, Feller A, Lei L, Sekhon J (2021). Overlap in Observational
 #' Studies with High-Dimensional Covariates. *Journal of Econometrics*,

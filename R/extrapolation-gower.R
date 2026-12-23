@@ -1,15 +1,15 @@
 # Native Gower distance for mixed-type covariates and the geometric variability
 # radius. A gower or cluster dependency is not warranted for these few lines.
-# The geometric variability uses a closed form that never materialises the full
+# The geometric variability uses a closed form that never materializes the full
 # distance matrix, and the per-unit statistics are computed in row chunks so that
 # large samples stay within a bounded memory footprint.
 
 #' The row-block size above which Gower distances are chunked
 #'
-#' Read from `options(positively.gower_chunk_threshold)`, defaulting to `5000`.
-#' Samples larger than this are processed in row blocks of this size, keeping the
-#' transient allocation to `chunk` by `n` rather than `n` by `n`. Lowering the
-#' option in tests exercises the chunked path on a small sample.
+#' Read `getOption("positively.gower_chunk_threshold", 5000)`. For larger
+#' samples, process distances in blocks of this many rows to limit the size of
+#' the temporary distance matrix to `chunk` by `n` rather than `n` by `n`.
+#' Lowering the option in tests exercises the chunked path on a small sample.
 #'
 #' @return A single integer.
 #' @keywords internal
@@ -62,8 +62,8 @@ gower_total_distance <- function(covariates) {
 #'
 #' The geometric variability is one half the mean of the full Gower distance
 #' matrix, the quantity the WhatIf diagnostics of King and Zeng (2006) use. It
-#' sets the reference radius: an observation counts as supported when an
-#' opposite-group unit lies within `nearby` geometric variabilities.
+#' defines the fixed radius used by `low_support` and `prop_supported`. The
+#' radius used by `frac_nearby` is `nearby` times this value.
 #'
 #' @param total The total Gower distance over all ordered pairs.
 #' @param n The number of observations.
