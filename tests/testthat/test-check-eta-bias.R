@@ -4329,6 +4329,210 @@ test_that("the treatment model never reads the outcome", {
   )
 })
 
+test_that("an exposure formula with a dot reads the covariates past two levels", {
+  local_quiet()
+  skip_if_not_installed("nnet")
+  data <- sim_eta_categorical(n = 300)
+  data$g <- factor(rep_len(c("p", "q", "r"), nrow(data)))
+  for (estimator in c("ipw", "gcomp", "aipw")) {
+    fit <- function(formula) {
+      withr::with_seed(
+        1,
+        check_eta_bias(
+          data,
+          a,
+          y,
+          c(x1, x2, g),
+          estimator = estimator,
+          exposure_formula = formula,
+          n_boot = 5
+        )
+      )
+    }
+    dotted <- fit(a ~ .)
+    named <- fit(a ~ x1 + x2 + g)
+    expect_identical(dotted@results, named@results)
+    expect_identical(dotted@truth, named@truth)
+  }
+})
+
+test_that("a formula that reads a row-aligned vector from its environment is a classed error", {
+  local_quiet()
+  data <- sim_eta_good(n = 200)
+  # A vector outside the data is not resampled with the rows, so every refit
+  # would pair resampled covariates with it in its original order.
+  z <- data$x1
+  expect_snapshot_abort(
+    fit_eta(data, "ipw", exposure_formula = a ~ z + x2, n_boot = 2),
+    class = "positively_formula_error"
+  )
+  expect_error(
+    fit_eta(data, "gcomp", outcome_formula = y ~ a + z + x2, n_boot = 2),
+    class = "positively_formula_error"
+  )
+  continuous <- sim_eta_continuous(n = 200, seed = 1)
+  w <- continuous$x1
+  expect_snapshot_abort(
+    fit_eta(
+      continuous,
+      "ipw",
+      exposure_type = "continuous",
+      msm_formula = ~ a + w,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  skip_if_not_installed("nnet")
+  categorical <- sim_eta_categorical(n = 200)
+  zpos <- abs(categorical$x1)
+  zpos[[3]] <- 0
+  expect_error(
+    fit_eta(
+      categorical,
+      "ipw",
+      exposure_formula = a ~ log(zpos) + x2,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+})
+
+test_that("a formula may read constants from its environment", {
+  local_quiet()
+  data <- sim_eta_good(n = 200)
+  scale_by <- 2
+  constant <- fit_eta(
+    data,
+    "gcomp",
+    outcome_formula = y ~ a + I(scale_by * x1) + x2,
+    n_boot = 5
+  )
+  inline <- fit_eta(
+    data,
+    "gcomp",
+    outcome_formula = y ~ a + I(2 * x1) + x2,
+    n_boot = 5
+  )
+  expect_identical(constant@results, inline@results)
+
+  # The breaks of a cut() are a constant of the working model, however many
+  # there are.
+  continuous <- sim_eta_continuous(n = 200, seed = 1)
+  breaks <- c(-Inf, -1, 0, 1, Inf)
+  from_environment <- fit_eta(
+    continuous,
+    "gcomp",
+    exposure_type = "continuous",
+    msm_formula = ~ cut(a, breaks),
+    n_boot = 5
+  )
+  written_out <- fit_eta(
+    continuous,
+    "gcomp",
+    exposure_type = "continuous",
+    msm_formula = ~ cut(a, c(-Inf, -1, 0, 1, Inf)),
+    n_boot = 5
+  )
+  # The term names spell the call as written, so only the readings are
+  # compared.
+  expect_identical(
+    from_environment@results[-1],
+    written_out@results[-1]
+  )
+})
+
+test_that("a working model supplied as a string is read as a formula", {
+  local_quiet()
+  data <- sim_eta_continuous(n = 200, seed = 1)
+  as_formula <- fit_eta(
+    data,
+    "gcomp",
+    exposure_type = "continuous",
+    msm_formula = ~ a + I(a^2),
+    n_boot = 5
+  )
+  as_string <- fit_eta(
+    data,
+    "gcomp",
+    exposure_type = "continuous",
+    msm_formula = "~ a + I(a^2)",
+    n_boot = 5
+  )
+  expect_identical(as_string@results, as_formula@results)
+  expect_identical(as_string@truth, as_formula@truth)
+})
+
+test_that("an outcome formula must be a two-sided formula", {
+  local_quiet()
+  data <- sim_eta_good(n = 200)
+  expect_snapshot_abort(
+    fit_eta(data, "gcomp", outcome_formula = NA_character_, n_boot = 2),
+    class = "positively_formula_error"
+  )
+  expect_snapshot_abort(
+    fit_eta(
+      data,
+      "gcomp",
+      outcome_formula = c("y ~ a + x1", "y ~ a"),
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  expect_error(
+    fit_eta(data, "gcomp", outcome_formula = 5, n_boot = 2),
+    class = "positively_formula_error"
+  )
+  expect_error(
+    fit_eta(data, "gcomp", outcome_formula = ~ a + x1, n_boot = 2),
+    class = "positively_formula_error"
+  )
+})
+
+test_that("a term with no draws leaves the glance span to the terms with some", {
+  local_quiet()
+  withr::local_seed(31)
+  n <- 120
+  x <- stats::rnorm(n)
+  a3 <- c(rep("u", 60), rep("v", 59), "w")[sample.int(n)]
+  data <- data.frame(a3 = a3, x = x, y = stats::rnorm(n) + x)
+  res <- suppressWarnings(withr::with_seed(
+    1,
+    check_eta_bias(
+      data,
+      a3,
+      y,
+      x,
+      estimator = "ipw",
+      n_boot = 2,
+      truncation_grid = c(0, 0.05)
+    )
+  ))
+  glanced <- generics::glance(res)
+  estimated <- res@results$bias[is.finite(res@results$bias)]
+  expect_identical(glanced$bias_min, min(estimated))
+  expect_identical(glanced$bias_max, max(estimated))
+})
+
+test_that("a span says how many levels have no estimate", {
+  local_quiet()
+  data <- sim_eta_violation(n = 400, seed = 1)
+  swept <- fit_eta(data, "ipw", truncation_grid = c(0, 0.05, 0.1), n_boot = 20)
+  results <- swept@results
+  results$bias[[3]] <- NaN
+  results$bias_to_sd[[3]] <- NaN
+  swept@results <- results
+  expect_match(
+    printed_text(swept),
+    "no estimate at 1 of 3 truncation levels",
+    fixed = TRUE
+  )
+  expect_match(
+    rendered_text(diagnostic_headline(swept)),
+    "no estimate at 1 of 3 truncation levels",
+    fixed = TRUE
+  )
+})
+
 test_that("an outcome formula undefined at observed exposures is a classed error", {
   local_quiet()
   data <- sim_eta_continuous(n = 200, seed = 1)
