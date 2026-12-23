@@ -153,11 +153,12 @@ it was fitted on, the distinct rows of each resample, so a term that
 summarizes a covariate over the rows, such as \code{I(x - mean(x))}, is an
 error there too; on a discrete exposure it is evaluated on its own rows
 and such a term is read as written. A formula without the exposure, such
-as \code{y ~ 1}, implies no effect, and its truth is zero. As
-with \code{exposure_formula}, the formula reads its variables from the
-exposure, \code{.covariates}, and the outcome, and a dot stands for the
-exposure and the covariates. A string is read as a formula, as
-\code{\link[stats:as.formula]{stats::as.formula()}} reads it.}
+as \code{y ~ 1}, implies no effect. Its truth is zero when the working model
+has an intercept; without one, the projection of a constant curve onto
+the exposure terms is generally not zero. As with \code{exposure_formula}, the
+formula reads its variables from the exposure, \code{.covariates}, and the
+outcome, and a dot stands for the exposure and the covariates. A string is
+read as a formula, as \code{\link[stats:as.formula]{stats::as.formula()}} reads it.}
 
 \item{outcome_type}{One of \code{"auto"} (detect from the outcome, the default),
 \code{"continuous"}, or \code{"binary"}.}
@@ -400,10 +401,10 @@ estimator under the fitted mechanism at this sample size, and it does not
 shrink with \code{n_boot}. Petersen et al. (2012) flag an ETA.Bias as large as or
 larger than the estimator's estimated standard error; \code{boot_sd} estimates
 that standard error under the fitted mechanism. For an interval formed as
-the estimate plus or minus a multiple of a
-standard error close to \code{boot_sd}, a bias that is small beside \code{boot_sd}
-barely moves the coverage, while one of comparable size lowers it markedly;
-other interval constructions can respond differently. \code{bias_to_sd} reports
+the estimate plus or minus a multiple of a standard error close to
+\code{boot_sd}, a bias that is small beside \code{boot_sd} barely moves the coverage,
+while one of comparable size lowers it markedly; other interval
+constructions can respond differently. \code{bias_to_sd} reports
 \code{bias / boot_sd} beside the bias.
 
 What a \code{truncation_grid} entry \eqn{g} truncates also follows the exposure
@@ -440,10 +441,10 @@ not use the fitted treatment mechanism, so truncation leaves its estimates
 unchanged across a grid, and its ETA.Bias reflects the finite-sample
 behavior of the refit outcome model, together with, for a continuous
 exposure, the marginal it reads off the drawn exposure. Inverse probability
-weighting divides by the fitted mechanism, so extreme probabilities and heavy
-density ratios can inflate its ETA.Bias and its spread. The augmented estimator
-combines the outcome model with the weights, and it is defined for a
-discrete exposure alone.
+weighting divides by the fitted mechanism, so extreme probabilities and
+heavy density ratios can inflate its ETA.Bias and its spread. The augmented
+estimator combines the outcome model with the weights, and it is defined
+for a discrete exposure alone.
 
 When \code{truncation_grid} is supplied, every grid point reuses one shared set of
 bootstrap draws and nuisance refits, so differences across the grid reflect
