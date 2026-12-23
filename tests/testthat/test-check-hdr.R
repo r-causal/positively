@@ -883,6 +883,7 @@ test_that("a genuine support gap between profiles does not warn", {
 })
 
 test_that("a sequential support gap does not warn on the pooled grid", {
+  skip_on_cran()
   local_quiet()
   # Each wave is judged against its own observed range while the target grid
   # spans the pooled one, so a wave can be left with very few targets of its own.
@@ -1171,6 +1172,7 @@ test_that("the whole tau curve matches the closed-form oracle", {
 # ---- Numeric-grid threshold fallback --------------------------------------
 
 test_that("the numeric-grid cutoff reproduces the closed-form normal curve", {
+  skip_on_cran()
   local_quiet()
   # An estimator with hdr_threshold = NULL forces the numeric-grid fallback; its
   # tau curve must match the default estimator's closed-form cutoff. Comparison

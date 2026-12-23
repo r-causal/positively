@@ -598,6 +598,7 @@ test_that("check_port() stays quiet under good positivity at n = 1000", {
 })
 
 test_that("average flags stay low across seeds under good positivity", {
+  skip_on_cran()
   local_quiet()
   counts <- vapply(
     1:5,
@@ -617,6 +618,7 @@ test_that("average flags stay low across seeds under good positivity", {
 # ---- Direction-only n-scaling ---------------------------------------------
 
 test_that("spurious flags are more common at small n than large n", {
+  skip_on_cran()
   local_quiet()
   mean_flags <- function(n) {
     mean(vapply(
@@ -649,6 +651,7 @@ test_that("a subgroup near 6 percent is gated by alpha", {
 })
 
 test_that("flag counts are non-increasing across an increasing alpha grid", {
+  skip_on_cran()
   local_quiet()
   data <- sim_port_sized(n = 3000, viol_frac = 0.06, seed = 1)
   alphas <- c(0.01, 0.05, 0.10, 0.20)
@@ -674,6 +677,7 @@ test_that("a near-beta subgroup reliably has low support at the looser beta", {
 })
 
 test_that("detection is non-decreasing across an increasing beta grid", {
+  skip_on_cran()
   local_quiet()
   # Descendant suppression means the raw flag count is not monotone in beta, so
   # the monotone signal is detection (any flag), not the count.
@@ -720,6 +724,7 @@ test_that("beta = \"gruber\" resolves to 5 / (sqrt(n) * log(n))", {
 })
 
 test_that("the Gruber bound scales with n", {
+  skip_on_cran()
   local_quiet()
   res4000 <- check_port(
     dgp_good_positivity(n = 4000, seed = 1),
@@ -1207,6 +1212,7 @@ sim_port_nonsyntactic <- function(n = 600, seed = 1) {
 }
 
 test_that("non-syntactic covariate names give the results of syntactic ones", {
+  skip_on_cran()
   local_quiet()
   data <- sim_port_nonsyntactic()
   syntactic <- check_port(data, exposure, c(v_mass, v_log, v_ab, v_lt))

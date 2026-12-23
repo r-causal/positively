@@ -678,6 +678,7 @@ test_that("the matrix and formula paths agree tightly on an aliased design", {
 })
 
 test_that("check_eta_bias() accepts a factor covariate and returns finite estimates", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_factor(seed = 1)
   for (estimator in c("ipw", "gcomp", "aipw")) {
@@ -766,6 +767,7 @@ test_that("the rare-level gcomp bootstrap pins a reference bias, mc_se, and trut
 })
 
 test_that("a rare character level survives the bootstrap for every estimator", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_rare_level(seed = 2, character = TRUE)
   for (estimator in c("gcomp", "ipw", "aipw")) {
@@ -787,6 +789,7 @@ test_that("a rare character level survives the bootstrap for every estimator", {
 })
 
 test_that("a rare level survives the bootstrap under formula overrides", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_rare_level(seed = 2)
   for (estimator in c("gcomp", "ipw", "aipw")) {
@@ -810,6 +813,7 @@ test_that("a rare level survives the bootstrap under formula overrides", {
 })
 
 test_that("a balanced character covariate returns finite estimates", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_character(seed = 1)
   for (estimator in c("gcomp", "ipw", "aipw")) {
@@ -1421,6 +1425,7 @@ test_that("the categorical estimator weights match propensity::wt_ate()", {
 # ---- Statistical behavior -------------------------------------------------
 
 test_that("good overlap leaves every estimator near zero", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_good(n = 1000, seed = 1)
   for (estimator in c("ipw", "gcomp", "aipw")) {
@@ -1460,6 +1465,7 @@ test_that("under violation gcomp stays near zero and ipw is large", {
 })
 
 test_that("truncation tightens ipw bias upward and its spread downward", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_violation(n = 1000, seed = 1)
   grid <- c(0, 0.025, 0.05, 0.1)
@@ -1487,6 +1493,7 @@ test_that("gcomp bias is flat across the truncation grid (internal consistency)"
 })
 
 test_that("ipw bias grows with violation severity", {
+  skip_on_cran()
   local_quiet()
   bias_null <- bias_of(fit_eta(
     sim_eta_good(n = 1000, seed = 1),
@@ -1509,6 +1516,7 @@ test_that("ipw bias grows with violation severity", {
 })
 
 test_that("Monte Carlo error scales as one over root n_boot", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_violation(n = 1000, seed = 1)
   mc_100 <- mc_se_of(fit_eta(data, "ipw", n_boot = 100))
@@ -1522,6 +1530,7 @@ test_that("Monte Carlo error scales as one over root n_boot", {
 })
 
 test_that("binary outcomes run and preserve the estimator ordering", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_binary_outcome(n = 1000, seed = 1)
   ipw <- fit_eta(data, "ipw", outcome_type = "binary", n_boot = 200)
@@ -1534,6 +1543,7 @@ test_that("binary outcomes run and preserve the estimator ordering", {
 })
 
 test_that("truth is a scalar equal to the gcomp estimate near tau", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_violation(n = 1000, tau = 1, seed = 1)
   ipw <- fit_eta(data, "ipw", n_boot = 100)
@@ -1556,6 +1566,7 @@ test_that("truth is a scalar equal to the gcomp estimate near tau", {
 })
 
 test_that("normal and empirical error_dist models agree under violation", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_violation(n = 1000, seed = 1)
   normal <- fit_eta(data, "ipw", error_dist = "normal", n_boot = 200)
@@ -2247,6 +2258,7 @@ test_that("every estimator returns finite categorical estimates", {
 })
 
 test_that("the formula path serves a categorical exposure", {
+  skip_on_cran()
   local_quiet()
   skip_if_not_installed("nnet")
   data <- sim_eta_categorical(n = 300, seed = 1)
@@ -2439,6 +2451,7 @@ test_that("the categorical truncation grid stops at 1 over the level count", {
 })
 
 test_that("a categorical violation leaves gcomp flat and inflates ipw", {
+  skip_on_cran()
   local_quiet()
   skip_if_not_installed("nnet")
   # The reference level is rare wherever either covariate is large, so both
@@ -2757,6 +2770,7 @@ test_that("truth matches the projection computed by numerical integration", {
 })
 
 test_that("ipw is unbiased for the continuous truth when positivity holds", {
+  skip_on_cran()
   local_quiet()
   # The exposure is independent of the covariate, so there is no positivity
   # problem at all, and the logistic outcome model makes the counterfactual mean
@@ -3043,6 +3057,7 @@ test_that("the continuous guard messages are stable", {
 # point t, Cov(A, 1{A > t}) = tau phi((t - mu) / tau). The truth is checked
 # against that rather than against another quadrature rule.
 test_that("the continuous truth is exact for a curve that jumps", {
+  skip_on_cran()
   local_quiet()
   withr::local_seed(42)
   n <- 2000
@@ -3410,6 +3425,7 @@ sim_eta_lognormal <- function(n = 2000, seed = 3) {
 }
 
 test_that("drawn exposures where a term is undefined are left out and reported once", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_lognormal()
   center <- mean(data$a)
@@ -3930,6 +3946,7 @@ test_that("a user outcome formula reads a level a draw never took as undefined",
 })
 
 test_that("an outcome factor level the observed exposure never took is undefined", {
+  skip_on_cran()
   local_quiet()
   withr::local_seed(4)
   n <- 400
@@ -5308,6 +5325,7 @@ test_that("a formula that cannot be evaluated on part of the rows is a classed e
 })
 
 test_that("an outcome model without the exposure has no effect on a continuous exposure, as on a discrete one", {
+  skip_on_cran()
   local_quiet()
   binary <- sim_eta_good(n = 300)
   continuous <- sim_eta_continuous(n = 200, seed = 1)
@@ -6068,6 +6086,7 @@ test_that("the sweep view refuses a single-level multi-term or continuous run", 
 })
 
 test_that("plot() draws the multi-term and continuous views", {
+  skip_on_cran()
   local_quiet()
   local_null_device()
   skip_if_not_installed("nnet")

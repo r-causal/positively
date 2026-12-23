@@ -241,6 +241,7 @@ test_that("glance() reports no single beta when the thresholds vary by time", {
 })
 
 test_that("glance() counts censoring subgroups apart from exposure subgroups", {
+  skip_on_cran()
   local_quiet()
   data <- dgp_longitudinal_binary_censoring(n = 800, seed = 7)
   res <- check_port_seq(
@@ -294,6 +295,7 @@ test_that("glance() counts censoring subgroups apart from exposure subgroups", {
 })
 
 test_that("each subgroup is reported once per time point and row type", {
+  skip_on_cran()
   local_quiet()
   data <- dgp_longitudinal_binary_censoring(n = 800, seed = 7)
   res <- check_port_seq(
@@ -319,6 +321,7 @@ test_that("each subgroup is reported once per time point and row type", {
 })
 
 test_that("summary() reads each low-support count against its own beta", {
+  skip_on_cran()
   local_quiet()
   data <- dgp_longitudinal_binary_censoring(n = 800, seed = 7)
   res <- check_port_seq(
@@ -391,6 +394,7 @@ test_that("summary() takes the censoring threshold from @censoring_beta", {
 })
 
 test_that("check_port_seq() runs on a continuous exposure by categorizing it", {
+  skip_on_cran()
   local_quiet()
   # dgp_longitudinal() carries continuous time-varying exposures. sPoRT
   # categorizes each into n_bins before applying the reading rule, so the run
@@ -453,6 +457,7 @@ test_that("the announced type names the argument check_port_seq() takes", {
 })
 
 test_that("a declared continuous type bins a dose the pooled reading misreads", {
+  skip_on_cran()
   local_quiet()
   data <- dgp_longitudinal_dose()
   res <- check_port_seq(
@@ -680,6 +685,7 @@ test_that("a degenerate pooled exposure is rejected before the declared type", {
 # ---- sPoRT localization ---------------------------------------------------
 
 test_that("flags localize to the time point of the planted violation", {
+  skip_on_cran()
   local_quiet()
   data <- sim_port_seq(n = 3000, seed = 1)
   res <- check_port_seq(data, c(a1, a2, a3), list(c1))
@@ -694,6 +700,7 @@ test_that("flags localize to the time point of the planted violation", {
 # ---- History subsetting guard ---------------------------------------------
 
 test_that("stratified subsetting reveals a violation that naive pooling masks", {
+  skip_on_cran()
   local_quiet()
   data <- sim_port_seq(n = 3000, seed = 1)
 
@@ -715,6 +722,7 @@ test_that("stratified subsetting reveals a violation that naive pooling masks", 
 # ---- Risk-set shrinkage and per-time Gruber beta --------------------------
 
 test_that("the per-time Gruber beta grows as the monotone risk set shrinks", {
+  skip_on_cran()
   local_quiet()
   data <- sim_port_seq(n = 3000, seed = 1)
   res <- check_port_seq(data, c(a1, a2, a3), list(c1), beta = "gruber")
@@ -750,6 +758,7 @@ test_that("sPoRT autoplot renders faceted over time", {
 })
 
 test_that("each facet shows its own resolved beta reference lines", {
+  skip_on_cran()
   local_quiet()
   data <- sim_port_seq(n = 3000, seed = 1)
   res <- check_port_seq(data, c(a1, a2, a3), list(c1), beta = "gruber")
@@ -1093,6 +1102,7 @@ test_that("the planted time-2 subgroup reads as low support", {
 })
 
 test_that("the lag argument changes the conditioning set", {
+  skip_on_cran()
   local_quiet()
   data <- dgp_longitudinal_binary()
 
@@ -1330,6 +1340,7 @@ test_that("pooled exposure type detection skips NA exposures", {
 # way rather than with min(), which is undefined for unordered factors.
 
 test_that("check_port_seq() reads factor-coded binary exposures like integers", {
+  skip_on_cran()
   local_quiet()
   data <- sim_port_seq(n = 3000, seed = 1)
   integer_res <- check_port_seq(data, c(a1, a2, a3), list(c1))
@@ -1366,6 +1377,7 @@ test_that("check_port_seq() reads factor-coded binary exposures like integers", 
 })
 
 test_that("the untreated level is the first factor level, not the sorted label", {
+  skip_on_cran()
   local_quiet()
   data <- sim_port_seq(n = 3000, seed = 1)
 
@@ -1418,6 +1430,7 @@ restore_nonsyntactic <- function(text) {
 }
 
 test_that("non-syntactic names give the results of syntactic ones", {
+  skip_on_cran()
   local_quiet()
   withr::local_seed(3)
   n <- 1500
@@ -1774,6 +1787,7 @@ test_that("the sequential label and headline are stable", {
 })
 
 test_that("diagnostic_headline() states the censoring cut apart from the exposure cut", {
+  skip_on_cran()
   local_quiet()
   # The Gruber bound is sample-size adaptive, and the censoring risk set is not
   # the follower set, so the two sides resolve different per-time thresholds and

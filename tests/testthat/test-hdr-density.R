@@ -280,6 +280,7 @@ implied_normal_coverage <- function(cutoff, sigma) {
 }
 
 test_that("the numeric-grid cutoff keeps its coverage at two grid steps per sd", {
+  skip_on_cran()
   data <- sim_hdr_tight_clusters()
   est <- make_normal_like(with_threshold = FALSE)
   state <- est@fit(exposure ~ l, data)
@@ -295,6 +296,7 @@ test_that("the numeric-grid cutoff keeps its coverage at two grid steps per sd",
 })
 
 test_that("a normal density through the numeric grid reproduces the closed form", {
+  skip_on_cran()
   local_quiet()
   data <- sim_hdr_tight_clusters()
   model <- stats::lm(exposure ~ l, data = data)
@@ -365,6 +367,7 @@ fine_coverage <- function(f, from, to, cutoffs, n = 2e5) {
 }
 
 test_that("the numeric-grid cutoff keeps its coverage for narrow kernel bumps", {
+  skip_on_cran()
   data <- withr::with_seed(1, {
     frame <- data.frame(l = stats::rnorm(60))
     frame$exposure <- frame$l + stats::rnorm(60)
@@ -477,6 +480,7 @@ test_that("the numeric-grid cutoff keeps its coverage on a large sample", {
 })
 
 test_that("a density that reads its rows from its state gives the same cutoffs", {
+  skip_on_cran()
   # The contract evaluates a density over the rows of `newdata`. One that
   # returns a value for every analysis row whatever `newdata` holds is read for
   # the rows asked for.
@@ -563,6 +567,7 @@ test_that("a flat top that differs by one rounding unit keeps the cutoff exact",
 })
 
 test_that("the numeric grid warns when it cannot resolve the conditional density", {
+  skip_on_cran()
   local_quiet()
   # Two hundred observations, each with its own normal bump a fiftieth of
   # a default grid step wide. Resolving every bump takes more grid values than

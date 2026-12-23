@@ -692,6 +692,7 @@ test_that("Gower separates a planted support gap in both directions", {
 })
 
 test_that("frac_nearby falls and gower_min rises as the gap grows", {
+  skip_on_cran()
   local_quiet()
   seps <- c(0, 1, 2, 3)
   stats <- lapply(seps, function(s) {
@@ -742,6 +743,7 @@ test_that("frac_nearby grows with the nearby radius", {
 })
 
 test_that("frac_nearby is stable across n under overlap", {
+  skip_on_cran()
   local_quiet()
   ns <- c(200, 800, 3200)
   fracs <- vapply(
@@ -767,6 +769,7 @@ test_that("frac_nearby is stable across n under overlap", {
 })
 
 test_that("geometric_variability sits in a loose band for Gaussian covariates", {
+  skip_on_cran()
   local_quiet()
   for (p in c(2, 4, 6)) {
     res <- check_extrapolation(
@@ -888,6 +891,7 @@ test_that("hull membership is invariant to a large offset on a Gaussian design",
 })
 
 test_that("the in-hull fraction collapses monotonically with dimension", {
+  skip_on_cran()
   local_quiet()
   skip_if_not_installed("lpSolve")
   ps <- c(2, 3, 5, 15)

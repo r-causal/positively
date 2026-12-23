@@ -179,6 +179,7 @@ test_that("auto detection reaches the same set on a factor covariate", {
 })
 
 test_that("non-syntactic names reach the composed diagnostics as columns", {
+  skip_on_cran()
   local_quiet()
   withr::local_seed(5)
   n <- 400
@@ -1611,6 +1612,7 @@ test_that("autoplot() rejects a name the container does not hold", {
 })
 
 test_that("plot() draws what autoplot() returns and gives back the container", {
+  skip_on_cran()
   local_quiet()
   local_null_device()
   skip_if_not_installed("patchwork")

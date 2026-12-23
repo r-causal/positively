@@ -168,6 +168,7 @@ test_that("the longitudinal data runs through the sequential HDR diagnostic", {
 })
 
 test_that("the longitudinal data runs through the sequential PoRT diagnostic", {
+  skip_on_cran()
   local_quiet()
   expect_no_error(
     check_port_seq(
