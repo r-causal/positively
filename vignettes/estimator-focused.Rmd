@@ -17,18 +17,16 @@ knitr::opts_chunk$set(
 )
 ```
 
-Most positivity diagnostics answer one question: does the assumption hold, and
-where does support run thin? PoRT names the subgroups, effective data points
-measure the support around each intervention, and the extrapolation check
-locates units with no near neighbor in the opposite exposure group. The two
-diagnostics in this vignette answer a different question. They take the
-estimator you intend to use as given, and ask what a positivity violation does
-to that estimator's answer. `check_eta_bias()` estimates the bias a positivity
-violation inflicts on a chosen estimator under the data's own fitted mechanisms,
-and the further bias a truncation rule would add on top of it.
-`check_extrapolation()`, read through the lens of g-computation, shows which
-units force the outcome model to predict outside the region where it was
-trained.
+Most positivity diagnostics describe where support is limited. PoRT names the
+subgroups, effective data points measure the support around each intervention,
+and the extrapolation check locates observations with few neighbors in the
+opposite exposure group. Limited support affects estimators in different ways,
+and the two diagnostics in this vignette look at it from the side of the
+estimator. `check_eta_bias()` estimates the bias of a chosen estimator under the
+treatment and outcome models fitted to the data, with or without truncation.
+`check_extrapolation()` examines the covariate comparisons available for a
+binary exposure, and we use its results to identify where g-computation may
+depend heavily on outcome-model assumptions.
 
 ## Setup
 
@@ -41,7 +39,7 @@ if (requireNamespace("dplyr", quietly = TRUE)) {
 ```
 
 Both examples use `pos_violations`, the simulated dataset described in
-`?pos_violations` and in the getting-started vignette. It carries two planted
+`?pos_violations` and in the getting-started vignette. It contains two known
 problems: a structural violation, where no subject with `region == "b"` and
 `x2 > 1` is ever exposed, and a practical near-violation, where exposure depends
 steeply on `x1`, so the fitted propensity approaches zero in the lower tail of
@@ -52,29 +50,28 @@ simulate small examples of their own.
 ## ETA.Bias: the bias an estimator incurs
 
 `check_eta_bias()` implements the ETA.Bias parametric-bootstrap diagnostic of
-Petersen et al. (2012). The idea is to treat the data's own fitted mechanisms as
-a known truth and measure how a candidate estimator behaves under it.
+Petersen et al. (2012). Positivity is also called the experimental treatment
+assignment (ETA) assumption, which gives the diagnostic its name. It treats the
+treatment and outcome models fitted to the data as a known data-generating
+mechanism and measures how a candidate estimator behaves under it.
 
-The procedure has three parts. First, it fits a propensity model for the
-exposure and an outcome regression on the exposure and covariates. The
-g-computation contrast from the outcome model,
-averaged over the sample, becomes the target `truth`. This target depends on the
-outcome model alone, so it is the same for every estimator and constant across
-truncation levels. Second, it draws bootstrap datasets: each resamples the
-covariate rows, draws a bootstrap exposure from the untruncated fitted
-propensity, and draws a bootstrap outcome from the fitted outcome model. Third,
-it refits both models on each bootstrap dataset and applies the candidate
-estimator, bounding the fitted propensity into the truncation interval where the
-estimator uses it. ETA.Bias is the mean of the bootstrap estimates minus the
-target. Because truncation is a property of the estimator rather than of the
-data-generating mechanism, the bootstrap exposure is always drawn from the
-untruncated propensity, so the diagnostic isolates the bias the estimator plus
-its truncation rule introduce.
+For the binary example, the target `truth` is the average difference between
+the fitted outcome predictions under exposure `1` and exposure `0`, taken over
+the sample. It depends on the fitted outcome model alone, so it is the same for
+every estimator and every truncation level. The bootstrap resamples the
+covariate rows, draws exposures from the fitted untruncated propensity model,
+and draws outcomes from the fitted outcome model. Each built-in estimator then
+refits its models on every simulated dataset, bounding the fitted propensity
+into the truncation interval where the estimator uses it. ETA.Bias is the mean
+of the retained estimates minus `truth`. Truncation is a property of the
+estimator rather than of the data-generating mechanism, so the bootstrap
+exposure is always drawn from the untruncated propensity, and differences
+across truncation levels reflect the truncation rule.
 
-`check_eta_bias()` needs an outcome, which `pos_violations` does not include, so
-`check_positivity()` never runs it and you call it directly. We construct a
-continuous outcome that depends on the exposure and the covariates. Its true
-average treatment effect is one.
+`check_eta_bias()` requires an outcome, so `check_positivity()` never runs it,
+and we call it separately. `pos_violations` has no outcome, so we add a
+simulated continuous outcome that depends on the exposure and the covariates,
+with a true average treatment effect of one.
 
 ```{r outcome}
 set.seed(2025)
@@ -82,24 +79,24 @@ eta_data <- pos_violations |>
   mutate(y = exposure + 2 * x1 + 0.5 * x2 + rnorm(n()))
 ```
 
-We supply the covariates `x1` and `x2`. The steep dependence of the
-exposure on `x1` is the source of the extreme propensities that inverse
-probability weighting reacts to, and the outcome leans on `x1` more heavily than
-on `x2`, so the violation has something to act on. We diagnose the
-inverse-probability-weighting estimator, which divides by the fitted propensity
-and is therefore the estimator most exposed to a positivity violation.
+We use `x1` and `x2` to investigate the practical support problem associated
+with the steep dependence of exposure on `x1`, which produces the extreme
+propensities that inverse probability weighting reacts to. The outcome depends
+on `x1` more heavily than on `x2`, so the uneven support in `x1` can affect the
+estimate. Because this model omits `region`, it does not represent the
+structural subgroup defined by `region` and `x2`, and the bootstrap results
+describe the mechanism fitted with these two covariates. We diagnose the inverse
+probability weighting estimator, which divides by the fitted propensity.
 
-The bootstrap is random, so we set a seed in the chunk. We use `n_boot = 500`
-draws, which takes about half a second with these covariates and the default
-model formulas. The number of draws sets the Monte Carlo standard error attached
-to each estimate, and that error has to be small relative to the bias you are
-trying to read. The bias below is under a tenth of the target, so a few dozen
-draws would leave it buried in Monte Carlo noise.
+We set a seed for reproducibility and use `n_boot = 500`. The Monte Carlo
+standard error of the bias depends on both the spread of the bootstrap estimates
+and the number of retained draws, and it has to be small relative to the bias of
+interest. The bias below is under a tenth of the target, and with only a few
+dozen draws the Monte Carlo standard error would be larger than the bias.
 
-The headline measurement is the untruncated run. With no truncation the
-estimator uses the fitted propensities as they stand, so the reported ETA.Bias
-is the bias the positivity violation itself inflicts on inverse probability
-weighting.
+The first run applies no truncation, so the estimator uses the fitted
+propensities as they stand. It gives a baseline estimate of the bias under the
+fitted mechanism, against which the truncated runs below are compared.
 
 ```{r eta-ipw}
 set.seed(1)
@@ -125,42 +122,42 @@ the bootstrap estimates), and `bias_to_sd` (the bias divided by `boot_sd`).
 
 The two spreads answer different questions. The Monte Carlo standard error is
 the simulation error of the bias estimate, so it says whether `n_boot` draws
-were enough to tell the bias from zero, and it shrinks as `n_boot` grows. The
-bootstrap standard deviation is the spread of the estimator itself under the
-fitted mechanism, its standard error at this sample size, and the bias read
-against it says whether the bias is large enough to matter for inference.
+were enough to distinguish the bias from simulation noise, and it shrinks as
+`n_boot` grows. The bootstrap standard deviation is the spread of the estimator
+under the fitted mechanism at this sample size, and it does not shrink with
+`n_boot`. The bias read against it describes the size of the bias relative to
+the estimator's variability.
 
 ```{r eta-ipw-results}
 print(tidy(eta_ipw), width = Inf)
 ```
 
-The bias is positive and sits about three Monte Carlo standard errors above
-zero, so it is a feature of the fitted mechanism rather than bootstrap noise.
-Read against the estimator's own spread it is small, about a seventh of a
-bootstrap standard deviation, so it would move a confidence interval only a
-little.
-The mechanism is the one the dataset was built to carry. Exposure depends
-steeply on `x1`, so the fitted propensity approaches zero in the lower tail of
-`x1` and one in the upper tail. Weighting by the inverse of those propensities
-represents the two tails unevenly, and because the outcome depends on `x1`, the
-weighted contrast tilts away from the target.
+The estimated bias is positive and about three Monte Carlo standard errors from
+zero, so it is unlikely to be simulation noise alone. It is about a seventh of
+the bootstrap standard deviation, which is small relative to the estimator's
+variability under the fitted mechanism. In the fitted propensity model, exposure
+depends steeply on `x1`, so the fitted propensity approaches zero in the lower
+tail of `x1` and one in the upper tail. Weighting by the inverse of those
+propensities represents the two tails unevenly, and because the outcome depends
+on `x1`, the weighted contrast can move away from the target.
 
 The `type = "bootstrap"` plot shows the distribution of the bootstrap estimates
 with the target truth marked, one facet per truncation level. There is a single
 level here, so there is a single facet. Its spread is the sampling variability
-of the estimator under the fitted mechanism, and the offset between its center
-and the dashed line is the ETA.Bias. The long left tail is the other half of the
-picture: on the occasional draw a propensity lands close enough to zero or one
-that one observation's weight dominates the estimate.
+of the estimator under the fitted mechanism, and the offset between its mean
+and the dashed line is the ETA.Bias. The long left tail shows how a few
+bootstrap estimates can differ substantially from the target. When a subject
+receives an exposure whose fitted probability is very low, that subject receives
+a large weight and can dominate the estimate.
 
 ```{r eta-bootstrap, fig.alt = "A single-facet histogram of bootstrap estimates for the untruncated inverse-probability-weighting estimator, with a tall peak just to the right of a dashed line at the target truth and a long thin left tail reaching below minus two."}
 autoplot(eta_ipw, type = "bootstrap")
 ```
 
-The three estimators respond differently, and running them on the same settings
-makes the contrast concrete. G-computation ignores the propensity altogether.
-The augmented, doubly robust estimator uses it and then corrects with the
-outcome model.
+We compare inverse probability weighting with g-computation and augmented
+inverse probability weighting under the same settings. G-computation does not
+use the propensity. The augmented estimator, which is doubly robust, combines
+the weights with the outcome model.
 
 ```{r eta-comparison, message = FALSE}
 set.seed(1)
@@ -192,22 +189,24 @@ bind_rows(
   select(estimator, bias, mc_se, bias_to_sd)
 ```
 
-G-computation sits within one Monte Carlo standard error of zero, which is what
-it should do: the target truth is itself a g-computation estimate, so the only
-distance between the two is bootstrap noise. The augmented estimator also sits
-within two standard errors of zero, its outcome-model correction absorbing most
-of the weighting bias, and it carries more variance than g-computation does.
-Inverse probability weighting is the estimator the violation reaches, which is
-why we diagnose it here.
+In this simulation, the estimated bias of g-computation is within one Monte
+Carlo standard error of zero. The outcome model here is linear with no
+interaction between the exposure and the covariates, so the refit exposure
+coefficient is unbiased for the target; with a nonlinear outcome model,
+g-computation can have finite-sample bias of its own. The estimated bias of the
+augmented estimator is within two Monte Carlo standard errors of zero, and its
+larger Monte Carlo standard error reflects more variability than g-computation
+in this example. Inverse probability weighting shows the largest estimated bias
+of the three under this fitted mechanism.
 
-The second use of the diagnostic evaluates truncation as a response to the
-violation. Bounding the fitted propensity away from zero and one before the
-estimator divides by it is a common reaction to extreme weights, and it has a
-cost of its own. A vector of lower bounds passed to `truncation_grid` becomes a
-set of truncation levels `c(lower, 1 - lower)`, and every level reuses one
-shared set of bootstrap draws and model refits, so differences across the sweep
-reflect the truncation bound alone. A lower bound of zero applies no truncation,
-so the sweep can carry the untruncated run as its first row.
+The second use of the diagnostic evaluates truncation as a response to limited
+support. Bounding the fitted propensity away from zero and one before the
+estimator divides by it is a common reaction to extreme weights, and it can
+introduce bias of its own. A vector of lower bounds passed to `truncation_grid`
+becomes a set of truncation levels `c(lower, 1 - lower)`, and every level reuses
+one shared set of bootstrap draws and model refits, so differences across the
+sweep reflect the truncation bound alone. A lower bound of zero applies no
+truncation, so the sweep can include the untruncated run as its first row.
 
 ```{r eta-sweep-run, message = FALSE}
 set.seed(1)
@@ -223,24 +222,22 @@ sweep_result <- check_eta_bias(
 print(tidy(sweep_result), width = Inf)
 ```
 
-The first row and the rows below it say different things. The first row is the
-untruncated level, and its bias belongs to the positivity violation. Every row
-below it adds bias that the truncation rule introduces, because the bound
-replaces the extreme fitted propensities that carry the tail observations, and
-those are the observations the weighting relies on to represent the tails of
-`x1`. By the time the lower bound reaches 0.1, the bias the truncation rule has
-introduced is an order of magnitude larger than the violation's own. The Monte
-Carlo standard error moves the other way, shrinking as the bound tightens,
-because bounding the propensity stabilizes the weights. That is the variance
-side of the tradeoff: truncation buys stability and pays for it in bias. The
-`bias_to_sd` column puts the two sides on one scale. The untruncated bias is a
-seventh of a bootstrap standard deviation, while at a lower bound of 0.1 it is
-nearly seven times the estimator's spread, so an interval built around that
-estimator would almost never cover the truth.
+The first row gives the untruncated estimate. In this example, tighter bounds
+increase the estimated bias, because the bound replaces the extreme fitted
+propensities of the tail observations, which the weighting relies on to
+represent the tails of `x1`. At a lower bound of 0.1, the estimated bias is
+about ten times the untruncated one. The bootstrap standard deviation moves the
+other way, falling from about 0.61 to about 0.13 as the bound tightens, because
+bounding the propensity stabilizes the weights. The `bias_to_sd` column puts the
+two on one scale: the untruncated bias is about a seventh of a bootstrap
+standard deviation, while at a lower bound of 0.1 it is nearly seven. An
+interval extending two bootstrap standard deviations either side of the
+estimate would then almost never contain the target.
 
 The `type = "sweep"` plot shows ETA.Bias against the truncation lower bound with
-a band of plus or minus two Monte Carlo standard errors. The dashed line at zero
-marks the bias a positivity-robust estimator would achieve.
+a band extending two Monte Carlo standard errors in each direction. The band
+describes the simulation uncertainty of the bias estimate, not the spread of the
+estimator. The dashed line marks zero bias.
 
 ```{r eta-sweep, fig.alt = "ETA.Bias plotted against the truncation lower bound for the inverse-probability-weighting estimator, rising from just above zero at no truncation to about nine tenths at a lower bound of one tenth, with a two Monte Carlo standard error band that narrows as the bound tightens."}
 autoplot(sweep_result, type = "sweep")
@@ -249,9 +246,9 @@ autoplot(sweep_result, type = "sweep")
 ### A categorical exposure, term by term
 
 A binary exposure has one contrast to report. A categorical exposure has one per
-non-reference level, and a positivity violation seldom reaches them equally. The
-example below plants three doses whose top level is nearly unreachable in the
-lower tail of `x1`, while the middle level is well supported everywhere.
+non-reference level, and limited support need not affect them equally. The
+simulation below makes the high dose particularly unlikely at low values of
+`x1`. We examine the `low - none` and `high - none` contrasts separately.
 
 ```{r dose-data}
 set.seed(2025)
@@ -279,9 +276,10 @@ dose_data <- tibble(
 count(dose_data, dose)
 ```
 
-Past two levels the treatment mechanism is a multinomial logit, fitted with the
-nnet package and refit on every bootstrap draw. The chunks in this section are
-gated on nnet being installed, so the vignette builds either way.
+For an exposure with more than two levels, the diagnostic fits multinomial
+logistic regression with the optional nnet package and refits it on every
+bootstrap draw. The chunks in this section run only when nnet is installed, so
+the vignette builds either way.
 
 ```{r dose-ipw, eval = requireNamespace("dplyr", quietly = TRUE) && requireNamespace("nnet", quietly = TRUE)}
 set.seed(1)
@@ -296,16 +294,15 @@ dose_ipw <- check_eta_bias(
 print(tidy(dose_ipw), width = Inf)
 ```
 
-There is one row per non-reference level, and the two rows read differently.
-The `low - none` contrast is within one Monte Carlo standard error of zero: both
-levels are observed across the range of `x1`, so weighting has support to work
-with. The `high - none` contrast is biased upward by about five Monte Carlo
-standard errors, which is the planted violation showing up in the only estimand
-it touches. Reporting a single number for the whole exposure would have averaged
-the two together and understated the problem.
+There is one row per non-reference level. The estimated bias for `low - none`
+is within one Monte Carlo standard error of zero. For `high - none`, it is
+positive and about five Monte Carlo standard errors from zero. The
+contrast-specific results show that the two estimates differ in their
+sensitivity to the fitted treatment mechanism, a difference a single summary for
+the whole exposure would hide.
 
-`truncation_upper` is missing on both rows because truncation past two levels
-applies no upper bound. The paragraph on truncation below unpacks that.
+`truncation_upper` is missing on both rows because truncation for more than two
+levels applies no upper bound. The paragraph on truncation below explains why.
 
 G-computation, which never divides by the fitted probabilities, sits within two
 Monte Carlo standard errors of zero on both terms.
@@ -338,19 +335,20 @@ autoplot(dose_ipw, type = "bootstrap")
 ```
 
 Both terms are contrasts against a reference level, `none` here, which is the
-first factor level unless `reference_level` names another. The reference is a
-choice of parameterization rather than of estimand: the fitted mechanisms and
-the bootstrap draws do not change with it, only which differences are reported.
+first factor level unless `reference_level` names another. Changing the
+reference changes the reported contrasts, while the fitted treatment and outcome
+models stay the same.
 
-Truncation changes shape along with the estimand. With two levels the fitted
+Truncation also depends on the number of levels. With two levels the fitted
 propensity has one free coordinate, so a grid entry `g` bounds it into
 `c(g, 1 - g)`. With more levels each row of fitted probabilities is a point on a
-simplex, and a grid entry raises every coordinate below `g` up to `g` and
-renormalizes the row to sum to one, matching `propensity::ps_trunc()`. Pinning
-every level away from zero already bounds every weight denominator, so there is
-no upper bound to apply, which is why `truncation_upper` is missing. A grid
-entry has to sit below `1 / k` for an exposure with `k` levels, since `k`
-coordinates pinned at `1 / k` already fill the simplex.
+simplex, and a grid entry raises every probability below `g` up to `g` and then
+renormalizes the row to sum to one, matching `propensity::ps_trunc()`. The
+renormalization can leave the raised probabilities somewhat below `g`, but they
+stay bounded away from zero, so every weight denominator is too, and the
+function applies and reports no upper bound. A grid entry has to sit below
+`1 / k` for an exposure with `k` levels, since `k` probabilities raised to
+`1 / k` already fill the simplex.
 
 ```{r dose-sweep, eval = requireNamespace("dplyr", quietly = TRUE) && requireNamespace("nnet", quietly = TRUE), message = FALSE}
 set.seed(1)
@@ -366,11 +364,10 @@ dose_sweep <- check_eta_bias(
 print(tidy(dose_sweep), width = Inf)
 ```
 
-The rows walk the sweep once per term. The `high - none` bias more than
-quadruples across the grid while the `low - none` bias stays under a tenth, so
-the truncation rule charges almost all of its bias to the contrast that was
-already the weakest. The Monte Carlo standard error falls on both terms, the
-variance side of the same tradeoff the binary sweep showed.
+The rows run through the sweep once per term. Across the grid, the estimated
+bias for `high - none` more than quadruples, while the absolute bias for
+`low - none` remains below 0.1. The bootstrap standard deviation falls on both
+terms as the bound tightens, as it did in the binary sweep.
 
 ```{r dose-sweep-plot, eval = requireNamespace("dplyr", quietly = TRUE) && requireNamespace("nnet", quietly = TRUE), fig.alt = "ETA.Bias against the truncation lower bound with one line per contrast. The high versus none line rises steeply from about three tenths to about one and a third, while the low versus none line stays close to zero across the whole grid."}
 autoplot(dose_sweep, type = "sweep")
@@ -378,18 +375,17 @@ autoplot(dose_sweep, type = "sweep")
 
 ### A continuous exposure and its working model
 
-A continuous exposure has no levels to contrast, so the estimand is the
-coefficient set of a marginal structural model. `msm_formula` sets that working
-model, and the default is linear in the exposure. The weights differ too:
-inverse probability weighting for a continuous exposure divides by a density
-rather than by a probability, weighting each observation by the stabilized
-density ratio, the marginal density of the exposure over its conditional density
-given the covariates.
+For a continuous exposure, `check_eta_bias()` defines the estimand with a
+marginal structural working model, set by `msm_formula`. The default is linear
+in the exposure and reports its slope. Inverse probability weighting for a
+continuous exposure divides by a density rather than by a probability,
+weighting each observation by the stabilized density ratio: the marginal
+density of the exposure over its conditional density given the covariates.
 
-That ratio is what a sharp treatment mechanism makes explosive. The example
-plants one: `x1` explains nine tenths of the variance in the dose, so the
-conditional density is far tighter than the marginal and the few observations
-whose dose is unusual for their covariates carry enormous weight.
+When the conditional distribution is narrow, observations with unusual doses for
+their covariates can receive very large weights. In the simulation below, `x1`
+explains about 90% of the variance in the dose, so the conditional density is
+far narrower than the marginal.
 
 ```{r infusion-data}
 set.seed(2025)
@@ -422,17 +418,18 @@ The term is named `dose`, the one non-intercept coefficient of the default
 working model, and the truth is that coefficient under the observed fit: the
 counterfactual mean outcome curve is projected onto the working model by least
 squares, weighting each dose by the normal density with the mean and variance of
-the observed dose. That normal law is the marginal the stabilized weight
-reweights the data to, so the truth is the target the weighting estimator aims
-at. The outcome model here is linear in the dose, so the projection returns its
-dose coefficient whatever the weighting.
+the observed dose. That normal distribution is the marginal the uncapped
+stabilized weight reweights the data to, so the truth is the target the
+weighting estimator aims at. The outcome model here is linear in the dose, so
+the projection returns its dose coefficient whatever the weighting.
 
-The note above the printout says the weights themselves are the problem. A
-stabilized normal density ratio has a finite variance only while the marginal
-variance of the exposure stays below twice its conditional variance, and `x1`
-explains nine tenths of the dose. The bias is more than three quarters of the
-truth, which is what a mechanism this sharp does to a density-ratio weight.
-G-computation, reading the same fitted outcome model, sits on zero.
+The note above the printout concerns the weights. A stabilized normal density
+ratio has a finite second moment only while the marginal variance of the
+exposure stays below twice its conditional variance, and the fitted model meets
+the diagnostic's criterion for an infinite second moment of the uncapped
+weights. The estimated weighting bias is more than three quarters of the
+target, while the estimated g-computation bias, under the same fitted outcome
+model, is close to zero.
 
 ```{r infusion-gcomp, message = FALSE}
 set.seed(1)
@@ -447,15 +444,14 @@ infusion_gcomp <- check_eta_bias(
 print(tidy(infusion_gcomp), width = Inf)
 ```
 
-The Monte Carlo standard error beside the weighting estimate rests on the
-bootstrap estimates having a finite variance, which a weight with no finite
-variance does not promise. In this regime the uncapped reading settles slowly
-as `n_boot` grows, and its standard error can understate how far it has left
-to move, so it is worth repeating at a larger `n_boot` or another seed before
-reading its second decimal. A gentler mechanism shows the other side of the
-threshold. Here `x1` explains about a quarter of the variance in the dose, the
-marginal variance stays below twice the conditional one, and the only message
-is the type detection.
+The Monte Carlo standard error beside the weighting estimate assumes the
+bootstrap estimates have a finite variance, which weights with an infinite
+second moment do not guarantee. Extreme weights can make the simulation
+summaries unstable, so compare results across seeds and larger values of
+`n_boot` before interpreting small numerical differences. A gentler mechanism
+shows the other side of the threshold. Here `x1` explains about a quarter of the
+variance in the dose, the marginal variance stays below twice the conditional
+one, and the only message is the type detection.
 
 ```{r infusion-moderate}
 set.seed(2026)
@@ -477,23 +473,21 @@ moderate_ipw <- check_eta_bias(
 print(tidy(moderate_ipw), width = Inf)
 ```
 
-The bias is now about a tenth of the truth and about half a bootstrap standard
-deviation. A weighting estimator still pays a finite-sample price for
-confounding this strong, but the price is a fraction of its own spread rather
-than several multiples of it.
+The estimated bias is now about a tenth of the target and about half a
+bootstrap standard deviation. The weighting estimator still has some
+finite-sample bias under this fitted mechanism, but it is a fraction of the
+estimator's spread rather than several multiples of it.
 
-Because the working model defines the estimand rather than approximating one,
-two analyses of these data that set different `msm_formula` values are aimed at
-different targets and will report different biases. That is a property of the
-estimand and not an inconsistency: the number reported is the bias of estimating
-the working model the analysis actually uses, so it is worth reading beside the
-formula that produced it.
+The working model helps define the continuous-exposure estimand. Changing
+`msm_formula` can change the target and the estimated bias, so report the
+estimated bias with the working model that produced it.
 
-Truncation is the third thing that changes with the type. There is no
-probability to bound, so a grid entry `g` caps the stabilized weight at its
-`1 - g` quantile, read once from the observed fit and held fixed across the
-bootstrap draws. The augmented estimator is unavailable here, and
-`truncation` and `reference_level` are errors rather than silent no-ops.
+Truncation also differs for a continuous exposure. There is no probability to
+bound, so a positive grid entry `g` caps the stabilized weight at the `1 - g`
+quantile of the weights under the observed fit, held fixed across the bootstrap
+draws, and an entry of zero applies no cap. The augmented estimator is
+unavailable for a continuous exposure, and `truncation` and `reference_level`
+are errors rather than being ignored.
 
 ```{r infusion-sweep, message = FALSE}
 set.seed(1)
@@ -512,39 +506,37 @@ print(tidy(infusion_sweep), width = Inf)
 `truncation_lower` is missing at every level, since there is no lower cap to
 place on a density ratio, and `truncation_upper` holds the cap itself: infinite
 where no truncation was applied, then the weight at each requested quantile. The
-caps say how concentrated the ratio is, falling from about seven at the 0.99
-quantile of the weights to under one at the 0.9 quantile. The bias says that
-capping does not rescue the estimator. It grows slightly as the cap tightens
-while the Monte Carlo standard error falls by a factor of four, so truncation
-buys stability around an answer that is wrong by most of the target either way.
-In bootstrap standard deviations the bias climbs from about three and a half at
-no truncation to about eighteen at the tightest cap.
+caps show how concentrated the ratio is, falling from about seven at the 0.99
+quantile of the weights to under one at the 0.9 quantile. In this example, the
+estimated bias remains large across all truncation settings, rising from about
+0.85 to about 1.07 as the cap tightens, while the bootstrap standard deviation
+falls by a factor of four. In bootstrap standard deviations the bias rises from
+about 3.5 without truncation to about 18 at the tightest cap.
 
-```{r infusion-sweep-plot, fig.alt = "ETA.Bias against the weight cap quantile for a continuous exposure, a single line rising gently from about eight tenths at no truncation to about one and a tenth at a cap quantile of one tenth, well above the dashed line at zero."}
+```{r infusion-sweep-plot, fig.alt = "ETA.Bias against the upper-tail probability above the weight cap for a continuous exposure, a single line rising from about 0.8 without truncation to about 1.1 when the weights are capped at their 90th percentile, well above the dashed line at zero."}
 autoplot(infusion_sweep, type = "sweep")
 ```
 
-ETA.Bias captures the positivity, truncation, and sparsity component of bias and
-excludes model-misspecification bias by construction. It reports a diagnostic
-for a fitted mechanism and does not correct the estimate.
+ETA.Bias describes estimator behavior under the fitted data-generating
+mechanism. It does not estimate the discrepancy between that mechanism and the
+true data-generating process, and it does not correct the estimate.
 
 ## Extrapolation as the g-computation view of positivity
 
-G-computation predicts the outcome under each exposure value for every unit and
-averages the contrast. It never divides by the propensity, so it does not
-produce the extreme weights that a positivity violation creates for inverse
-probability weighting. The violation does not disappear, though. It changes
-form. Where one exposure group has no member near a unit's covariate profile,
-g-computation must predict that unit's outcome under the missing exposure by
-extrapolating the model beyond the data it was trained on. Under g-computation
-the positivity problem becomes an extrapolation problem, and
-`check_extrapolation()` measures it directly.
+G-computation predicts each observation's outcome under both exposure levels and
+averages the predicted contrasts. It never divides by the propensity, so it does
+not produce the extreme weights that limited support creates for inverse
+probability weighting. Limited support still matters. Where the opposite
+exposure group has few observations near a covariate profile, the prediction
+under the opposite exposure may be particularly sensitive to the outcome model.
+`check_extrapolation()` measures local support with distances and evaluates
+geometric extrapolation with the convex hull.
 
 `check_extrapolation()` implements the extrapolation diagnostics of King and Zeng
-(2006). For every observation it measures how well the opposite exposure group
-covers that unit's position in covariate space, using Gower distances that
-handle numeric and categorical covariates together. We pass all three
-covariates, including the factor `region`.
+(2006). For every observation it measures how close the opposite exposure group
+comes to that observation in covariate space, using Gower distances that handle
+numeric and categorical covariates together. We pass all three covariates,
+including the factor `region`.
 
 ```{r extrapolation}
 extrapolation <- check_extrapolation(
@@ -559,66 +551,70 @@ The Gower distance between two rows is the mean over covariates of a
 per-covariate distance: for a numeric covariate, the absolute difference divided
 by the pooled sample range; for a factor, one when the categories differ and
 zero when they agree. Distances lie in `[0, 1]`. The geometric variability is
-one half the mean of the full distance matrix and sets the reference radius: an
-observation counts an opposite-group unit as nearby when their Gower distance is
-within one geometric variability, controlled by the `nearby` multiplier.
+half the mean of the full Gower distance matrix. `frac_nearby` uses a radius of
+`nearby` times this value, with `nearby = 1` by default. The `low_support` flag
+and the `prop_supported` summary always use one geometric variability.
 
-Three per-unit statistics are reported: `gower_min`, the distance to the nearest
-opposite-group unit; `gower_mean`, the mean distance to the opposite group; and
-`frac_nearby`, the fraction of the opposite group within the reference radius.
+Three per-observation statistics are reported: `gower_min`, the distance to the
+nearest opposite-group observation; `gower_mean`, the mean distance to the
+opposite group; and `frac_nearby`, the fraction of the opposite group within the
+`frac_nearby` radius.
 
 ```{r extrapolation-results}
 tidy(extrapolation)
 ```
 
-The units with the lowest `frac_nearby` sit in the covariate tails and in the
-structural subgroup, the same regions PoRT reports. The `type = "distribution"`
-plot shows the distribution of `frac_nearby` within each exposure group. Most
-units carry a third to a half of the opposite group nearby, and the thin left
-tail is the handful with almost none, whose g-computation prediction under the
-missing exposure rests on extrapolation.
+The getting-started vignette traces these results to the known problems: the
+observations with the least nearby support are in the tails of `x1`, and the
+structural subgroup has fewer opposite-group neighbors than observations
+elsewhere. The `type = "distribution"` plot shows the distribution of
+`frac_nearby` within each exposure group. Nearly three quarters of observations have between a fifth
+and a half of the opposite group nearby, and a thin left tail has almost none.
+For those observations, the g-computation prediction under the opposite exposure
+rests on few nearby comparisons and depends more on the outcome model.
 
 ```{r extrapolation-distribution, fig.alt = "Histograms of the fraction of nearby opposite-group units, faceted by exposure group, each rising from a thin left tail near zero to a peak around four tenths."}
 autoplot(extrapolation, type = "distribution")
 ```
 
-The convex-hull test is the sharper statement of the same idea. It asks whether
-each observation lies inside the convex hull of the opposite group, solved as a
-linear-programming feasibility problem on the numeric covariates. A unit outside
-the opposite group's hull cannot be written as a weighted average of
-opposite-group units, so any g-computation prediction for it under the missing
-exposure is extrapolation by construction. The test runs automatically when
-there are at most ten numeric covariates and the lpSolve package is
-installed; lpSolve is a suggested dependency, so install it to enable the
-hull test. `summary()` aggregates the results by exposure group, reporting the
-fraction of each group inside the opposite group's hull.
+The convex-hull test asks whether each observation lies inside the convex hull
+of the opposite group, solved as a linear-programming feasibility problem. It
+uses only the numeric covariates, `x1` and `x2` here. A profile outside the
+opposite group's hull cannot be expressed as a weighted average of that group's
+numeric profiles using nonnegative weights that sum to one, so a prediction for
+it under the opposite exposure is extrapolation in the sense of King and Zeng
+(2006). Because `region` is excluded, the hull test cannot directly assess the
+full structural rule. The test runs automatically when there are one to ten
+numeric covariates and the optional lpSolve package is installed. If lpSolve is
+unavailable, `in_hull` is `NA` and the hull plot cannot be drawn. `summary()`
+aggregates the results by exposure group, reporting the proportion of each
+group inside the opposite group's hull.
 
 ```{r extrapolation-summary}
 summary(extrapolation)
 ```
 
-The `type = "hull"` plot shows how many units of each group fall inside the
-opposite group's hull. The units outside it are the ones that require
-extrapolation, and they include the structural subgroup that is never exposed.
+When the convex-hull test runs, the `type = "hull"` plot shows how many
+observations of each group fall inside the opposite group's hull.
 
-```{r extrapolation-hull, fig.alt = "Stacked bars per exposure group showing the share of units inside versus outside the opposite group's convex hull."}
+```{r extrapolation-hull, eval = requireNamespace("dplyr", quietly = TRUE) && requireNamespace("lpSolve", quietly = TRUE), fig.alt = "Stacked bars per exposure group showing the share of units inside versus outside the opposite group's convex hull."}
 autoplot(extrapolation, type = "hull")
 ```
 
-Read together, the two diagnostics describe the same positivity violation from
-the estimator's side. ETA.Bias puts a number on what the violation costs the
-inverse-probability-weighting estimator, and on what truncating the weights
-would cost on top of that, and the extrapolation check shows the g-computation
-estimator leaning on model predictions for the units in the tails and the
-structural subgroup.
+The two analyses provide complementary information about sensitivity to
+limited support. The ETA.Bias analysis estimates weighting bias, with and
+without truncation, under models fitted with `x1` and `x2`. The extrapolation
+analysis also includes `region` in the Gower distances and uses `x1` and `x2`
+for the convex hull, and it shows where g-computation relies most on
+outcome-model predictions.
 
 ## Where to go next
 
-The getting-started vignette, *Getting started with positively*, covers
-`check_positivity()` end to end and the diagnostics that answer whether
-positivity holds. The vignette *Density ratios and modified treatment policies*
-covers `check_density_ratios()`, the diagnostic for stochastic and modified
-treatment policies, with hand-built ratios and with a fitted longitudinal model.
+`vignette("positively")` introduces `check_positivity()` and the default
+diagnostics for identifying regions of limited support.
+`vignette("density-ratios")` covers `check_density_ratios()`, the diagnostic for
+stochastic and modified treatment policies, with hand-built ratios and with a
+fitted longitudinal model.
 
 ## References
 
