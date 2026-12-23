@@ -1165,6 +1165,92 @@ test_that("descriptions collapse chained conditions to the binding bounds", {
   expect_true(all(counts["upper", ] <= 1))
 })
 
+# ---- Reported rules ------------------------------------------------------
+
+# The number of rows of `data` a reported description selects. A description is
+# a conjunction of `variable operator value` conditions over syntactic names,
+# where `=` lists the retained factor levels separated by commas.
+count_description_rows <- function(description, data) {
+  if (identical(description, "(overall)")) {
+    return(nrow(data))
+  }
+  conditions <- strsplit(description, " & ", fixed = TRUE)[[1]]
+  keep <- rep(TRUE, nrow(data))
+  for (condition in conditions) {
+    parts <- regmatches(
+      condition,
+      regexec("^([A-Za-z.][A-Za-z0-9._]*)(>=|<|=)(.*)$", condition)
+    )[[1]]
+    values <- data[[parts[[2]]]]
+    keep <- keep &
+      switch(
+        parts[[3]],
+        ">=" = values >= as.numeric(parts[[4]]),
+        "<" = values < as.numeric(parts[[4]]),
+        "=" = as.character(values) %in% strsplit(parts[[4]], ",")[[1]]
+      )
+  }
+  sum(keep)
+}
+
+# Income-like covariates whose split points need more than four significant
+# digits to separate the rows on either side of them.
+sim_port_large_valued <- function(n = 1000, seed = 1) {
+  withr::local_seed(seed)
+  income <- stats::rlnorm(n, log(60000), 0.6)
+  savings <- stats::rlnorm(n, log(250000), 0.8)
+  ps <- ifelse(income > 120000, 0.02, ifelse(savings < 80000, 0.97, 0.5))
+  tibble::tibble(
+    exposure = stats::rbinom(n, 1L, ps),
+    income = income,
+    savings = savings
+  )
+}
+
+test_that("each description selects exactly the rows it reports", {
+  local_quiet()
+  # Several seeds, since whether four digits suffice depends on how close the
+  # nearest observations sit to each split point.
+  for (seed in 1:3) {
+    data <- sim_port_large_valued(seed = seed)
+    res <- check_port(data, exposure, c(income, savings))
+    selected <- vapply(
+      res@results$description,
+      count_description_rows,
+      integer(1),
+      data = data,
+      USE.NAMES = FALSE
+    )
+    expect_identical(selected, res@results$n)
+  }
+})
+
+# ---- Reported subgroups are distinct ---------------------------------------
+
+test_that("each subgroup is reported once however many trees reach it", {
+  local_quiet()
+  withr::local_seed(11)
+  n <- 500
+  data <- tibble::tibble(
+    x1 = stats::rnorm(n),
+    x2 = stats::rnorm(n),
+    x3 = stats::rnorm(n)
+  )
+  data$exposure <- stats::rbinom(n, 1L, ifelse(data$x1 > 1, 0.02, 0.5))
+  res <- check_port(data, exposure, c(x1, x2, x3), gamma = 2)
+
+  # At the second step a pair tree whose path splits on one covariate alone can
+  # repeat a leaf of that covariate's own tree, and a tree that makes no split
+  # reports the whole sample again; neither is a new subgroup.
+  results <- tidy(res)
+  expect_identical(
+    anyDuplicated(results[c("exposure_level", "description")]),
+    0L
+  )
+  expect_identical(glance(res)$n_subgroups, nrow(results))
+  expect_identical(nrow(port_plot_data(res)), nrow(results))
+})
+
 test_that("numeric beta of 0.5 or more is rejected", {
   local_quiet()
   data <- dgp_good_positivity(n = 200, seed = 1)

@@ -435,6 +435,24 @@ test_that("the threshold agrees with statistic_thresholds()", {
   )
 })
 
+test_that("an upper-tail subgroup carries the threshold it crossed", {
+  local_quiet()
+  # w == "c" is always treated and w == "b" never is, so one subgroup is flagged
+  # on each tail of the reading rule.
+  withr::local_seed(1)
+  n <- 3000
+  w <- factor(sample(c("a", "b", "c"), n, replace = TRUE))
+  ps <- c(a = 0.5, b = 0, c = 1)[as.character(w)]
+  data <- tibble::tibble(exposure = stats::rbinom(n, 1L, ps), w = w)
+  found <- sniff_violations(check_port(data, exposure, w))
+
+  upper <- found$value > 0.5
+  expect_gt(sum(upper), 0L)
+  expect_gt(sum(!upper), 0L)
+  expect_setequal(found$threshold[upper], 0.95)
+  expect_setequal(found$threshold[!upper], 0.05)
+})
+
 test_that("a sequential run contributes its censoring subgroups", {
   local_quiet()
   res <- port_censoring_finding()

@@ -293,6 +293,31 @@ test_that("glance() counts censoring subgroups apart from exposure subgroups", {
   expect_gt(glanced$n_low_support, 0L)
 })
 
+test_that("each subgroup is reported once per time point and row type", {
+  local_quiet()
+  data <- dgp_longitudinal_binary_censoring(n = 800, seed = 7)
+  res <- check_port_seq(
+    data,
+    c(a1, a2, a3),
+    list(l0, l1, l2),
+    .censoring = c(c1, c2, c3)
+  )
+  results <- generics::tidy(res)
+  glanced <- generics::glance(res)
+
+  # Trees that make no split each report the whole risk set as "(overall)", and
+  # a pair tree can repeat a single-covariate leaf; each is one subgroup.
+  expect_identical(
+    anyDuplicated(results[c("time", "type", "exposure_level", "description")]),
+    0L
+  )
+  expect_identical(
+    glanced$n_subgroups + glanced$n_censoring_subgroups,
+    nrow(results)
+  )
+  expect_identical(nrow(port_plot_data(res)), nrow(results))
+})
+
 test_that("summary() reads each low-support count against its own beta", {
   local_quiet()
   data <- dgp_longitudinal_binary_censoring(n = 800, seed = 7)
