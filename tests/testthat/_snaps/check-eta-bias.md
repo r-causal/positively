@@ -378,8 +378,8 @@
         no_such_variable_anywhere, n_boot = 2)
     Condition
       Error in `check_eta_bias()`:
-      ! `msm_formula` must read its variables from the columns the model is fitted on.
-      x `~a + no_such_variable_anywhere` could not be evaluated on those columns.
+      ! `msm_formula` must be a working model of the observed exposure.
+      x `~a + no_such_variable_anywhere` could not be evaluated on it.
       i The working model is a function of the exposure alone, so it reads no other column.
       Caused by error:
       ! object 'no_such_variable_anywhere' not found
@@ -509,7 +509,7 @@
     Condition
       Error in `check_eta_bias()`:
       ! `exposure_formula` must read its variables from the columns the model is fitted on.
-      x In `a ~ z + x2`, `z` does not follow the rows of the data, so it reads values from outside those columns or from the order of the rows.
+      x In `a ~ z + x2`, `z` does not follow the rows of the data, so it reads values from outside those columns, from the order of the rows, or at random.
       i Each bootstrap draw resamples the rows of the data, and values from outside them would not be resampled with them.
       i Add a vector of one value per row to `.covariates` and refer to it by its column name.
 
@@ -521,7 +521,7 @@
     Condition
       Error in `check_eta_bias()`:
       ! `msm_formula` must read its variables from the columns the model is fitted on.
-      x In `~a + w`, `w` does not follow the rows of the data, so it reads values from outside those columns or from the order of the rows.
+      x In `~a + w`, `w` does not follow the rows of the data, so it reads values from outside those columns, from the order of the rows, or at random.
       i Each bootstrap draw resamples the rows of the data, and values from outside them would not be resampled with them.
       i The working model is a function of the exposure alone, so it reads no other column.
 
@@ -550,7 +550,7 @@
     Condition
       Error in `check_eta_bias()`:
       ! `exposure_formula` must read its variables from the columns the model is fitted on.
-      x In `a ~ head(zl, 200) + x2`, `head(zl, 200)` does not follow the rows of the data, so it reads values from outside those columns or from the order of the rows.
+      x In `a ~ head(zl, 200) + x2`, `head(zl, 200)` does not follow the rows of the data, so it reads values from outside those columns, from the order of the rows, or at random.
       i Each bootstrap draw resamples the rows of the data, and values from outside them would not be resampled with them.
       i Add a vector of one value per row to `.covariates` and refer to it by its column name.
 
@@ -560,8 +560,8 @@
       fit_eta(data, "ipw", exposure_formula = a ~ short + x2, n_boot = 2)
     Condition
       Error in `check_eta_bias()`:
-      ! `exposure_formula` must read its variables from the columns the model is fitted on.
-      x `a ~ short + x2` could not be evaluated on those columns.
+      ! `exposure_formula` could not be evaluated on the columns the model is fitted on.
+      x Evaluating `a ~ short + x2` on them raised the error below.
       i Add a vector of one value per row to `.covariates` and refer to it by its column name.
       Caused by error in `model.frame.default()`:
       ! variable lengths differ (found for 'short')
@@ -576,6 +576,42 @@
       ! `msm_formula` must be a one-sided formula, or a string that reads as one.
       x Found a character vector of length 2.
       i The working model's response is the counterfactual mean outcome, which the diagnostic supplies, so it is written as `~ terms`.
+
+# a formula that fails on the columns keeps its own error
+
+    Code
+      fit_eta(data, "ipw", exposure_formula = a ~ poly(x1, 400) + x2, n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `exposure_formula` could not be evaluated on the columns the model is fitted on.
+      x Evaluating `a ~ poly(x1, 400) + x2` on them raised the error below.
+      Caused by error in `poly()`:
+      ! 'degree' must be less than number of unique points
+
+---
+
+    Code
+      fit_eta(continuous, "gcomp", exposure_type = "continuous", msm_formula = ~
+        relevel(factor(a > 0), "nope"), n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `msm_formula` must be a working model of the observed exposure.
+      x `~relevel(factor(a > 0), "nope")` could not be evaluated on it.
+      Caused by error in `relevel.factor()`:
+      ! 'ref' must be an existing level
+
+# a formula that fails only on reordered rows is named as a whole
+
+    Code
+      fit_eta(data, "ipw", exposure_formula = a ~ in_order(x1) + x2, n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `exposure_formula` must read its variables from the columns the model is fitted on.
+      x `a ~ in_order(x1) + x2` could be evaluated on the rows of the data in order but not on the same rows reordered, so it reads values from outside those columns or from the order of the rows.
+      i Each bootstrap draw resamples the rows of the data, and values from outside them would not be resampled with them.
+      i Add a vector of one value per row to `.covariates` and refer to it by its column name.
+      Caused by error in `in_order()`:
+      ! the rows are out of order
 
 # an outcome formula undefined at observed exposures is a classed error
 

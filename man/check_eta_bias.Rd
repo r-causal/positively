@@ -101,8 +101,9 @@ the data and could not resample those values with them. That is checked by
 building the model frame on the rows shifted by one and requiring every
 variable to shift with them, so a function, an element of a list, or a
 constant such as a scalar or the breaks of \code{\link[=cut]{cut()}} may come from the
-environment, and a term that depends on the order of the rows, such as
-\code{\link[=cumsum]{cumsum()}}, is an error too. A string is read as a formula, as
+environment, while a term that depends on the order of the rows, such as
+\code{\link[=cumsum]{cumsum()}}, or that is drawn at random, such as \code{\link[=jitter]{jitter()}} or
+\code{\link[stats:rnorm]{stats::rnorm()}}, is an error too. A string is read as a formula, as
 \code{\link[stats:as.formula]{stats::as.formula()}} reads it.}
 
 \item{outcome_formula}{An optional model formula for the outcome regression.
@@ -112,7 +113,9 @@ saturated factor. A formula you supply is evaluated as \code{\link[stats:lm]{sta
 evaluate it on the data as supplied: a numeric discrete exposure stays
 numeric, so \code{y ~ a + x} is linear in an exposure coded 0, 1, and 2 and
 \code{I(a == 2)} picks out the level coded 2; a factor or character exposure is
-a factor over its observed levels; and a logical one stays logical. Terms
+a factor over its observed levels; and a logical one stays logical. A
+character covariate is a factor over its observed values, so a term such
+as \code{relevel(x, "b")} reads it as one, in both formulas. Terms
 that compute a data-dependent basis, such as \code{splines::ns()}, \code{poly()}, or
 \code{scale()} of a covariate or of a continuous exposure, keep the basis the
 fit built from its own rows whenever that fit predicts at other rows or

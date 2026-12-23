@@ -281,8 +281,9 @@ eta_bias_result <- new_class(
 #'   building the model frame on the rows shifted by one and requiring every
 #'   variable to shift with them, so a function, an element of a list, or a
 #'   constant such as a scalar or the breaks of [cut()] may come from the
-#'   environment, and a term that depends on the order of the rows, such as
-#'   [cumsum()], is an error too. A string is read as a formula, as
+#'   environment, while a term that depends on the order of the rows, such as
+#'   [cumsum()], or that is drawn at random, such as [jitter()] or
+#'   [stats::rnorm()], is an error too. A string is read as a formula, as
 #'   [stats::as.formula()] reads it.
 #' @param outcome_formula An optional model formula for the outcome regression.
 #'   `NULL` (the default) fits a main-effects model of the outcome on the
@@ -291,7 +292,9 @@ eta_bias_result <- new_class(
 #'   evaluate it on the data as supplied: a numeric discrete exposure stays
 #'   numeric, so `y ~ a + x` is linear in an exposure coded 0, 1, and 2 and
 #'   `I(a == 2)` picks out the level coded 2; a factor or character exposure is
-#'   a factor over its observed levels; and a logical one stays logical. Terms
+#'   a factor over its observed levels; and a logical one stays logical. A
+#'   character covariate is a factor over its observed values, so a term such
+#'   as `relevel(x, "b")` reads it as one, in both formulas. Terms
 #'   that compute a data-dependent basis, such as `splines::ns()`, `poly()`, or
 #'   `scale()` of a covariate or of a continuous exposure, keep the basis the
 #'   fit built from its own rows whenever that fit predicts at other rows or
@@ -592,7 +595,14 @@ check_eta_bias <- function(
     exposure_name,
     outcome_name,
     covariate_names,
-    data = as.list(.data[c(covariate_pos, exposure_pos, outcome_pos)])
+    data = eta_formula_columns(
+      covariates,
+      a,
+      y,
+      exposure_name,
+      outcome_name,
+      spec
+    )
   )
 
   run <- eta_bias_bootstrap(
@@ -1021,9 +1031,9 @@ resolve_outcome_type <- function(outcome_type, y) {
 #'
 #' @param call The calling environment, used to build the error's call.
 #'
-#' @param data A named list of the covariate, exposure, and outcome columns as
-#'   supplied, on which a user formula is checked to read only those columns,
-#'   or `NULL` to skip that check.
+#' @param data The columns from `eta_formula_columns()`, on which a user
+#'   formula is checked to read only the columns its model is fitted on, or
+#'   `NULL` to skip that check.
 #'
 #' @return A list with the resolved `exposure` and `outcome` formulas, the
 #'   formulas as written in `exposure_shown` and `outcome_shown`, for errors to
@@ -1068,7 +1078,7 @@ resolve_eta_formulas <- function(
       eta_check_formula_rows(
         exposure_formula,
         "exposure_formula",
-        data[exposure_columns],
+        data$exposure,
         exposure_shown,
         call = call
       )
@@ -1080,7 +1090,7 @@ resolve_eta_formulas <- function(
       eta_check_formula_rows(
         outcome_formula,
         "outcome_formula",
-        data[outcome_columns],
+        data$outcome,
         outcome_shown,
         call = call
       )
@@ -1155,16 +1165,24 @@ eta_expand_dot <- function(formula, columns) {
 #' function, or a constant such as a scalar or the breaks of [cut()] follows
 #' the rows whatever its length, so each may come from the environment. A term
 #' that depends on the order of the rows, such as [cumsum()], fails the check
-#' as well, and has no meaning under a resample of the rows either. A frame
-#' that cannot be built on the columns at all, as when a variable is found
-#' nowhere or has a length other than the number of rows, is an error of its
-#' own.
+#' as well, and has no meaning under a resample of the rows either, as does a
+#' term drawn at random, such as [jitter()], which takes other values on every
+#' evaluation. A frame that cannot be built on the columns at all, as when a
+#' variable is found nowhere or a basis asks for more than the rows hold, is
+#' an error of its own that carries the error the frame raised.
+#'
+#' The columns are those the fits read, coded as the fits code them, so that a
+#' term is checked on the values it will be evaluated on.
 #'
 #' @param formula A model formula with any dot already expanded.
 #' @param arg The name of the formula argument, used in the error.
-#' @param data A named list of the columns the model is fitted on.
+#' @param data A named list of the columns the model is fitted on, coded as
+#'   the fit reads them.
 #' @param formula_shown The formula as written, for the error to quote.
-#' @param hint The advice the error ends with.
+#' @param hint The advice the error ends with when the formula reads values
+#'   from outside the columns.
+#' @param failed The message of the error raised when the frame cannot be
+#'   built on the columns at all.
 #' @param call The calling environment, used to build the error's call.
 #'
 #' @return `formula`, invisibly, when every variable follows the rows.
@@ -1178,6 +1196,10 @@ eta_check_formula_rows <- function(
   hint = paste(
     "Add a vector of one value per row to {.arg .covariates} and refer to it",
     "by its column name."
+  ),
+  failed = c(
+    "{.arg {arg}} could not be evaluated on the columns the model is fitted on.",
+    x = "Evaluating {.code {formula_shown}} on them raised the error below."
   ),
   call = rlang::caller_env()
 ) {
@@ -1194,15 +1216,16 @@ eta_check_formula_rows <- function(
       na.action = stats::na.pass
     ))
   }
+  # A frame that cannot be built on the rows in order fails for a reason of
+  # its own, which the parent error states. The hint on where a variable
+  # should come from belongs only to a formula that names something other than
+  # the columns.
   full <- rlang::try_fetch(
     frame_on(formula, seq_len(n)),
     error = function(cnd) {
+      outside <- setdiff(all.vars(formula), names(data))
       abort(
-        c(
-          "{.arg {arg}} must read its variables from the columns the model is fitted on.",
-          x = "{.code {formula_shown}} could not be evaluated on those columns.",
-          i = hint
-        ),
+        c(failed, i = if (length(outside) > 0) hint),
         error_class = "positively_formula_error",
         call = call,
         parent = cnd
@@ -1215,13 +1238,30 @@ eta_check_formula_rows <- function(
   shift <- c(seq.int(2L, n), 1L)
   shifted <- rlang::try_fetch(
     frame_on(attr(full, "terms"), shift),
-    error = function(cnd) NULL
+    error = function(cnd) {
+      abort(
+        c(
+          "{.arg {arg}} must read its variables from the columns the model is fitted on.",
+          x = paste(
+            "{.code {formula_shown}} could be evaluated on the rows of the",
+            "data in order but not on the same rows reordered, so it reads",
+            "values from outside those columns or from the order of the rows."
+          ),
+          i = paste(
+            "Each bootstrap draw resamples the rows of the data, and values",
+            "from outside them would not be resampled with them."
+          ),
+          i = hint
+        ),
+        error_class = "positively_formula_error",
+        call = call,
+        parent = cnd
+      )
+    }
   )
   follows <- vapply(
     seq_along(full),
-    function(j) {
-      !is.null(shifted) && eta_column_follows(full[[j]], shifted[[j]], shift)
-    },
+    function(j) eta_column_follows(full[[j]], shifted[[j]], shift),
     logical(1)
   )
   if (all(follows)) {
@@ -1234,7 +1274,7 @@ eta_check_formula_rows <- function(
       x = paste(
         "In {.code {formula_shown}}, {.code {read}} {?does/do} not follow the",
         "rows of the data, so {?it reads/they read} values from outside those",
-        "columns or from the order of the rows."
+        "columns, from the order of the rows, or at random."
       ),
       i = paste(
         "Each bootstrap draw resamples the rows of the data, and values from",
@@ -1249,13 +1289,19 @@ eta_check_formula_rows <- function(
 
 #' Compare a model-frame variable with the same variable on shifted rows
 #'
+#' A numeric variable is compared to rounding error, since a term such as
+#' `I(x - mean(x))` sums its column in another order. That error is measured
+#' against the spread of the variable's values, the scale on which its rows
+#' differ from one another, and not against their size, since values that
+#' differ by a few units on a scale of billions agree to any small relative
+#' tolerance without being the values of the rows. A variable whose values are
+#' all equal has no spread, and is compared to rounding error of its size.
+#'
 #' @param full The variable built on the rows in order.
 #' @param shifted The variable built on the rows taken in the order `shift`.
 #' @param shift The row order of `shifted`.
 #'
-#' @return `TRUE` when `shifted` is `full` taken in the order `shift`, to
-#'   rounding error for a numeric variable, since a term such as
-#'   `I(x - mean(x))` sums its column in another order.
+#' @return `TRUE` when `shifted` is `full` taken in the order `shift`.
 #' @keywords internal
 #' @noRd
 eta_column_follows <- function(full, shifted, shift) {
@@ -1266,15 +1312,33 @@ eta_column_follows <- function(full, shifted, shift) {
   ) {
     return(FALSE)
   }
-  if (is.numeric(expected) && is.numeric(shifted)) {
-    isTRUE(all.equal(
-      as.numeric(expected),
-      as.numeric(shifted),
-      tolerance = 1e-8
-    ))
-  } else {
-    identical(as.character(expected), as.character(shifted))
+  if (!is.numeric(expected) || !is.numeric(shifted)) {
+    return(identical(as.character(expected), as.character(shifted)))
   }
+  expected <- as.numeric(expected)
+  shifted <- as.numeric(shifted)
+  if (identical(expected, shifted)) {
+    return(TRUE)
+  }
+  # Missing and infinite values carry no rounding error, so they must sit at
+  # the same rows and agree exactly.
+  finite <- is.finite(expected)
+  if (
+    !identical(finite, is.finite(shifted)) ||
+      !identical(expected[!finite], shifted[!finite])
+  ) {
+    return(FALSE)
+  }
+  expected <- expected[finite]
+  shifted <- shifted[finite]
+  if (length(expected) == 0L) {
+    return(TRUE)
+  }
+  tolerance <- max(
+    1e-8 * diff(range(expected)),
+    1e-12 * max(abs(expected))
+  )
+  max(abs(expected - shifted)) <= tolerance
 }
 
 #' Require an outcome-model formula with a response
@@ -1594,6 +1658,10 @@ eta_spec_continuous <- function(
     hint = paste(
       "The working model is a function of the exposure alone, so it reads",
       "no other column."
+    ),
+    failed = c(
+      "{.arg msm_formula} must be a working model of the observed exposure.",
+      x = "{.code {formula_shown}} could not be evaluated on it."
     ),
     call = call
   )
@@ -3483,6 +3551,112 @@ eta_fitters_matrix <- function(x_cov, q_family, spec) {
   list(observed = observed, refit = refit)
 }
 
+#' Code character covariates as factors
+#'
+#' A bootstrap resample can drop every row that holds a rare character level,
+#' re-factoring the covariate to a single level and aborting the contrasts.
+#' Fixing character covariates to factors once on the observed data keeps their
+#' levels constant across resamples, so the design columns never change.
+#'
+#' @param covariates A data frame or list of the covariate columns.
+#'
+#' @return `covariates`, with each character column a factor over its observed
+#'   values.
+#' @keywords internal
+#' @noRd
+eta_factor_covariates <- function(covariates) {
+  covariates[] <- lapply(covariates, function(column) {
+    if (is.character(column)) factor(column) else column
+  })
+  covariates
+}
+
+#' Code the exposure as the outcome model reads it
+#'
+#' A formula the caller wrote is read in the exposure's own coding, as lm()
+#' would read it, so a term such as `I(a == 2)` on an exposure coded 1 and 2
+#' picks out the second level rather than evaluating against the codes. The
+#' default outcome formula is the package's own, and it saturates the
+#' exposure: past two levels that takes level indicators, which
+#' [stats::model.matrix()] builds for a factor and not for the numeric codes,
+#' while two levels keep the numeric coding, whose one indicator is the code
+#' itself. A continuous exposure enters as itself either way.
+#'
+#' @param values The exposure codes, or the exposure values when continuous.
+#' @param spec The exposure specification from `eta_spec()`.
+#' @param outcome_supplied Whether the outcome formula is the caller's.
+#'
+#' @return The exposure column of the outcome model's frame.
+#' @keywords internal
+#' @noRd
+eta_outcome_exposure <- function(values, spec, outcome_supplied) {
+  if (spec$type == "continuous") {
+    values
+  } else if (outcome_supplied) {
+    spec$values[match(values, spec$grid)]
+  } else if (spec$k == 2) {
+    values
+  } else {
+    factor(values, levels = spec$grid)
+  }
+}
+
+#' Code the exposure as the treatment model's response
+#'
+#' The treatment model's response is the exposure coded as the model needs it:
+#' 0 and 1 for the logistic fit at two levels, the level indicators for the
+#' multinomial one past two, and the exposure itself when continuous.
+#'
+#' @inheritParams eta_outcome_exposure
+#' @param exposure The exposure codes, or the exposure values when continuous.
+#'
+#' @return The exposure column of the treatment model's frame.
+#' @keywords internal
+#' @noRd
+eta_treatment_response <- function(exposure, spec) {
+  if (spec$type != "continuous" && spec$k > 2) {
+    eta_exposure_indicator(exposure, spec)
+  } else {
+    exposure
+  }
+}
+
+#' Gather the columns each model formula is checked on
+#'
+#' Each formula is checked on the columns its fit reads, in the coding the fit
+#' reads them in, so that a term such as `relevel()` of a character covariate
+#' or exposure, which the fits read as a factor, is checked on that factor.
+#' The outcome model is checked only when its formula is the caller's, so its
+#' exposure takes the coding of a supplied formula.
+#'
+#' @inheritParams eta_outcome_exposure
+#' @param covariates A data frame of the covariate columns.
+#' @param a The exposure codes, or the exposure values when continuous.
+#' @param y The outcome.
+#' @param exposure_name The exposure column name.
+#' @param outcome_name The outcome column name.
+#'
+#' @return A list of two named lists of columns, `exposure` for the treatment
+#'   model and `outcome` for the outcome model.
+#' @keywords internal
+#' @noRd
+eta_formula_columns <- function(
+  covariates,
+  a,
+  y,
+  exposure_name,
+  outcome_name,
+  spec
+) {
+  covariates <- as.list(eta_factor_covariates(covariates))
+  exposure <- covariates
+  exposure[[exposure_name]] <- eta_treatment_response(a, spec)
+  outcome <- covariates
+  outcome[[exposure_name]] <- eta_outcome_exposure(a, spec, TRUE)
+  outcome[[outcome_name]] <- y
+  list(exposure = exposure, outcome = outcome)
+}
+
 #' General formula fitters for user-supplied models
 #'
 #' Fits the treatment and outcome models from arbitrary formulas by building the
@@ -3510,32 +3684,9 @@ eta_fitters_formula <- function(
 ) {
   binomial_family <- stats::binomial()
   gaussian_family <- stats::gaussian()
-  # A bootstrap resample can drop every row that holds a rare character level,
-  # re-factoring the covariate to a single level and aborting the contrasts.
-  # Fixing character covariates to factors once on the observed data keeps their
-  # levels constant across resamples, so the design columns never change.
-  covariates[] <- lapply(covariates, function(column) {
-    if (is.character(column)) factor(column) else column
-  })
-
-  # A formula the caller wrote is read in the exposure's own coding, as lm()
-  # would read it, so a term such as I(a == 2) on an exposure coded 1 and 2
-  # picks out the second level rather than evaluating against the codes. The
-  # default outcome formula is the package's own, and it saturates the
-  # exposure: past two levels that takes level indicators, which
-  # stats::model.matrix() builds for a factor and not for the numeric codes,
-  # while two levels keep the numeric coding, whose one indicator is the code
-  # itself. A continuous exposure enters as itself either way.
+  covariates <- eta_factor_covariates(covariates)
   exposure_column <- function(values) {
-    if (spec$type == "continuous") {
-      values
-    } else if (formulas$outcome_supplied) {
-      spec$values[match(values, spec$grid)]
-    } else if (spec$k == 2) {
-      values
-    } else {
-      factor(values, levels = spec$grid)
-    }
+    eta_outcome_exposure(values, spec, formulas$outcome_supplied)
   }
 
   assemble <- function(exposure, response) {
@@ -3667,7 +3818,7 @@ eta_fitters_formula <- function(
   } else if (spec$k == 2) {
     function(frame, exposure) {
       frame[[outcome_name]] <- NULL
-      frame[[exposure_name]] <- exposure
+      frame[[exposure_name]] <- eta_treatment_response(exposure, spec)
       ps_fit <- fit_glm(formulas$exposure, frame, binomial_family)
       positive <- predict_fit(ps_fit, frame)
       positive[!ps_fit$kept] <- NA_real_
@@ -3677,7 +3828,7 @@ eta_fitters_formula <- function(
     function(frame, exposure) {
       ps_frame <- as.list(frame)
       ps_frame[[outcome_name]] <- NULL
-      ps_frame[[exposure_name]] <- eta_exposure_indicator(exposure, spec)
+      ps_frame[[exposure_name]] <- eta_treatment_response(exposure, spec)
       list(
         gmat = eta_multinom_probs(
           formulas$exposure,
@@ -4400,6 +4551,12 @@ method(diagnostic_headline, eta_bias_result) <- function(x) {
     # naming the one level it was read at would report a sweep that never ran.
     cli::format_inline(
       "{x@estimator} estimator {estimand}; ETA.Bias {span}"
+    )
+  } else if (!any(is.finite(results$bias))) {
+    # A sweep with no estimate at any level has no span to state, and says so
+    # once, over the levels it counts.
+    cli::format_inline(
+      "{x@estimator} estimator {estimand}; ETA.Bias no estimate at any of {n_levels} truncation level{?s}, as every bootstrap draw was dropped"
     )
   } else {
     cli::format_inline(
