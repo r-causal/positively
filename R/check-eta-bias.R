@@ -4837,18 +4837,24 @@ eta_project <- function(values, rule, marginal, spec) {
   intercept <- colnames(rule$design) == "(Intercept)"
   estimates <- if (!all(is.finite(values))) {
     rep(NA_real_, length(spec$estimand))
-  } else if (any(intercept) && all(values == values[[1L]])) {
-    # A curve that does not vary with the exposure, as an outcome model that
-    # reads no exposure term gives, lies in the span of the intercept, so its
-    # projection is the intercept alone and every other coefficient is exactly
-    # zero rather than the rounding error of solving for it.
-    coefficients <- rep(0, ncol(rule$design))
-    coefficients[intercept] <- values[[1L]]
-    coefficients[spec$estimand]
   } else {
     weights <- rule$weights *
       stats::dnorm(rule$nodes, marginal$mean, marginal$sd)
-    eta_msm_coefficients(rule$design, values, weights)[spec$estimand]
+    coefficients <- eta_msm_coefficients(rule$design, values, weights)
+    # A curve that does not vary with the exposure, as an outcome model that
+    # reads no exposure term gives, lies in the span of the intercept. When the
+    # projection is unique, it is the intercept alone, so every other
+    # coefficient is set to exactly zero rather than the rounding error of
+    # solving for it. A projection that is not unique stays missing.
+    if (
+      any(intercept) &&
+        all(values == values[[1L]]) &&
+        all(is.finite(coefficients))
+    ) {
+      coefficients[] <- 0
+      coefficients[intercept] <- values[[1L]]
+    }
+    coefficients[spec$estimand]
   }
   names(estimates) <- spec$terms
   estimates
