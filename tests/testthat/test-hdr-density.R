@@ -601,6 +601,28 @@ test_that("the numeric grid warns when it cannot resolve the conditional density
   )
 })
 
+# A density that returns three values whatever it is given, neither one per
+# requested row nor one per row of `newdata`.
+make_three_value_density <- function() {
+  new_hdr_density(
+    fit = function(formula, data) list(),
+    density = function(state, a, newdata) stats::dnorm(a, c(0, 1, 2))
+  )
+}
+
+test_that("a density returning the wrong number of values is a classed error", {
+  est <- make_three_value_density()
+  expect_error(
+    hdr_thresholds(est, list(), data.frame(l = 1:5), 0.9, c(0, 2)),
+    class = "positively_size_error"
+  )
+  # A block of rows from a larger `newdata`.
+  expect_error(
+    hdr_thresholds(est, list(), data.frame(l = 1:600), 0.9, c(0, 2)),
+    class = "positively_size_error"
+  )
+})
+
 # ---- Pinned numeric-grid cutoffs ------------------------------------------
 
 # Fixed inputs whose cutoffs are pinned, so that a change in how the grid is
@@ -727,6 +749,16 @@ test_that("the numeric-grid undefined-cutoff message is stable", {
     l,
     values = c(0, 1),
     density_estimator = est
+  ))
+})
+
+test_that("the wrong-length density message is stable", {
+  expect_snapshot_abort(hdr_thresholds(
+    make_three_value_density(),
+    list(),
+    data.frame(l = 1:5),
+    0.9,
+    c(0, 2)
   ))
 })
 
