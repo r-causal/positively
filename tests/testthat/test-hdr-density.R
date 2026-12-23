@@ -444,11 +444,75 @@ test_that("the numeric-grid cutoff resolves a mode narrower than the grid step",
   }
 })
 
+test_that("the numeric-grid cutoff keeps its coverage on a large sample", {
+  # Six thousand rows, more than one block of the grid's memory budget holds.
+  # The density reads each row's mean from `newdata`, so it can be evaluated
+  # for any subset of the rows.
+  n <- 6000
+  data <- withr::with_seed(1, {
+    frame <- data.frame(l = stats::rnorm(n))
+    frame$exposure <- frame$l + stats::rnorm(n, sd = 0.01)
+    frame
+  })
+  step <- 3 * diff(range(data$exposure)) / 1023
+  data$mu <- stats::fitted(stats::lm(exposure ~ l, data = data))
+
+  for (setting in list(c(3, 0), c(0.3, 1))) {
+    sigma <- setting[[1]] * step
+    shared <- setting[[2]] == 1
+    est <- new_hdr_density(
+      fit = function(formula, data) list(),
+      density = function(state, a, newdata) {
+        centre <- if (shared) rep(0.0123, nrow(newdata)) else newdata$mu
+        stats::dnorm(a, centre, sigma)
+      }
+    )
+    cutoff <- expect_no_warning(
+      hdr_thresholds(est, list(), data, 0.95, data$exposure)
+    )
+    z <- sqrt(-2 * log(cutoff * sigma * sqrt(2 * pi)))
+    expect_lt(max(abs(2 * stats::pnorm(z) - 1 - 0.95)), 0.001)
+  }
+})
+
+test_that("a density that reads its rows from its state gives the same cutoffs", {
+  # The contract evaluates a density over the rows of `newdata`. One that
+  # returns a value for every analysis row whatever `newdata` holds is read for
+  # the rows asked for.
+  n <- 1200
+  data <- withr::with_seed(2, {
+    frame <- data.frame(l = stats::rnorm(n))
+    frame$exposure <- frame$l + stats::rnorm(n, sd = 0.5)
+    frame
+  })
+  data$mu <- stats::fitted(stats::lm(exposure ~ l, data = data))
+  by_rows <- new_hdr_density(
+    fit = function(formula, data) list(),
+    density = function(state, a, newdata) stats::dnorm(a, newdata$mu, 0.5)
+  )
+  by_state <- new_hdr_density(
+    fit = function(formula, data) list(mu = data$mu),
+    density = function(state, a, newdata) stats::dnorm(a, state$mu, 0.5)
+  )
+
+  expect_equal(
+    hdr_thresholds(
+      by_state,
+      by_state@fit(NULL, data),
+      data,
+      0.9,
+      data$exposure
+    ),
+    hdr_thresholds(by_rows, list(), data, 0.9, data$exposure)
+  )
+})
+
 test_that("a flat top that differs by one rounding unit keeps the cutoff exact", {
   # Two equal top values held one unit in the last place apart, as a symmetric
   # density evaluated on a symmetric grid can be. The interval between them
   # holds 2 / 7 of the mass, so a smaller mass has its cutoff at the top itself,
-  # and a larger one must not be thrown off by the near-zero difference.
+  # within the rounding unit, and a larger one must not be thrown off by the
+  # near-zero difference.
   top <- 1 + .Machine$double.eps
   densities <- c(0, 0.25, 0.5, 1, top, 0.5, 0.25, 0)
   for (mass in c(0.05, 0.2)) {
