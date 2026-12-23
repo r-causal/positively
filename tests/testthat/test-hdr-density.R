@@ -601,6 +601,103 @@ test_that("the numeric grid warns when it cannot resolve the conditional density
   )
 })
 
+# ---- Pinned numeric-grid cutoffs ------------------------------------------
+
+# Fixed inputs whose cutoffs are pinned, so that a change in how the grid is
+# refined or how a cutoff is solved shows up as a changed number, not only as a
+# looser coverage.
+
+# A two-component normal mixture around a mean column of `newdata`, so the
+# density can be evaluated on any subset of the rows.
+make_mixture_by_rows <- function(sigma) {
+  new_hdr_density(
+    fit = function(formula, data) list(),
+    density = function(state, a, newdata) {
+      0.7 *
+        stats::dnorm(a, newdata$mu - 0.3 * sigma, 0.6 * sigma) +
+        0.3 * stats::dnorm(a, newdata$mu + 0.7 * sigma, 0.6 * sigma)
+    }
+  )
+}
+
+test_that("hdr_cutoff_from_grid() cutoffs are pinned on fixed grids", {
+  x <- withr::with_seed(11, sort(c(0, stats::runif(298, 0, 10), 10)))
+  even <- seq(0, 1, length.out = 41)
+  grids <- list(
+    list(
+      grid = x,
+      densities = 0.6 *
+        stats::dnorm(x, 3, 0.8) +
+        0.4 * stats::dnorm(x, 7, 0.5)
+    ),
+    # Rounded densities repeat, so many grid values share a level.
+    list(grid = even, densities = round(stats::dbeta(even, 2, 5), 1)),
+    list(grid = NULL, densities = c(0, 1, 3, 3, 2, 0.5, 2, 3, 1, 0))
+  )
+  cutoffs <- vapply(
+    c(0.5, 0.8, 0.95),
+    function(mass) {
+      vapply(
+        grids,
+        function(g) hdr_cutoff_from_grid(g$densities, mass, g$grid),
+        numeric(1)
+      )
+    },
+    numeric(length(grids))
+  )
+  expect_snapshot_value(cutoffs, style = "deparse", tolerance = 1e-10)
+})
+
+test_that("numeric-grid cutoffs are pinned across blocks and tied centers", {
+  skip_on_cran()
+  # More rows than one block holds, with three distinct means, so rows whose
+  # density centers tie fall on both sides of a block boundary.
+  data <- withr::with_seed(5, {
+    frame <- data.frame(l = sample(0:2, 700, replace = TRUE))
+    frame$exposure <- frame$l + stats::rnorm(700, sd = 0.3)
+    frame
+  })
+  data$mu <- 0.4 + 0.9 * data$l
+  est <- make_mixture_by_rows(sigma = 0.3)
+  cutoffs <- hdr_thresholds(est, list(), data, 0.9, data$exposure)
+  expect_snapshot_value(cutoffs, style = "deparse", tolerance = 1e-10)
+})
+
+test_that("numeric-grid cutoffs are pinned for one block of distinct means", {
+  skip_on_cran()
+  data <- withr::with_seed(6, {
+    frame <- data.frame(l = stats::rnorm(150))
+    frame$exposure <- frame$l + stats::rnorm(150, sd = 0.05)
+    frame
+  })
+  data$mu <- data$l
+  est <- make_mixture_by_rows(sigma = 0.02)
+  cutoffs <- hdr_thresholds(est, list(), data, 0.95, data$exposure)
+  expect_snapshot_value(cutoffs, style = "deparse", tolerance = 1e-10)
+})
+
+test_that("numeric-grid cutoffs are pinned when the cap stops the grid", {
+  skip_on_cran()
+  # The design of the resolution-warning test: two hundred bumps a fiftieth of
+  # a grid step wide, more than the capped grid resolves.
+  data <- withr::with_seed(1, {
+    frame <- data.frame(l = seq(0, 100, length.out = 200))
+    frame$exposure <- frame$l + stats::rnorm(200, sd = 0.005)
+    frame
+  })
+  mu <- stats::fitted(stats::lm(exposure ~ l, data = data))
+  est <- new_hdr_density(
+    fit = function(formula, data) list(),
+    density = function(state, a, newdata) stats::dnorm(a, mu, 0.005)
+  )
+  cutoffs <- NULL
+  expect_warning(
+    cutoffs <- hdr_thresholds(est, list(), data, 0.95, data$exposure),
+    class = "positively_hdr_resolution_warning"
+  )
+  expect_snapshot_value(cutoffs, style = "deparse", tolerance = 1e-10)
+})
+
 # ---- Snapshots ------------------------------------------------------------
 
 test_that("the numeric-grid undefined-cutoff message is stable", {
