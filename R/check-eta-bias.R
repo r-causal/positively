@@ -990,17 +990,21 @@ resolve_eta_formulas <- function(
     validate_eta_exposure_formula(exposure_formula, exposure_name, call = call)
   }
   default <- is.null(exposure_formula) && is.null(outcome_formula)
-  # Backticks keep non-syntactic names intact through parsing.
-  backticked <- function(name) paste0("`", name, "`")
-  covariate_terms <- paste(backticked(covariate_names), collapse = " + ")
+  # Backquoting keeps non-syntactic names intact through parsing, and escapes a
+  # backtick inside a name so it cannot end the quoted name early.
+  covariate_terms <- paste(backquote_names(covariate_names), collapse = " + ")
   outcome_supplied <- !is.null(outcome_formula)
   exposure_formula <- exposure_formula %||%
-    stats::as.formula(paste(backticked(exposure_name), "~", covariate_terms))
+    stats::as.formula(paste(
+      backquote_names(exposure_name),
+      "~",
+      covariate_terms
+    ))
   outcome_formula <- outcome_formula %||%
     stats::as.formula(paste(
-      backticked(outcome_name),
+      backquote_names(outcome_name),
       "~",
-      backticked(exposure_name),
+      backquote_names(exposure_name),
       "+",
       covariate_terms
     ))
@@ -1183,7 +1187,7 @@ eta_spec_continuous <- function(
   force(call)
   a <- as.double(exposure_vec)
   msm_formula <- msm_formula %||%
-    stats::as.formula(paste0("~ `", exposure_name, "`"))
+    stats::as.formula(paste("~", backquote_names(exposure_name)))
   formula_shown <- deparse1(msm_formula)
 
   # The working model's terms are read once off the observed exposure, so a
