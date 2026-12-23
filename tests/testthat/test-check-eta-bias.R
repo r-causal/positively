@@ -5162,9 +5162,9 @@ test_that("a counterfactual level where the outcome formula fails is a classed e
   skip_if_not_installed("nnet")
   local_quiet()
   data <- sim_eta_good(n = 300)
-  withr::with_seed(
+  data$a <- withr::with_seed(
     3,
-    data$a <- sample(c(10, 20, 30), nrow(data), replace = TRUE)
+    sample(c(10, 20, 30), nrow(data), replace = TRUE)
   )
   expect_snapshot_abort(
     fit_eta(
@@ -5176,7 +5176,7 @@ test_that("a counterfactual level where the outcome formula fails is a classed e
     class = "positively_formula_error"
   )
   nine <- sim_eta_good(n = 300)
-  withr::with_seed(3, nine$a <- sample(1:9, nrow(nine), replace = TRUE))
+  nine$a <- withr::with_seed(3, sample(1:9, nrow(nine), replace = TRUE))
   expect_error(
     fit_eta(
       nine,

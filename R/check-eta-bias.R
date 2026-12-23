@@ -286,7 +286,8 @@ eta_bias_result <- new_class(
 #'   [stats::rnorm()], is an error too. The comparison allows for rounding
 #'   error on the scale over which each variable varies, so a term that
 #'   centers a column far from zero relative to its spread, such as
-#'   `I(x - mean(x))` of values near a billion that vary by a few units, can be
+#'   `I(x - mean(x))` of values near a billion that vary by a few units, or
+#'   one that divides such a column by its sum, such as `I(x / sum(x))`, can be
 #'   rejected although it reads only the rows; center such a column before
 #'   passing it. The treatment model is evaluated only at the observed rows, so
 #'   a summary of a column, such as `I(x - mean(x))`, is taken over those rows
@@ -320,7 +321,13 @@ eta_bias_result <- new_class(
 #'   the counterfactual predictions set every row to one exposure value, where
 #'   the summary would be taken over that value rather than over the observed
 #'   exposure. Compute the summary once, as in `center <- mean(a)` with
-#'   `I(a - center)`, or use a term that holds it fixed, such as `scale(a)`. As
+#'   `I(a - center)`, or use a term that holds it fixed, such as `scale(a)`.
+#'   The same holds for [cut()] at quantiles computed inside the formula. For a
+#'   continuous exposure the model is also evaluated on rows other than those
+#'   it was fitted on, the distinct rows of each resample, so a term that
+#'   summarizes a covariate over the rows, such as `I(x - mean(x))`, is an
+#'   error there too; on a discrete exposure it is evaluated on its own rows
+#'   and such a term is read as written. As
 #'   with `exposure_formula`, the formula reads its variables from the
 #'   exposure, `.covariates`, and the outcome, and a dot stands for the
 #'   exposure and the covariates. A string is read as a formula, as
@@ -524,7 +531,7 @@ check_eta_bias <- function(
   validate_finite_columns(.data, exposure_name, ".exposure")
 
   # A formula written as a string is read in the caller's environment, as a
-  # modelling function reads one.
+  # modeling function reads one.
   exposure_formula <- eta_read_formula(
     exposure_formula,
     "exposure_formula",
@@ -621,7 +628,8 @@ check_eta_bias <- function(
       exposure_name,
       outcome_name,
       spec
-    )
+    ),
+    outcome_other_rows = spec$type == "continuous"
   )
 
   run <- eta_bias_bootstrap(
@@ -1053,6 +1061,8 @@ resolve_outcome_type <- function(outcome_type, y) {
 #' @param data The columns from `eta_formula_columns()`, on which a user
 #'   formula is checked to read only the columns its model is fitted on, or
 #'   `NULL` to skip that check.
+#' @param outcome_other_rows Whether the outcome model is evaluated on rows
+#'   other than those it was fitted on, as it is for a continuous exposure.
 #'
 #' @return A list with the resolved `exposure` and `outcome` formulas, the
 #'   formulas as written in `exposure_shown` and `outcome_shown`, for errors to
@@ -1068,6 +1078,7 @@ resolve_eta_formulas <- function(
   outcome_name,
   covariate_names,
   data = NULL,
+  outcome_other_rows = FALSE,
   call = rlang::caller_env()
 ) {
   if (!is.null(exposure_formula)) {
@@ -1112,6 +1123,7 @@ resolve_eta_formulas <- function(
         data$outcome,
         outcome_shown,
         exposure_name = exposure_name,
+        other_rows = outcome_other_rows,
         call = call
       )
     }
@@ -1207,6 +1219,8 @@ eta_expand_dot <- function(formula, columns) {
 #'   evaluates at exposure values the data never held, which is checked to
 #'   evaluate each row on that row's exposure alone, or `NULL` for one it
 #'   evaluates only at the observed rows.
+#' @param other_rows Whether the model is also evaluated on rows other than
+#'   those it was fitted on, so that a summary of a covariate is an error too.
 #' @param call The calling environment, used to build the error's call.
 #'
 #' @return `formula`, invisibly, when every variable follows the rows.
@@ -1226,6 +1240,7 @@ eta_check_formula_rows <- function(
     x = "Evaluating {.code {formula_shown}} on them raised the error below."
   ),
   exposure_name = NULL,
+  other_rows = FALSE,
   call = rlang::caller_env()
 ) {
   n <- NROW(data[[1L]])
@@ -1297,6 +1312,7 @@ eta_check_formula_rows <- function(
         exposure_name,
         arg,
         formula_shown,
+        other_rows = other_rows,
         call = call
       )
     }
@@ -1336,7 +1352,7 @@ eta_check_formula_rows <- function(
 #' @keywords internal
 #' @noRd
 eta_misplaced_variables <- function(formula, columns, n) {
-  outside <- setdiff(all.vars(formula), columns)
+  outside <- setdiff(eta_formula_names(formula), columns)
   if (length(outside) == 0L) {
     return(character(0))
   }
@@ -1362,32 +1378,74 @@ eta_misplaced_variables <- function(formula, columns, n) {
   outside[misplaced]
 }
 
-#' Require a formula to evaluate each row on that row's exposure alone
+#' Name the variables an expression reads
+#'
+#' Like [all.vars()], except that the name after `$` or `@` is an element or
+#' slot of the object before it, not a variable of its own.
+#'
+#' @param expr An expression or formula.
+#'
+#' @return A character vector of the distinct names `expr` reads.
+#' @keywords internal
+#' @noRd
+eta_formula_names <- function(expr) {
+  if (is.name(expr)) {
+    return(as.character(expr))
+  }
+  if (!is.call(expr)) {
+    return(character(0))
+  }
+  parts <- as.list(expr)
+  if (
+    identical(parts[[1L]], as.name("$")) || identical(parts[[1L]], as.name("@"))
+  ) {
+    return(eta_formula_names(parts[[2L]]))
+  }
+  unique(unlist(lapply(parts[-1L], eta_formula_names), use.names = FALSE))
+}
+
+#' Require a formula to evaluate each row on that row's values alone
 #'
 #' The outcome model and the working model are evaluated at exposure values
 #' the data never held: the outcome model at each level or value the
 #' counterfactual sets every row to, and the working model at the nodes of the
 #' projection rule and at every drawn exposure. A term that summarizes the
-#' exposure over the rows it is given, such as `I(a - mean(a))` or
-#' `I(a > median(a))`, would take that summary over those values rather than
-#' over the observed exposure, and so describe a model other than the one that
-#' was fitted. A term whose summary the fit holds fixed through its predvars,
-#' such as [scale()], [poly()], or [splines::ns()], keeps the observed one.
+#' exposure over the rows it is given, such as `I(a - mean(a))`,
+#' `I(a > median(a))`, or [cut()] at quantiles of the exposure, would take that
+#' summary over those values rather than over the observed exposure, and so
+#' describe a model other than the one that was fitted. A term whose summary
+#' the fit holds fixed through its predvars, such as [scale()], [poly()], or
+#' [splines::ns()], keeps the observed one.
 #'
 #' The frame is rebuilt with the terms of the observed one, the covariates as
 #' observed, and the exposure changed at some rows and kept at others: every
-#' row set to one observed value, and the first half of the rows kept with the
-#' rest set to the least or the greatest exposure. A row whose own values are
-#' unchanged must come back unchanged. A rebuild that fails is passed over, as
-#' a term whose levels follow the values it is given, such as [relevel()] of a
-#' factor built from the exposure, can fail on a set of values that reaches
-#' only one level, which is an error of its own where the model is evaluated.
+#' row set to one observed value; the first half of the rows kept with the rest
+#' set to the least or the greatest exposure; and the lower half of the
+#' exposure, by value, kept with the upper half replaced by copies of it, and
+#' the reverse. The last two keep the values distinct, so a summary that fails
+#' on repeated values, as quantile breaks do once they coincide, is still
+#' examined. A row whose own values are unchanged must come back unchanged.
+#'
+#' A rebuild that fails is passed over, as a term whose levels follow the
+#' values it is given, such as [relevel()] of a factor built from the exposure,
+#' can fail on a set of values that reaches only one level, which is an error
+#' of its own where the model is evaluated. A formula that fails on every
+#' rebuild cannot be evaluated anywhere but at the observed exposure, which is
+#' an error here.
+#'
+#' Where the model is also evaluated on rows other than those it was fitted on,
+#' as the outcome model of a continuous exposure is, on the distinct rows of
+#' each resample, the frame is rebuilt on the first and on the second half of
+#' the rows as well, and a term that summarizes a covariate over its rows, such
+#' as `I(x - mean(x))`, is an error too.
 #'
 #' @param full The model frame built on the observed rows.
 #' @param data The named list of columns `full` was built on.
 #' @param exposure_name The exposure column name.
 #' @param arg The name of the formula argument, used in the error.
 #' @param formula_shown The formula as written, for the error to quote.
+#' @param other_rows Whether the model is also evaluated on rows other than
+#'   those it was fitted on.
 #' @param call The calling environment, used to build the error's call.
 #'
 #' @return `NULL`, invisibly, when every row depends on its own values alone.
@@ -1399,6 +1457,7 @@ eta_check_formula_points <- function(
   exposure_name,
   arg,
   formula_shown,
+  other_rows = FALSE,
   call = rlang::caller_env()
 ) {
   exposure <- data[[exposure_name]]
@@ -1414,6 +1473,13 @@ eta_check_formula_points <- function(
     ordered[unique(round(seq(1, n, length.out = 5L)))]
   }
   kept <- seq_len(n %/% 2L)
+  lower <- ordered[seq_len(n %/% 2L)]
+  upper <- setdiff(ordered, lower)
+  copied <- function(keep, replace) {
+    values <- exposure
+    values[replace] <- exposure[rep_len(keep, length(replace))]
+    list(values = values, rows = keep)
+  }
   contexts <- c(
     lapply(picks, function(row) {
       list(
@@ -1426,36 +1492,103 @@ eta_check_formula_points <- function(
         values = exposure[c(kept, rep(row, n - length(kept)))],
         rows = kept
       )
-    })
+    }),
+    list(copied(lower, upper), copied(upper, lower))
   )
   terms <- attr(full, "terms")
+  frame_on <- function(columns) {
+    suppressWarnings(stats::model.frame(
+      terms,
+      data = columns,
+      na.action = stats::na.pass
+    ))
+  }
+  agree_at <- function(frame, rows, at) {
+    vapply(
+      seq_along(full),
+      function(j) {
+        eta_values_agree(
+          eta_rows(full[[j]], rows),
+          eta_rows(frame[[j]], at),
+          reference = full[[j]]
+        )
+      },
+      logical(1)
+    )
+  }
   changed <- rep(FALSE, length(full))
+  failure <- NULL
+  built <- 0L
   for (context in contexts) {
     moved <- data
     moved[[exposure_name]] <- context$values
-    frame <- tryCatch(
-      suppressWarnings(stats::model.frame(
-        terms,
-        data = moved,
-        na.action = stats::na.pass
-      )),
-      error = function(cnd) NULL
-    )
-    if (is.null(frame)) {
+    frame <- tryCatch(frame_on(moved), error = identity)
+    if (inherits(frame, "error")) {
+      failure <- frame
       next
     }
-    changed <- changed |
-      !vapply(
-        seq_along(full),
-        function(j) {
-          eta_values_agree(
-            eta_rows(full[[j]], context$rows),
-            eta_rows(frame[[j]], context$rows),
-            reference = full[[j]]
-          )
-        },
-        logical(1)
-      )
+    built <- built + 1L
+    changed <- changed | !agree_at(frame, context$rows, context$rows)
+  }
+  if (built == 0L) {
+    abort(
+      c(
+        "{.arg {arg}} must be a model that can be evaluated at any exposure value.",
+        x = paste(
+          "{.code {formula_shown}} could not be evaluated on any set of",
+          "exposure values other than the observed ones."
+        ),
+        i = paste(
+          "A term computed from the exposure values it is given, such as",
+          "{.fn cut} at quantiles of the exposure, fails where those values",
+          "are fewer or repeated; compute such breaks once on the observed",
+          "exposure and pass them as constants."
+        )
+      ),
+      error_class = "positively_formula_error",
+      call = call,
+      parent = failure
+    )
+  }
+  if (any(changed)) {
+    read <- names(full)[changed]
+    abort(
+      c(
+        "{.arg {arg}} must evaluate each row on the values of that row.",
+        x = paste(
+          "In {.code {formula_shown}}, {.code {read}} {?changes/change} at a",
+          "row when only the exposure at other rows changes, so {?it",
+          "summarizes/they summarize} the exposure over the rows the model is",
+          "evaluated at."
+        ),
+        i = paste(
+          "The model is evaluated at exposure values the data never held,",
+          "where a summary such as {.fn mean} or {.fn median} of the exposure",
+          "would be taken over those values rather than over the observed",
+          "exposure."
+        ),
+        i = paste(
+          "Compute the summary once and use it as a constant, as in",
+          "{.code center <- mean(a)} with {.code I(a - center)}, or use a term",
+          "that holds it fixed, such as {.fn scale}, {.fn poly}, or",
+          "{.fn splines::ns}."
+        )
+      ),
+      error_class = "positively_formula_error",
+      call = call
+    )
+  }
+  if (!other_rows || n < 2L) {
+    return(invisible(NULL))
+  }
+  for (rows in list(kept, setdiff(seq_len(n), kept))) {
+    frame <- tryCatch(
+      frame_on(lapply(data, eta_rows, rows)),
+      error = function(cnd) NULL
+    )
+    if (!is.null(frame)) {
+      changed <- changed | !agree_at(frame, rows, seq_along(rows))
+    }
   }
   if (!any(changed)) {
     return(invisible(NULL))
@@ -1466,17 +1599,18 @@ eta_check_formula_points <- function(
       "{.arg {arg}} must evaluate each row on the values of that row.",
       x = paste(
         "In {.code {formula_shown}}, {.code {read}} {?changes/change} at a row",
-        "when only the exposure at other rows changes, so {?it summarizes/they",
-        "summarize} the exposure over the rows the model is evaluated at."
+        "when only other rows change, so {?it summarizes/they summarize} a",
+        "column over the rows the model is evaluated at."
       ),
       i = paste(
-        "The model is evaluated at exposure values the data never held, where",
-        "a summary such as {.fn mean} or {.fn median} of the exposure would be",
-        "taken over those values rather than over the observed exposure."
+        "The outcome model of a continuous exposure is evaluated on rows",
+        "other than those it was fitted on, where a summary such as",
+        "{.fn mean} or {.fn median} of a covariate would be taken over those",
+        "rows rather than over the rows the fit read."
       ),
       i = paste(
         "Compute the summary once and use it as a constant, as in",
-        "{.code center <- mean(a)} with {.code I(a - center)}, or use a term",
+        "{.code center <- mean(x)} with {.code I(x - center)}, or use a term",
         "that holds it fixed, such as {.fn scale}, {.fn poly}, or",
         "{.fn splines::ns}."
       )
@@ -1685,7 +1819,7 @@ eta_formula_found <- function(x) {
 
 #' Read a model formula supplied as a string
 #'
-#' A modelling function such as [stats::lm()] accepts its formula as a string,
+#' A modeling function such as [stats::lm()] accepts its formula as a string,
 #' so a string here is read as one too, in the environment of the call that
 #' supplied it. Anything else is returned as it is, for the checks downstream.
 #'
@@ -2256,10 +2390,10 @@ eta_projection_rule <- function(
   # there, in which case they sit just on the panel's own side of the jump.
   integrate_panels <- function(panels) {
     half <- (panels$upper - panels$lower) / 2
-    centre <- (panels$upper + panels$lower) / 2
+    center <- (panels$upper + panels$lower) / 2
     points <- rbind(
       panels$probe_lower,
-      outer(kronrod$nodes, half) + rep(centre, each = n_nodes),
+      outer(kronrod$nodes, half) + rep(center, each = n_nodes),
       panels$probe_upper
     )
     values <- as.vector(points)
@@ -2637,8 +2771,8 @@ eta_kronrod_constants <- function() {
 #' @keywords internal
 #' @noRd
 eta_exposure_marginal <- function(a) {
-  centre <- mean(a)
-  list(mean = centre, sd = sqrt(mean((a - centre)^2)))
+  center <- mean(a)
+  list(mean = center, sd = sqrt(mean((a - center)^2)))
 }
 
 #' The normal marginal the fitted treatment mechanism draws the exposure from
@@ -2660,8 +2794,8 @@ eta_exposure_marginal <- function(a) {
 #' @keywords internal
 #' @noRd
 eta_mechanism_marginal <- function(fitted, sigma) {
-  centre <- mean(fitted)
-  list(mean = centre, sd = sqrt(mean((fitted - centre)^2) + sigma^2))
+  center <- mean(fitted)
+  list(mean = center, sd = sqrt(mean((fitted - center)^2) + sigma^2))
 }
 
 #' Resolve which level contrasts are taken against
@@ -2907,6 +3041,29 @@ eta_bias_bootstrap <- function(
   continuous <- spec$type == "continuous"
   observed <- eta_observed_fit(fitters, a, y, formulas, call = call)
   n <- length(a)
+  # A normal outcome draw takes its spread from the residual standard
+  # deviation, which an outcome model with no residual degrees of freedom
+  # leaves undefined, so every draw would hold no outcome at all.
+  if (
+    outcome_type == "continuous" &&
+      error_dist == "normal" &&
+      !is.finite(observed$sigma)
+  ) {
+    formula_shown <- formulas$outcome_shown
+    abort(
+      c(
+        "The outcome model must leave residual degrees of freedom.",
+        x = paste(
+          "{.code {formula_shown}} has as many free coefficients as the {n}",
+          "observed rows, so the residual standard deviation the bootstrap",
+          "outcomes are drawn with is undefined."
+        ),
+        i = "Fit an outcome model with fewer coefficients than rows."
+      ),
+      error_class = "positively_formula_error",
+      call = call
+    )
+  }
   # The truth is G-computation under the observed fit, which is exact because
   # that fit is the truth of the bootstrap data-generating mechanism. A
   # continuous truth is projected under the marginal law the bootstrap draws the
@@ -3969,7 +4126,7 @@ eta_fitters_formula <- function(
   #
   # The fit keeps the terms of its own model frame, whose predvars record every
   # data-dependent basis (the knots of ns(), the orthogonalization of poly(),
-  # the centre and scale of scale()) as the fitted rows defined it, along with
+  # the center and scale of scale()) as the fitted rows defined it, along with
   # the factor levels and contrasts the design was built with. Predictions
   # rebuild their frame from those terms, as stats::predict.lm() does, so a
   # basis is never recomputed on the rows being predicted at.
@@ -4008,12 +4165,26 @@ eta_fitters_formula <- function(
       }
       offset <- offset[usable]
     }
-    fit <- suppressWarnings(stats::glm.fit(
-      design,
-      response,
-      family = family,
-      offset = offset
-    ))
+    fit <- tryCatch(
+      suppressWarnings(stats::glm.fit(
+        design,
+        response,
+        family = family,
+        offset = offset
+      )),
+      error = function(condition) {
+        formula_shown <- deparse1(formula)
+        abort(
+          c(
+            "A model the diagnostic fits could not be fitted.",
+            x = "{.code {formula_shown}} could not be fitted to {nrow(design)} row{?s}."
+          ),
+          error_class = "positively_formula_error",
+          call = call,
+          parent = condition
+        )
+      }
+    )
     coef <- fit$coefficients
     coef[is.na(coef)] <- 0
     list(
@@ -4229,7 +4400,7 @@ eta_fitters_formula <- function(
           counterfactual_frame[[exposure_name]] <- exposure_column(
             rep_len(value, nrow(frame))
           )
-          predict_fit(q_fit, counterfactual_frame)
+          away_from_data(predict_fit(q_fit, counterfactual_frame))
         },
         numeric(nrow(frame))
       )
@@ -4630,13 +4801,31 @@ eta_note_weight_variance <- function(observed, caps) {
 #' @noRd
 eta_msm_coefficients <- function(design, response, weights = 1) {
   weighted <- design * weights
+  gram <- crossprod(design, weighted)
+  # The normal equations square the condition of the design, so an exposure
+  # far from zero relative to its spread, beside an intercept, can leave them
+  # numerically singular although the design itself is well conditioned.
+  # Those are solved from a QR decomposition of the weighted design instead,
+  # and the normal equations are kept where they are well conditioned.
+  conditioned <- tryCatch(
+    rcond(gram) > 1e-10,
+    error = function(condition) FALSE
+  )
+  if (isTRUE(conditioned)) {
+    return(drop(solve(gram, crossprod(weighted, response))))
+  }
   # A design whose columns are not linearly independent under the weights has
   # no unique fit, which is reported as missing coefficients for the caller to
   # drop or reject.
-  tryCatch(
-    drop(solve(crossprod(design, weighted), crossprod(weighted, response))),
-    error = function(condition) rep(NA_real_, ncol(design))
+  root <- sqrt(rep_len(weights, nrow(design)))
+  decomposition <- tryCatch(
+    qr(design * root),
+    error = function(condition) NULL
   )
+  if (is.null(decomposition) || decomposition$rank < ncol(design)) {
+    return(rep(NA_real_, ncol(design)))
+  }
+  drop(qr.coef(decomposition, response * root))
 }
 
 # ---- Methods --------------------------------------------------------------

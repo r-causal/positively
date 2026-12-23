@@ -106,7 +106,8 @@ environment, while a term that depends on the order of the rows, such as
 \code{\link[stats:rnorm]{stats::rnorm()}}, is an error too. The comparison allows for rounding
 error on the scale over which each variable varies, so a term that
 centers a column far from zero relative to its spread, such as
-\code{I(x - mean(x))} of values near a billion that vary by a few units, can be
+\code{I(x - mean(x))} of values near a billion that vary by a few units, or
+one that divides such a column by its sum, such as \code{I(x / sum(x))}, can be
 rejected although it reads only the rows; center such a column before
 passing it. The treatment model is evaluated only at the observed rows, so
 a summary of a column, such as \code{I(x - mean(x))}, is taken over those rows
@@ -141,7 +142,13 @@ the rows it is evaluated at, such as \code{I(a - mean(a))} or
 the counterfactual predictions set every row to one exposure value, where
 the summary would be taken over that value rather than over the observed
 exposure. Compute the summary once, as in \code{center <- mean(a)} with
-\code{I(a - center)}, or use a term that holds it fixed, such as \code{scale(a)}. As
+\code{I(a - center)}, or use a term that holds it fixed, such as \code{scale(a)}.
+The same holds for \code{\link[=cut]{cut()}} at quantiles computed inside the formula. For a
+continuous exposure the model is also evaluated on rows other than those
+it was fitted on, the distinct rows of each resample, so a term that
+summarizes a covariate over the rows, such as \code{I(x - mean(x))}, is an
+error there too; on a discrete exposure it is evaluated on its own rows
+and such a term is read as written. As
 with \code{exposure_formula}, the formula reads its variables from the
 exposure, \code{.covariates}, and the outcome, and a dot stands for the
 exposure and the covariates. A string is read as a formula, as

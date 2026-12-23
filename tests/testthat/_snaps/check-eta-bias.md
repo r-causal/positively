@@ -604,6 +604,53 @@
       i The model is evaluated at exposure values the data never held, where a summary such as `mean()` or `median()` of the exposure would be taken over those values rather than over the observed exposure.
       i Compute the summary once and use it as a constant, as in `center <- mean(a)` with `I(a - center)`, or use a term that holds it fixed, such as `scale()`, `poly()`, or `splines::ns()`.
 
+# a formula that fails at every other set of exposure values is a classed error
+
+    Code
+      fit_eta(continuous, "gcomp", exposure_type = "continuous", msm_formula = ~
+        only_observed(a), n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `msm_formula` must be a model that can be evaluated at any exposure value.
+      x `~only_observed(a)` could not be evaluated on any set of exposure values other than the observed ones.
+      i A term computed from the exposure values it is given, such as `cut()` at quantiles of the exposure, fails where those values are fewer or repeated; compute such breaks once on the observed exposure and pass them as constants.
+      Caused by error in `only_observed()`:
+      ! these are not the observed exposure values
+
+# a counterfactual level where the outcome formula fails is a classed error
+
+    Code
+      fit_eta(data, "gcomp", outcome_formula = y ~ relevel(factor(a > 10), "TRUE") +
+        x1 + x2, n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `outcome_formula` must be a model that can be evaluated at any exposure value.
+      x `y ~ relevel(factor(a > 10), "TRUE") + x1 + x2` could not be evaluated at exposure values away from the observed data.
+      i A term whose levels follow the values it is given fails where those values reach only one of them; give it fixed levels, as in `factor(a > 0, levels = c(FALSE, TRUE))`.
+      Caused by error in `relevel.factor()`:
+      ! 'ref' must be an existing level
+
+# a summary of a covariate is a classed error where the outcome model is read on other rows
+
+    Code
+      run(y ~ a * I(x1 - mean(x1)) + x2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `outcome_formula` must evaluate each row on the values of that row.
+      x In `y ~ a * I(x1 - mean(x1)) + x2`, `I(x1 - mean(x1))` changes at a row when only other rows change, so it summarizes a column over the rows the model is evaluated at.
+      i The outcome model of a continuous exposure is evaluated on rows other than those it was fitted on, where a summary such as `mean()` or `median()` of a covariate would be taken over those rows rather than over the rows the fit read.
+      i Compute the summary once and use it as a constant, as in `center <- mean(x)` with `I(x - center)`, or use a term that holds it fixed, such as `scale()`, `poly()`, or `splines::ns()`.
+
+# an outcome model with no residual degrees of freedom is a classed error
+
+    Code
+      fit_eta(data, "gcomp", outcome_formula = y ~ a + cut(x1, breaks) + x2, n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! The outcome model must leave residual degrees of freedom.
+      x `y ~ a + cut(x1, breaks) + x2` has as many free coefficients as the 200 observed rows, so the residual standard deviation the bootstrap outcomes are drawn with is undefined.
+      i Fit an outcome model with fewer coefficients than rows.
+
 # a formula that fails on the columns keeps its own error
 
     Code
