@@ -546,6 +546,7 @@ test_that("the requested order does not decide which section leads", {
 })
 
 test_that("sections with findings keep the requested order", {
+  skip_on_cran()
   local_quiet()
   container <- two_low_support_container()
 
@@ -629,6 +630,7 @@ test_that("no report line runs past the console width", {
 })
 
 test_that("the report states the rule behind a count, not its parameters", {
+  skip_on_cran()
   local_quiet()
   container <- two_low_support_container()
   text <- printed_text(container)

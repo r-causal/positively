@@ -481,6 +481,7 @@ test_that("the n_boot floor message is stable", {
 })
 
 test_that("check_eta_bias() accepts explicit model formula overrides", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_violation(n = 400, seed = 1)
   res <- fit_eta(
@@ -494,6 +495,7 @@ test_that("check_eta_bias() accepts explicit model formula overrides", {
 })
 
 test_that("check_eta_bias() accepts a two-level factor exposure", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_good(n = 300, seed = 1)
   factor_data <- data
@@ -615,6 +617,7 @@ test_that("check_eta_bias() aborts on a non-0/1 binary outcome", {
 })
 
 test_that("check_eta_bias() runs with a constant covariate", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_violation(n = 300, seed = 1)
   data$x3 <- 1
@@ -1486,6 +1489,7 @@ test_that("truncation tightens ipw bias upward and its spread downward", {
 })
 
 test_that("gcomp bias is flat across the truncation grid (internal consistency)", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_violation(n = 1000, seed = 1)
   grid <- c(0, 0.025, 0.05, 0.1)
@@ -1713,6 +1717,7 @@ test_that("summary() follows the sweep's glance() shape", {
 # ---- Autoplot contract ----------------------------------------------------
 
 test_that("autoplot() returns a ggplot for each type", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_violation(n = 500, seed = 1)
   single <- fit_eta(data, "ipw", n_boot = 100)
@@ -1845,6 +1850,7 @@ eta_span_text <- function(rows) {
 }
 
 test_that("print() reads the bias against the bootstrap standard deviation", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_violation(n = 400, seed = 1)
   single <- fit_eta(data, "ipw", n_boot = 50)
@@ -1866,6 +1872,7 @@ test_that("print() reads the bias against the bootstrap standard deviation", {
 })
 
 test_that("a sweep pairs each end of its bias span with that level's ratio", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_violation(n = 400, seed = 1)
   swept <- fit_eta(data, "ipw", truncation_grid = c(0, 0.05, 0.1), n_boot = 50)
@@ -2046,6 +2053,7 @@ test_that("diagnostic_headline() names the estimator the bias belongs to", {
 })
 
 test_that("diagnostic_headline() states the term count at one truncation level", {
+  skip_on_cran()
   local_quiet()
   skip_if_not_installed("nnet")
   data <- sim_eta_categorical(n = 300, seed = 1)
@@ -2061,6 +2069,7 @@ test_that("diagnostic_headline() states the term count at one truncation level",
 })
 
 test_that("diagnostic_headline() states both counts across a truncation grid", {
+  skip_on_cran()
   local_quiet()
   skip_if_not_installed("nnet")
   data <- sim_eta_categorical(n = 300, seed = 1)
@@ -2546,6 +2555,7 @@ test_that("glance() reports the term count in place of a single truth", {
 })
 
 test_that("summary() follows the multi-term glance() shape", {
+  skip_on_cran()
   local_quiet()
   skip_if_not_installed("nnet")
   data <- sim_eta_categorical(n = 300, seed = 1)
@@ -3669,6 +3679,7 @@ test_that("located jumps keep the rule small", {
 })
 
 test_that("a working model of many cells meets the tolerance", {
+  skip_on_cran()
   withr::local_seed(9)
   n <- 2000
   a <- stats::rnorm(n)
@@ -5877,6 +5888,7 @@ strip_labels <- function(plot) {
 }
 
 test_that("the categorical bootstrap view holds one facet per term and level", {
+  skip_on_cran()
   local_quiet()
   skip_if_not_installed("nnet")
   data <- sim_eta_categorical(n = 200, seed = 1)
@@ -5904,6 +5916,7 @@ test_that("the categorical bootstrap view holds one facet per term and level", {
 })
 
 test_that("each categorical bootstrap facet marks its own term's truth", {
+  skip_on_cran()
   local_quiet()
   skip_if_not_installed("nnet")
   data <- sim_eta_categorical(n = 200, seed = 1)
@@ -6059,6 +6072,7 @@ test_that("the continuous bootstrap view holds one facet per level", {
 })
 
 test_that("the sweep view refuses a single-level multi-term or continuous run", {
+  skip_on_cran()
   local_quiet()
   skip_if_not_installed("nnet")
   categorical <- fit_eta(

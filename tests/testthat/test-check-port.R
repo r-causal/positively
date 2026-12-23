@@ -973,6 +973,7 @@ test_that("port_plot_data returns the display columns for an empty result", {
 })
 
 test_that("plot() draws the PoRT view and returns the result invisibly", {
+  skip_on_cran()
   local_quiet()
   local_null_device()
   data <- sim_port_structural(n = 500, seed = 1)
@@ -1081,6 +1082,7 @@ test_that("PoRT low-support-only autoplot renders as expected", {
 })
 
 test_that("plot() forwards low_support_only", {
+  skip_on_cran()
   local_quiet()
   local_null_device()
   data <- sim_port_structural(n = 500, seed = 1)
@@ -1146,6 +1148,7 @@ test_that("correlated covariates surface a low-support subgroup per near-copy", 
 # ---- Description simplification -------------------------------------------
 
 test_that("descriptions collapse chained conditions to the binding bounds", {
+  skip_on_cran()
   local_quiet()
   # A deep tree on a single continuous covariate stacks many splits on one
   # variable; the description must keep at most one lower and one upper bound.

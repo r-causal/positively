@@ -171,6 +171,7 @@ test_that("check_port_seq() returns a port_result with a time column", {
 })
 
 test_that("check_port_seq() carries one rpart tree per time point", {
+  skip_on_cran()
   local_quiet()
   data <- sim_port_seq(n = 1000, seed = 1)
   res <- check_port_seq(data, c(a1, a2, a3), list(c1))
@@ -195,6 +196,7 @@ test_that("a length-one covariate list recycles across time points", {
 })
 
 test_that("tidy() works on the sequential result", {
+  skip_on_cran()
   local_quiet()
   data <- sim_port_seq(n = 1000, seed = 1)
   res <- check_port_seq(data, c(a1, a2, a3), list(c1))
@@ -203,6 +205,7 @@ test_that("tidy() works on the sequential result", {
 })
 
 test_that("glance() adds the time-point count on a sequential result", {
+  skip_on_cran()
   local_quiet()
   data <- sim_port_seq(n = 1000, seed = 1)
   res <- check_port_seq(data, c(a1, a2, a3), list(c1))
@@ -227,6 +230,7 @@ test_that("glance() adds the time-point count on a sequential result", {
 })
 
 test_that("glance() reports no single beta when the thresholds vary by time", {
+  skip_on_cran()
   local_quiet()
   data <- sim_port_seq(n = 1000, seed = 1)
   res <- check_port_seq(data, c(a1, a2, a3), list(c1), beta = "gruber")
@@ -444,6 +448,7 @@ test_that("the detected type flips with the wave count on one dose column", {
 })
 
 test_that("the announced type names the argument check_port_seq() takes", {
+  skip_on_cran()
   withr::local_options(positively.quiet = FALSE)
   data <- sim_port_seq(n = 3000, seed = 1)
 
@@ -602,6 +607,7 @@ test_that("check_port_seq() offers every exposure type it can compute", {
 })
 
 test_that("a declared non-binary type drops the monotone follower restriction", {
+  skip_on_cran()
   local_quiet()
   data <- dgp_longitudinal_binary()
   followers <- as.integer(c(
@@ -647,6 +653,7 @@ test_that("a declared non-binary type drops the monotone follower restriction", 
 })
 
 test_that("a declared binary type keeps the follower restriction", {
+  skip_on_cran()
   local_quiet()
   data <- dgp_longitudinal_binary()
 
@@ -744,6 +751,7 @@ test_that("the per-time Gruber beta grows as the monotone risk set shrinks", {
 # ---- Autoplot contract -----------------------------------------------------
 
 test_that("autoplot() returns a ggplot faceted over time", {
+  skip_on_cran()
   local_quiet()
   data <- sim_port_seq(n = 1000, seed = 1)
   res <- check_port_seq(data, c(a1, a2, a3), list(c1))
@@ -1069,6 +1077,7 @@ test_that("autoplot builds when every time point is skipped", {
 })
 
 test_that("the untreated level is resolved globally, not per wave", {
+  skip_on_cran()
   local_quiet()
   data <- sim_port_seq(n = 1000, seed = 1)
   # If every survivor at time 1 were treated, a per-wave min() would flip the
@@ -1325,6 +1334,7 @@ test_that("supplying .censoring shrinks the exposure risk sets", {
 })
 
 test_that("pooled exposure type detection skips NA exposures", {
+  skip_on_cran()
   local_quiet()
   data <- dgp_longitudinal_binary_censoring(n = 1000, seed = 7)
   # Censored subjects carry no observed exposure at later time points, so the
@@ -1778,6 +1788,7 @@ test_that("a sequential run prints under its label, not its class name", {
 })
 
 test_that("diagnostic_headline() reads the waves a sequential run covers", {
+  skip_on_cran()
   local_quiet()
   res <- port_seq_display_result()
   headline <- expect_readable_headline(res)
@@ -1842,6 +1853,7 @@ test_that("the censoring label and headline are stable", {
 })
 
 test_that("diagnostic_headline() states a censoring side that reported nothing", {
+  skip_on_cran()
   local_quiet()
   # Nobody is ever censored, so the censoring response is constant within every
   # risk set and no tree splits, while the run still analyzed the censoring

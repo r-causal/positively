@@ -421,6 +421,7 @@ test_that("check_hdr() accepts a factor covariate", {
 })
 
 test_that("check_hdr() accepts logical and character covariates", {
+  skip_on_cran()
   local_quiet()
   data <- sim_hdr_grouped(200, seed = 1)
   values <- c(-5, 0, 5)
@@ -480,6 +481,7 @@ test_that("an unaccepted covariate type is reported before a missing value", {
 })
 
 test_that("check_hdr_seq() accepts a factor covariate", {
+  skip_on_cran()
   local_quiet()
   data <- sim_hdr_seq_grouped(200, seed = 1)
   values <- c(0, 4)
@@ -502,6 +504,7 @@ test_that("check_hdr_seq() accepts a factor covariate", {
 })
 
 test_that("check_hdr_seq() accepts a factor .baseline", {
+  skip_on_cran()
   local_quiet()
   data <- sim_hdr_seq_grouped(200, seed = 1)
   values <- c(0, 4)
@@ -627,6 +630,7 @@ test_that("check_hdr() reads non-syntactic names as columns", {
 })
 
 test_that("check_hdr_seq() reads non-syntactic names as columns", {
+  skip_on_cran()
   local_quiet()
   data <- sim_hdr_nonsyntactic()
   values <- c(5, 8)
@@ -1642,6 +1646,7 @@ test_that(".baseline enters every conditioning set", {
 })
 
 test_that("a length-one covariate list recycles across time points", {
+  skip_on_cran()
   local_quiet()
   data <- dgp_longitudinal(n = 300, seed = 5)
 

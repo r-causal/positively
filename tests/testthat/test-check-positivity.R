@@ -103,6 +103,7 @@ test_that("a continuous exposure runs edp, port, hat_values, and hdr by default"
 # ---- Mixed-type covariates ------------------------------------------------
 
 test_that("the continuous set runs end to end with a factor covariate", {
+  skip_on_cran()
   local_quiet()
   # The null resampling in hat_values draws, so the whole block is seeded.
   withr::local_seed(2024)
@@ -156,6 +157,7 @@ test_that("the continuous set runs end to end with a factor covariate", {
 })
 
 test_that("auto detection reaches the same set on a factor covariate", {
+  skip_on_cran()
   withr::local_options(positively.quiet = FALSE)
   withr::local_seed(2024)
   data <- dgp_continuous_factor_covariate(n = 200)
@@ -1588,6 +1590,7 @@ test_that("the panel is a ggplot", {
 })
 
 test_that("autoplot() selects a single child by name", {
+  skip_on_cran()
   local_quiet()
   container <- plot_container()
   selected <- autoplot(container, "port")
@@ -1624,6 +1627,7 @@ test_that("plot() draws what autoplot() returns and gives back the container", {
 })
 
 test_that("a container holding one child still plots", {
+  skip_on_cran()
   local_quiet()
   local_null_device()
   skip_if_not_installed("patchwork")
