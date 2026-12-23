@@ -125,9 +125,10 @@ fitted with \code{mtp = TRUE}, \pkg{lmtp}'s default since version 1.5.2, a row
 whose observed treatment departs from the intervention carries a very small
 positive ratio rather than zero, so \code{prop_zero} does not count those rows.
 With \code{mtp = FALSE}, those rows carry a ratio of exactly zero and \code{prop_zero}
-counts them. \pkg{lmtp} also trims the stored ratios at their 0.999 quantile by default
-(the \code{.trim} setting of \code{lmtp::lmtp_control()}), so \code{max} and the upper
-quantiles describe the trimmed ratios rather than the estimated ones.
+counts them. \pkg{lmtp} also trims the stored ratios at their 0.999
+quantile by default (the \code{.trim} setting of \code{lmtp::lmtp_control()}), so
+\code{max} and the upper quantiles describe the trimmed ratios rather than the
+estimated ones.
 }
 \examples{
 # Point treatment: a numeric vector of density ratios.

@@ -99,9 +99,10 @@ density_ratios_result <- new_class(
 #' whose observed treatment departs from the intervention carries a very small
 #' positive ratio rather than zero, so `prop_zero` does not count those rows.
 #' With `mtp = FALSE`, those rows carry a ratio of exactly zero and `prop_zero`
-#' counts them. \pkg{lmtp} also trims the stored ratios at their 0.999 quantile by default
-#' (the `.trim` setting of `lmtp::lmtp_control()`), so `max` and the upper
-#' quantiles describe the trimmed ratios rather than the estimated ones.
+#' counts them. \pkg{lmtp} also trims the stored ratios at their 0.999
+#' quantile by default (the `.trim` setting of `lmtp::lmtp_control()`), so
+#' `max` and the upper quantiles describe the trimmed ratios rather than the
+#' estimated ones.
 #'
 #' @param ratios The density ratios. A numeric vector for a point treatment (a
 #'   [propensity::psw] object is accepted and read through [vctrs::vec_data()]),
