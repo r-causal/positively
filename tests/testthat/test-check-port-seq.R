@@ -990,6 +990,32 @@ test_that("a single-follower risk set is skipped under the Gruber bound", {
   expect_false(any(caught$value@results$time == 2))
 })
 
+test_that("a skipped time point's warning says the rule cannot be applied", {
+  local_quiet()
+  data <- sim_port_seq(n = 500, seed = 1)
+  # Censoring everyone at time 1 empties both time-2 risk sets, so the exposure
+  # and the censoring trees each skip time 2.
+  data$cens1 <- 1L
+  data$cens2 <- 0L
+
+  caught <- collect_risk_set_warnings(
+    check_port_seq(
+      data,
+      c(a1, a2),
+      list(c1),
+      .censoring = c(cens1, cens2)
+    )
+  )
+  expect_length(caught$warnings, 2)
+  # cli wraps long messages, so compare with the line breaks collapsed.
+  expect_match(
+    gsub("\\s+", " ", caught$warnings),
+    "the low-support rule cannot be applied to its risk set",
+    fixed = TRUE
+  )
+  expect_snapshot(writeLines(caught$warnings))
+})
+
 test_that("autoplot builds when every time point is skipped", {
   local_quiet()
   # A tiny risk set puts every wave's resolved Gruber bound at or above 0.5, so
