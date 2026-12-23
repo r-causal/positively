@@ -247,9 +247,9 @@ non_statistic_columns <- function() {
 #' stated in the units of the quantity it cuts. For a reported reading that
 #' quantity is the reading itself, as `phi_hat` is compared against the null
 #' quantile. For a count it is the per-row quantity being counted, as
-#' `n_low_support` counts the subgroups whose prevalence fell below `beta` or
-#' rose above `1 - beta`, so a threshold need not share the units of the value
-#' beside it.
+#' `n_low_support` counts the subgroups whose prevalence fell to `beta` or
+#' below, or rose to `1 - beta` or above, so a threshold need not share the
+#' units of the value beside it.
 #'
 #' A statistic absent from the returned vector reports `NA`, and absence is not
 #' a claim that no cut exists. It covers a raw magnitude with nothing behind it,

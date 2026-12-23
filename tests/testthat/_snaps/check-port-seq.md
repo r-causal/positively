@@ -157,7 +157,7 @@
     Condition
       Error in `check_port_seq()`:
       ! `beta` must be below 0.5.
-      i The reading rule flags prevalence below `beta` or above `1 - beta`, so a value of 0.5 or more flags every subgroup.
+      i The reading rule flags prevalence at or below `beta` or at or above `1 - beta`, so a value of 0.5 or more flags every subgroup.
       x Found 0.6.
 
 ---
@@ -217,7 +217,7 @@
       writeLines(diagnostic_headline(res))
     Output
       262 subgroups reported across 3 time points, 1 with low support
-      Rule: prevalence outside [0.05, 0.95] among subgroups of at least 5% of the sample
+      Rule: prevalence at or below 0.05 or at or above 0.95 among subgroups of at least 5% of the sample
 
 # the censoring label and headline are stable
 
@@ -229,7 +229,7 @@
       writeLines(diagnostic_headline(res))
     Output
       359 exposure subgroups reported across 3 time points, 2 with low support
-      Rule: prevalence outside a per-time interval, 0.0264 to 0.0608, among subgroups of at least 5% of the sample
+      Rule: prevalence at or below a per-time threshold, 0.0264 to 0.0608, or at or above one minus it, among subgroups of at least 5% of the sample
       413 censoring subgroups reported, 19 with low support
-      Rule: censoring prevalence outside a per-time interval, 0.0264 to 0.0338, among subgroups of at least 5% of the sample
+      Rule: censoring prevalence at or below a per-time threshold, 0.0264 to 0.0338, or at or above one minus it, among subgroups of at least 5% of the sample
 

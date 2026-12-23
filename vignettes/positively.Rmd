@@ -185,8 +185,8 @@ port
 ```
 
 The `low_support` column marks subgroups meeting the algorithm's published rule:
-a prevalence below `beta` or above `1 - beta` among subgroups at least `alpha` of
-the sample. Filtering to the low-support rows shows what PoRT found.
+a prevalence at or below `beta` or at or above `1 - beta` among subgroups at least
+`alpha` of the sample. Filtering to the low-support rows shows what PoRT found.
 
 ```{r port-low-support}
 tidy(port) |>

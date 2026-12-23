@@ -75,7 +75,9 @@
 #' one row per bar: the reported subgroups, with a leaf that more than one tree
 #' reported collapsed to a single row, the display `label`, the `width`
 #' proportional to subgroup size, and the pair of thresholds the row's
-#' prevalence was judged against in `beta_lower` and `beta_upper`.
+#' prevalence was judged against in `beta_lower` and `beta_upper`. A row has
+#' low support when its prevalence is at or below `beta_lower`, or at or above
+#' `beta_upper`, and its subgroup is large enough to meet `alpha`.
 #'
 #' For a [check_hdr()] or [check_hdr_seq()] result there is one view, and the
 #' frame is the results with `time` as a factor where a sequential run carries

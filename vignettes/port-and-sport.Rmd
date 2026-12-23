@@ -63,8 +63,8 @@ exposure the response is the indicator of the higher level, so `exposure_level`
 is `"1"` and `prevalence` is the share exposed within each subgroup. PoRT reports
 every terminal subgroup it examined, most of them well supported. The
 `low_support` column marks the subgroups that meet the published reading rule: a
-prevalence below `beta` (the prevalence threshold considered low) or above
-`1 - beta`, among subgroups that are at least `alpha` of the sample. Filtering to
+prevalence at or below `beta` (the prevalence threshold considered low) or at or
+above `1 - beta`, among subgroups that are at least `alpha` of the sample. Filtering to
 the low-support rows is the usual first step.
 
 ```{r port-low-support}
@@ -116,7 +116,7 @@ prevalence before a subgroup reads as low support. Setting `beta = "gruber"`
 resolves the threshold to the sample-size-adaptive bound
 $5 / (\sqrt{n} \log n)$ that sPoRT uses, which is about 0.023 at this sample
 size and so tighter than the default. The tighter threshold drops the upper
-`x1` tail, whose prevalence of 0.96 no longer clears `1 - beta`, and tightens
+`x1` tail, whose prevalence of 0.96 no longer reaches `1 - beta`, and tightens
 the lower-tail rule to a more extreme cut of `x1`.
 
 ```{r beta}
@@ -251,8 +251,8 @@ remaining uncensored is itself a condition of the counterfactual question. The
 time point, each coded `1` when the subject is censored and `0` otherwise. When
 supplied, `check_port_seq()` analyzes each indicator as its own binary-exposure
 tree in addition to the exposure trees, using the same two-sided reading rule.
-The rule reports a subgroup whose censoring prevalence is below `beta` or above
-`1 - beta`. The upper tail reports a subgroup nearly certain to be censored, just
+The rule reports a subgroup whose censoring prevalence is at or below `beta` or at
+or above `1 - beta`. The upper tail reports a subgroup nearly certain to be censored, just
 as the exposure trees report a subgroup nearly certain to be treated. The lower
 tail reports a subgroup nearly certain to remain uncensored, the never-censored
 subgroups on which the counterfactual under no censoring rests (Chatton et al.
@@ -308,7 +308,7 @@ cens
 Filtering to the low-support censoring rows surfaces the planted subgroup at the
 upper tail: at time 2, censoring is near-certain where `l0` is above 1, with a
 prevalence close to 1. The remaining low-support rows sit at the lower tail, with
-prevalences below `beta`. These are the never-censored subgroups, in which almost
+prevalences at or below `beta`. These are the never-censored subgroups, in which almost
 no one is censored, and the two-sided rule reports them alongside the
 near-certain-to-be-censored subgroup. Reading the `prevalence` column tells the
 two tails apart.

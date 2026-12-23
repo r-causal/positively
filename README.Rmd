@@ -48,7 +48,7 @@ check
 sniff_violations(check)
 ```
 
-The positivity regression tree (`port`) reports each problem as a rule over the covariates. Pull that diagnostic out with `$` and read its full results with `tidy()`, one row per reported subgroup. The `low_support` column marks those whose exposure prevalence falls below `beta` or above `1 - beta` among subgroups at least `alpha` of the sample.
+The positivity regression tree (`port`) reports each problem as a rule over the covariates. Pull that diagnostic out with `$` and read its full results with `tidy()`, one row per reported subgroup. The `low_support` column marks those whose exposure prevalence is at or below `beta` or at or above `1 - beta` among subgroups at least `alpha` of the sample.
 
 ```{r port-low-support, message = FALSE}
 library(dplyr)

@@ -151,9 +151,10 @@ thresholds are stored in \verb{@beta}, ordered by time point.
 Supplying \code{.censoring} adds a second family of per-time trees for the
 censoring process (Chatton et al. 2025). Each censoring indicator is analyzed
 as a binary exposure with the same two-sided reading rule, which flags a
-subgroup whose censoring prevalence is below \code{beta} or above \code{1 - beta}. The
-upper tail flags a subgroup nearly certain to be censored, just as the
-exposure trees flag a subgroup nearly certain to be treated; the lower tail
+subgroup whose censoring prevalence is at or below \code{beta} or at or above
+\code{1 - beta}. The upper tail flags a subgroup nearly certain to be censored,
+just as the exposure trees flag a subgroup nearly certain to be treated; the
+lower tail
 flags a subgroup nearly certain to remain uncensored, the never-censored
 subgroups on which the counterfactual under no censoring rests (Chatton et
 al. 2025, page 11). Because real censoring is light in most subgroups, the

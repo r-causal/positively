@@ -59,8 +59,10 @@ port_result <- new_class(
 #' sample sizes, where the `alpha` size gate dominates.
 #'
 #' The reading rule (Danelian et al., section 2.3) marks a node as low support
-#' when its exposure prevalence is extreme, below `beta` or above `1 - beta`,
-#' and its size is at least `alpha` of the sample. Once a node is marked its
+#' when its exposure prevalence is extreme, at or below `beta` or at or above
+#' `1 - beta`, and its size is at least `alpha` of the sample. The thresholds are
+#' inclusive, as in the authors' reference implementation, so at the default
+#' `beta = 0.05` a subgroup with 2 of 40 subjects exposed has low support. Once a node is marked its
 #' descendants are suppressed, so the reading is reported at the coarsest
 #' subgroup that isolates the violation. Because the rule is deterministic given
 #' a tree, only the tree carries stochasticity.
@@ -87,8 +89,8 @@ port_result <- new_class(
 #' @param beta The prevalence threshold for the reading rule. A single number
 #'   strictly between 0 and 0.5 (`0.05` by default), or the string `"gruber"`
 #'   for the sample-size-adaptive bound \eqn{5 / (\sqrt{n} \, \ln n)}. The upper
-#'   limit is 0.5 because the rule flags a prevalence below `beta` or above
-#'   `1 - beta`.
+#'   limit is 0.5 because the rule flags a prevalence at or below `beta` or at
+#'   or above `1 - beta`.
 #' @param gamma The maximum number of covariates that may jointly define a
 #'   subgroup, a whole number of at least one. Defaults to `2`.
 #' @param n_bins For a continuous exposure, the number of quantile bins into
@@ -250,9 +252,9 @@ check_port <- function(
 #'
 #' `beta` is either a single number strictly between 0 and 0.5 or the string
 #' `"gruber"`, which selects the sample-size-adaptive bound. The upper limit is
-#' 0.5 because the reading rule flags a prevalence below `beta` or above
-#' `1 - beta`; at `beta = 0.5` the two thresholds meet and every subgroup is
-#' flagged.
+#' 0.5 because the reading rule flags a prevalence at or below `beta` or at or
+#' above `1 - beta`; at `beta = 0.5` the two thresholds meet and every subgroup
+#' is flagged.
 #'
 #' @param beta The supplied `beta`.
 #' @param call The calling environment, used to build the error's call.
@@ -279,7 +281,7 @@ validate_beta <- function(beta, call = rlang::caller_env()) {
     abort(
       c(
         "{.arg beta} must be below {.val {0.5}}.",
-        i = "The reading rule flags prevalence below {.arg beta} or above {.code 1 - beta}, so a value of 0.5 or more flags every subgroup.",
+        i = "The reading rule flags prevalence at or below {.arg beta} or at or above {.code 1 - beta}, so a value of 0.5 or more flags every subgroup.",
         x = "Found {.val {beta}}."
       ),
       error_class = "positively_range_error",
@@ -658,7 +660,15 @@ read_port_tree <- function(tree, n_total, alpha, beta) {
   prevalence <- frame$yval
   size_n <- frame$n
   size_fraction <- size_n / n_total
-  low_support <- (prevalence < beta | prevalence > 1 - beta) &
+  # The thresholds are inclusive, as in the reference PoRT implementation: at
+  # the default beta of 0.05 a prevalence of exactly 1 in 20 is an ordinary
+  # outcome and is read as low support. `1 - beta` can round to the double next
+  # to the one a node mean of exactly 1 - beta rounds to, so the comparison
+  # allows a few units in the last place, far below the 1 / n spacing of
+  # attainable prevalences.
+  tolerance <- 64 * .Machine$double.eps
+  low_support <- (prevalence <= beta + tolerance |
+    prevalence >= 1 - beta - tolerance) &
     (size_fraction >= alpha)
 
   # Returns the ids of the reported nodes in left-to-right order.
@@ -926,10 +936,10 @@ method(diagnostic_label, port_result) <- function(x) {
 #' The PoRT reading rule in prose
 #'
 #' States the rule a reported subgroup met rather than the parameters behind it:
-#' the prevalence interval the thresholds cut at and the share of the sample
-#' `alpha` requires. `gamma` bounds how many covariates a searched subgroup may
-#' combine rather than deciding whether a reported one has low support, so it is
-#' not part of the rule a count was read off.
+#' the inclusive prevalence thresholds the rule cuts at and the share of the
+#' sample `alpha` requires. `gamma` bounds how many covariates a searched
+#' subgroup may combine rather than deciding whether a reported one has low
+#' support, so it is not part of the rule a count was read off.
 #'
 #' @param thresholds The prevalence thresholds the rule cuts at, one per time
 #'   point for a sequential run.
@@ -947,17 +957,17 @@ port_reading_rule <- function(thresholds, alpha, quantity = "prevalence") {
   single <- common_beta(thresholds)
   if (length(resolved) == 0) {
     cli::format_inline(
-      "Rule: {quantity} outside an unresolved interval among subgroups of at least {size}% of the sample"
+      "Rule: {quantity} at or below an unresolved threshold, or at or above one minus it, among subgroups of at least {size}% of the sample"
     )
   } else if (!is.na(single)) {
     bounds <- signif(c(single, 1 - single), 3)
     cli::format_inline(
-      "Rule: {quantity} outside [{bounds[[1]]}, {bounds[[2]]}] among subgroups of at least {size}% of the sample"
+      "Rule: {quantity} at or below {bounds[[1]]} or at or above {bounds[[2]]} among subgroups of at least {size}% of the sample"
     )
   } else {
     span <- signif(range(resolved), 3)
     cli::format_inline(
-      "Rule: {quantity} outside a per-time interval, {span[[1]]} to {span[[2]]}, among subgroups of at least {size}% of the sample"
+      "Rule: {quantity} at or below a per-time threshold, {span[[1]]} to {span[[2]]}, or at or above one minus it, among subgroups of at least {size}% of the sample"
     )
   }
 }

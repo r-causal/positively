@@ -95,7 +95,9 @@ method takes \code{low_support_only} where a menu would take \code{type}. It ret
 one row per bar: the reported subgroups, with a leaf that more than one tree
 reported collapsed to a single row, the display \code{label}, the \code{width}
 proportional to subgroup size, and the pair of thresholds the row's
-prevalence was judged against in \code{beta_lower} and \code{beta_upper}.
+prevalence was judged against in \code{beta_lower} and \code{beta_upper}. A row has
+low support when its prevalence is at or below \code{beta_lower}, or at or above
+\code{beta_upper}, and its subgroup is large enough to meet \code{alpha}.
 
 For a \code{\link[=check_hdr]{check_hdr()}} or \code{\link[=check_hdr_seq]{check_hdr_seq()}} result there is one view, and the
 frame is the results with \code{time} as a factor where a sequential run carries

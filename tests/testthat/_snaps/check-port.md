@@ -136,7 +136,7 @@
     Condition
       Error in `check_port()`:
       ! `beta` must be below 0.5.
-      i The reading rule flags prevalence below `beta` or above `1 - beta`, so a value of 0.5 or more flags every subgroup.
+      i The reading rule flags prevalence at or below `beta` or at or above `1 - beta`, so a value of 0.5 or more flags every subgroup.
       x Found 0.6.
 
 ---
@@ -258,5 +258,5 @@
       writeLines(diagnostic_headline(res))
     Output
       45 subgroups reported, 4 with low support
-      Rule: prevalence outside [0.05, 0.95] among subgroups of at least 5% of the sample
+      Rule: prevalence at or below 0.05 or at or above 0.95 among subgroups of at least 5% of the sample
 

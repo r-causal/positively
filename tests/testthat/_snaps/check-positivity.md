@@ -19,8 +19,8 @@
       
       -- port ------------------------------------------------------------------------
       32 subgroups reported, 1 with low support
-      Rule: prevalence outside [0.05, 0.95] among subgroups of at least 5% of the
-      sample
+      Rule: prevalence at or below 0.05 or at or above 0.95 among subgroups of at
+      least 5% of the sample
       
       -- extrapolation ---------------------------------------------------------------
       Geometric variability 0.108

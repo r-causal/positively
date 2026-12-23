@@ -31,8 +31,8 @@ the sample size strictly between 0 and 1. Defaults to \code{0.05}.}
 \item{beta}{The prevalence threshold for the reading rule. A single number
 strictly between 0 and 0.5 (\code{0.05} by default), or the string \code{"gruber"}
 for the sample-size-adaptive bound \eqn{5 / (\sqrt{n} \, \ln n)}. The upper
-limit is 0.5 because the rule flags a prevalence below \code{beta} or above
-\code{1 - beta}.}
+limit is 0.5 because the rule flags a prevalence at or below \code{beta} or at
+or above \code{1 - beta}.}
 
 \item{gamma}{The maximum number of covariates that may jointly define a
 subgroup, a whole number of at least one. Defaults to \code{2}.}
@@ -97,8 +97,10 @@ paper. This affects only the smallest leaves and is immaterial at realistic
 sample sizes, where the \code{alpha} size gate dominates.
 
 The reading rule (Danelian et al., section 2.3) marks a node as low support
-when its exposure prevalence is extreme, below \code{beta} or above \code{1 - beta},
-and its size is at least \code{alpha} of the sample. Once a node is marked its
+when its exposure prevalence is extreme, at or below \code{beta} or at or above
+\code{1 - beta}, and its size is at least \code{alpha} of the sample. The thresholds are
+inclusive, as in the authors' reference implementation, so at the default
+\code{beta = 0.05} a subgroup with 2 of 40 subjects exposed has low support. Once a node is marked its
 descendants are suppressed, so the reading is reported at the coarsest
 subgroup that isolates the violation. Because the rule is deterministic given
 a tree, only the tree carries stochasticity.
