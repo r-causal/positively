@@ -193,6 +193,15 @@
       Error in `check_edp()`:
       ! `.treatment_covariates` must select at least one column.
 
+# the unknown discrete intervention-value message is stable
+
+    Code
+      check_edp(data, a_factor, x1, values = c("control", "traeted"), exposure_type = "binary")
+    Condition
+      Error in `check_edp()`:
+      ! `values` must hold values the exposure can take.
+      x "traeted" is not among the exposure's levels "control" and "treated".
+
 # the function-intervention error messages are stable
 
     Code

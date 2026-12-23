@@ -33,9 +33,22 @@ estimator variant, selected with tidyselect. Defaults to \code{.covariates}.}
 estimator variant, selected with tidyselect. Defaults to \code{.covariates}.}
 
 \item{values}{The interventions, one per element. \code{NULL} (the default) uses
-every level of a factor exposure and every observed value of a binary or
-character exposure, and the deciles of the observed exposure for continuous
+every observed level of a factor exposure, leaving out levels no
+observation takes, every observed value of any other binary or categorical
+exposure, and the deciles of the observed exposure for continuous
 exposures.
+
+For a binary or categorical exposure, values are compared by value: when
+both the exposure and the value are numeric or logical they are compared as
+numbers, so \code{1}, \code{1L}, and \code{TRUE} name the same intervention on a 0/1 or
+logical exposure and \code{1e5} matches an exposure value of \code{100000L};
+otherwise they are compared by their labels, as for a factor or character
+exposure. Every value must be one the exposure can take, or the call is an
+error: a level of a factor exposure (a declared level no observation takes
+is accepted and reads as zero support), one of the two observed values of a
+binary exposure, or an observed value of a character exposure. A numeric or
+logical categorical exposure accepts any number, and a number no
+observation takes reads as zero support.
 
 A vector holds one intervention value \eqn{a^*} per element, the value every
 observation is moved to. A list holds the same single values and, for a

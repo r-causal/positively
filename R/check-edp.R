@@ -96,9 +96,22 @@ edp_result <- new_class(
 #' @param .treatment_covariates The treatment-model covariate columns for the
 #'   estimator variant, selected with tidyselect. Defaults to `.covariates`.
 #' @param values The interventions, one per element. `NULL` (the default) uses
-#'   every level of a factor exposure and every observed value of a binary or
-#'   character exposure, and the deciles of the observed exposure for continuous
+#'   every observed level of a factor exposure, leaving out levels no
+#'   observation takes, every observed value of any other binary or categorical
+#'   exposure, and the deciles of the observed exposure for continuous
 #'   exposures.
+#'
+#'   For a binary or categorical exposure, values are compared by value: when
+#'   both the exposure and the value are numeric or logical they are compared as
+#'   numbers, so `1`, `1L`, and `TRUE` name the same intervention on a 0/1 or
+#'   logical exposure and `1e5` matches an exposure value of `100000L`;
+#'   otherwise they are compared by their labels, as for a factor or character
+#'   exposure. Every value must be one the exposure can take, or the call is an
+#'   error: a level of a factor exposure (a declared level no observation takes
+#'   is accepted and reads as zero support), one of the two observed values of a
+#'   binary exposure, or an observed value of a character exposure. A numeric or
+#'   logical categorical exposure accepts any number, and a number no
+#'   observation takes reads as zero support.
 #'
 #'   A vector holds one intervention value \eqn{a^*} per element, the value every
 #'   observation is moved to. A list holds the same single values and, for a
@@ -471,6 +484,13 @@ resolve_interventions <- function(
   if (!is.list(values)) {
     if (!is.null(values)) {
       validate_values(values, exposure_type, arg_name = arg_name, call = call)
+      validate_discrete_values(
+        values,
+        exposure_vec,
+        exposure_type,
+        arg_name = arg_name,
+        call = call
+      )
     }
     grid <- resolve_values(values, exposure_vec, exposure_type)
     return(lapply(seq_along(grid), function(i) {
@@ -598,6 +618,13 @@ resolve_one_intervention <- function(
 ) {
   if (!is.function(spec)) {
     validate_values(spec, exposure_type, arg_name = arg_name, call = call)
+    validate_discrete_values(
+      spec,
+      exposure_vec,
+      exposure_type,
+      arg_name = arg_name,
+      call = call
+    )
     return(list(label = label, spec = spec, target = spec))
   }
   if (exposure_type != "continuous") {
@@ -699,7 +726,9 @@ resolve_values <- function(values, exposure_vec, exposure_type) {
       type = 7
     ))
   } else if (is.factor(exposure_vec)) {
-    levels(exposure_vec)
+    # A declared level no observation takes has no support by construction, so
+    # it would add an intervention whose EDP is zero for every observation.
+    levels(droplevels(exposure_vec))
   } else {
     sort(unique(exposure_vec))
   }
@@ -745,6 +774,72 @@ validate_values <- function(
     )
   }
   invisible(values)
+}
+
+#' Validate that discrete intervention values are values the exposure can take
+#'
+#' A binary or categorical exposure is matched exactly, so a value outside the
+#' exposure's coding, whether a misspelled level or a label the column never
+#' carries, would match no observation and read as a total positivity violation.
+#' Such a value is rejected instead. What the exposure can take depends on what
+#' the column declares: a factor declares its levels, used or not, and a binary
+#' exposure is by definition its two observed values. A character exposure
+#' declares nothing beyond the labels it carries, so those are its values. A
+#' numeric or logical categorical exposure is the one open coding: any number
+#' names a category, and a number no observation takes is a category without
+#' support, whose EDP of zero is the honest reading. Matching follows
+#' `discrete_matches()`, the rule the exposure kernel itself applies.
+#'
+#' @param values The user-supplied intervention values.
+#' @param exposure_vec The observed exposure vector.
+#' @param exposure_type The resolved exposure type.
+#' @param arg_name The argument name used in error messages.
+#' @param call The calling environment, used to build the error's call.
+#'
+#' @return `values`, invisibly, when every value is one the exposure can take
+#'   or the exposure is continuous.
+#' @keywords internal
+#' @noRd
+validate_discrete_values <- function(
+  values,
+  exposure_vec,
+  exposure_type,
+  arg_name = "values",
+  call = rlang::caller_env()
+) {
+  if (exposure_type == "continuous") {
+    return(invisible(values))
+  }
+  domain <- if (is.factor(exposure_vec)) {
+    levels(exposure_vec)
+  } else {
+    sort(unique(exposure_vec))
+  }
+  open_coding <- exposure_type == "categorical" &&
+    is_number_like(exposure_vec)
+  known <- vapply(
+    seq_along(values),
+    function(i) {
+      value <- values[[i]]
+      (open_coding && is_number_like(value)) ||
+        any(discrete_matches(domain, value))
+    },
+    logical(1)
+  )
+  if (all(known)) {
+    return(invisible(values))
+  }
+  unknown <- as.character(values[!known])
+  domain_labels <- as.character(domain)
+  domain_kind <- if (is.factor(exposure_vec)) "levels" else "values"
+  abort(
+    c(
+      "{.arg {arg_name}} must hold values the exposure can take.",
+      x = "{.val {unknown}} {?is/are} not among the exposure's {domain_kind} {.val {domain_labels}}."
+    ),
+    error_class = "positively_args_error",
+    call = call
+  )
 }
 
 #' Warn when a supplied bandwidth reaches no continuous dimension
@@ -1030,7 +1125,39 @@ blend_match <- function(matches, categorical_similarity) {
 #' @keywords internal
 #' @noRd
 match_kernel <- function(x, value, categorical_similarity) {
-  blend_match(as.character(x) == as.character(value), categorical_similarity)
+  blend_match(discrete_matches(x, value), categorical_similarity)
+}
+
+#' Match observed discrete values against one value
+#'
+#' Numbers and logicals are compared as numbers, so a logical exposure matches
+#' `0` and `1`, a 0/1 exposure matches `FALSE` and `TRUE`, and `1e5` matches
+#' `100000L`, none of which agree as text. Every other pairing, a factor or
+#' character exposure among them, is compared by its labels.
+#'
+#' @param x A vector of observed values.
+#' @param value A single comparison value.
+#'
+#' @return A logical vector the length of `x`.
+#' @keywords internal
+#' @noRd
+discrete_matches <- function(x, value) {
+  if (is_number_like(x) && is_number_like(value)) {
+    return(as.double(x) == as.double(value))
+  }
+  as.character(x) == as.character(value)
+}
+
+#' Whether a vector compares as numbers
+#'
+#' @param x A vector.
+#'
+#' @return `TRUE` for a numeric or logical vector, `FALSE` otherwise, a factor
+#'   included.
+#' @keywords internal
+#' @noRd
+is_number_like <- function(x) {
+  is.numeric(x) || is.logical(x)
 }
 
 #' Resolve per-covariate half-distances for the numeric covariates
