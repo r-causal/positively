@@ -3475,6 +3475,343 @@ test_that("a warning a working-model term raises on the observed exposure is kep
   expect_match(conditionMessage(own[[1]]), "the term noticed something")
 })
 
+# The projection of a linear curve onto an indicator under the standard normal
+# law restricted to the six standard deviations the rule spans, in closed form.
+indicator_projection <- function(threshold, slope) {
+  mass <- stats::pnorm(6) - stats::pnorm(-6)
+  above <- stats::pnorm(6) - stats::pnorm(threshold)
+  gram <- matrix(c(mass, above, above, above), nrow = 2)
+  moments <- c(0, slope * (stats::dnorm(threshold) - stats::dnorm(6)))
+  solve(gram, moments)[[2]]
+}
+
+# An observed fit whose treatment mechanism draws the exposure from the
+# standard normal law and whose counterfactual mean curve is linear.
+standard_observed <- function(n = 50, slope = 0.8) {
+  list(
+    curve = function(idx, values) slope * values,
+    ps_fitted = rep(0, n),
+    ps_sigma = 1
+  )
+}
+
+test_that("a jump just inside a panel edge is located", {
+  observed <- standard_observed()
+  truth_at <- function(threshold) {
+    formula <- stats::as.formula(sprintf("~ I(a > %.17g)", threshold))
+    spec <- eta_spec(
+      seq(-4, 4, length.out = 50),
+      "continuous",
+      msm_formula = formula,
+      exposure_name = "a"
+    )
+    unname(eta_continuous_truth(observed, spec, 50)$truth)
+  }
+  withr::local_seed(1)
+  # The rule's first panels end at 0, 1.5, and 3 standard deviations from the
+  # mean, and their outermost nodes sit a few thousandths of a standard
+  # deviation inside each end.
+  thresholds <- c(
+    1.5 + c(0.001, 0.003, 0.005, 0.006),
+    -1.5 - 0.005,
+    0.004,
+    3.01,
+    stats::runif(20, -2.5, 2.5)
+  )
+  truths <- vapply(thresholds, truth_at, numeric(1))
+  expected <- vapply(thresholds, indicator_projection, numeric(1), slope = 0.8)
+  expect_lt(max(abs(truths / expected - 1)), 1e-9)
+})
+
+test_that("a curve that jumps just inside a panel edge is located", {
+  spec <- eta_spec(
+    seq(-4, 4, length.out = 50),
+    "continuous",
+    exposure_name = "a"
+  )
+  # The curve is 1{a > t}, so its slope under the normal law is
+  # Cov(A, 1{A > t}) / Var(A) over the six standard deviations the rule spans.
+  slope_of <- function(threshold) {
+    observed <- list(
+      curve = function(idx, values) as.double(values > threshold),
+      ps_fitted = rep(0, 50),
+      ps_sigma = 1
+    )
+    unname(eta_continuous_truth(observed, spec, 50)$truth)
+  }
+  expected_slope <- function(threshold) {
+    mass <- stats::pnorm(6) - stats::pnorm(-6)
+    second <- mass - 12 * stats::dnorm(6)
+    above <- stats::pnorm(6) - stats::pnorm(threshold)
+    moment <- stats::dnorm(threshold) - stats::dnorm(6)
+    gram <- matrix(c(mass, 0, 0, second), nrow = 2)
+    solve(gram, c(above, moment))[[2]]
+  }
+  thresholds <- c(1.505, 3.006, -0.004)
+  expect_equal(
+    vapply(thresholds, slope_of, numeric(1)),
+    vapply(thresholds, expected_slope, numeric(1)),
+    tolerance = 1e-9
+  )
+})
+
+test_that("located jumps keep the rule small", {
+  observed <- standard_observed()
+  spec <- eta_spec(
+    seq(-4, 4, length.out = 50),
+    "continuous",
+    msm_formula = ~ I(a > 0.7),
+    exposure_name = "a"
+  )
+  rule <- eta_continuous_truth(observed, spec, 50)$rule
+  # Each panel carries 15 nodes. A jump placed at a panel edge leaves every
+  # panel smooth, so a handful of panels meets the tolerance.
+  expect_lte(length(rule$nodes), 15 * 12)
+})
+
+test_that("a working model of many cells meets the tolerance", {
+  withr::local_seed(9)
+  n <- 2000
+  a <- stats::rnorm(n)
+  breaks <- stats::quantile(a, seq(1 / 30, 1 - 1 / 30, length.out = 29))
+  formula <- stats::as.formula(paste0(
+    "~ cut(a, c(-Inf, ",
+    paste(sprintf("%.17g", breaks), collapse = ", "),
+    ", Inf))"
+  ))
+  spec <- eta_spec(a, "continuous", msm_formula = formula, exposure_name = "a")
+  observed <- standard_observed(n)
+  expect_no_warning(projection <- eta_continuous_truth(observed, spec, n))
+
+  # The working model is saturated in the cells, so each coefficient is a cell
+  # mean of the curve less the first cell's.
+  edges <- c(-6, breaks, 6)
+  cell_mean <- vapply(
+    seq_len(length(edges) - 1L),
+    function(cell) {
+      from <- edges[[cell]]
+      to <- edges[[cell + 1L]]
+      0.8 *
+        (stats::dnorm(from) - stats::dnorm(to)) /
+        (stats::pnorm(to) - stats::pnorm(from))
+    },
+    numeric(1)
+  )
+  expected <- cell_mean[-1] - cell_mean[[1]]
+  expect_equal(unname(projection$truth), expected, tolerance = 1e-8)
+})
+
+test_that("a rule that reaches its panel cap says so once", {
+  withr::local_seed(9)
+  a <- stats::rnorm(500)
+  breaks <- stats::quantile(a, seq(0.1, 0.9, 0.1))
+  formula <- stats::as.formula(paste0(
+    "~ cut(a, c(-Inf, ",
+    paste(sprintf("%.17g", breaks), collapse = ", "),
+    ", Inf))"
+  ))
+  spec <- eta_spec(a, "continuous", msm_formula = formula, exposure_name = "a")
+  result <- collect_warnings(eta_projection_rule(
+    function(values) 0.8 * values,
+    list(mean = 0, sd = 1),
+    spec,
+    rel_tol = 1e-8,
+    max_panels = 6L
+  ))
+  expect_length(result$warnings, 1L)
+  expect_s3_class(result$warnings[[1]], "positively_quadrature_warning")
+  expect_snapshot(
+    rule <- eta_projection_rule(
+      function(values) 0.8 * values,
+      list(mean = 0, sd = 1),
+      spec,
+      rel_tol = 1e-8,
+      max_panels = 6L
+    )
+  )
+})
+
+test_that("the domain warning counts drawn values in full", {
+  local_quiet()
+  data <- sim_eta_lognormal(n = 2000)
+  result <- collect_warnings(withr::with_seed(
+    1,
+    check_eta_bias(
+      data,
+      a,
+      y,
+      w,
+      estimator = "ipw",
+      exposure_type = "continuous",
+      msm_formula = ~ log(a),
+      n_boot = 50
+    )
+  ))
+  expect_length(result$warnings, 1L)
+  message <- conditionMessage(result$warnings[[1]])
+  expect_match(message, " of 100000 drawn exposure values", fixed = TRUE)
+  expect_no_match(message, "e+", fixed = TRUE)
+})
+
+test_that("a term that raises a warning with no message is reported", {
+  local_quiet()
+  data <- sim_eta_continuous(n = 200, seed = 1)
+  silent <- function(x) {
+    warning("")
+    x
+  }
+  result <- collect_warnings(fit_eta(
+    data,
+    "gcomp",
+    exposure_type = "continuous",
+    msm_formula = ~ silent(a),
+    n_boot = 3
+  ))
+  classes <- vapply(
+    result$warnings,
+    function(w) class(w)[[1]],
+    character(1)
+  )
+  expect_true("positively_draw_warning" %in% classes)
+  expect_identical(lengths(result$value@boot_estimates), 3L)
+})
+
+test_that("the G-computation domain warning names where the restriction comes from", {
+  local_quiet()
+  data <- sim_eta_lognormal(n = 500)
+  run <- function(...) {
+    withr::with_seed(
+      1,
+      check_eta_bias(
+        data,
+        a,
+        y,
+        w,
+        estimator = "gcomp",
+        exposure_type = "continuous",
+        n_boot = 20,
+        ...
+      )
+    )
+  }
+  expect_snapshot({
+    res <- run(msm_formula = ~ log(a))
+    res <- run(outcome_formula = y ~ log(a) + w)
+  })
+})
+
+test_that("a working model that cannot be evaluated on the observed exposure is a classed error", {
+  local_quiet()
+  data <- sim_eta_continuous(n = 200, seed = 1)
+  # A factor of one level has no contrasts to code, and a variable that is not
+  # the exposure has no value to read.
+  expect_snapshot_abort(
+    fit_eta(
+      data,
+      "ipw",
+      exposure_type = "continuous",
+      msm_formula = ~ factor(a > 100),
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  expect_snapshot_abort(
+    fit_eta(
+      data,
+      "ipw",
+      exposure_type = "continuous",
+      msm_formula = ~ a + no_such_variable_anywhere,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+})
+
+test_that("a working-model level the observed exposure never took is undefined", {
+  withr::local_seed(4)
+  n <- 500
+  a <- stats::rnorm(n)
+  spec <- eta_spec(
+    a,
+    "continuous",
+    msm_formula = ~ factor(round(a)),
+    exposure_name = "a"
+  )
+  seen <- sort(unique(round(a)))
+  # Values beyond the observed levels have no column of their own, so their
+  # rows are missing rather than coded against a level.
+  beyond <- max(seen) + 1
+  design <- spec$design(c(0, beyond))
+  expect_true(all(is.finite(design[1, ])))
+  expect_false(all(is.finite(design[2, ])))
+
+  # The working model is saturated in the observed cells, so each coefficient
+  # is a cell mean of the curve less the first cell's, and the cells no
+  # observed exposure reaches are left out of the projection.
+  projection <- eta_continuous_truth(standard_observed(n), spec, n)
+  from <- seen - 0.5
+  to <- seen + 0.5
+  cell_mean <- 0.8 *
+    (stats::dnorm(from) - stats::dnorm(to)) /
+    (stats::pnorm(to) - stats::pnorm(from))
+  expected <- cell_mean[-1] - cell_mean[[1]]
+  expect_equal(unname(projection$truth), expected, tolerance = 1e-8)
+})
+
+test_that("a run can raise the domain and the draw warnings together", {
+  local_quiet()
+  data <- sim_eta_lognormal(n = 500)
+  result <- collect_warnings(withr::with_seed(
+    1,
+    check_eta_bias(
+      data,
+      a,
+      y,
+      w,
+      estimator = "ipw",
+      exposure_type = "continuous",
+      msm_formula = ~ log(a),
+      outcome_formula = y ~ splines::bs(a, 4) + w,
+      n_boot = 20
+    )
+  ))
+  classes <- vapply(
+    result$warnings,
+    function(w) class(w)[[1]],
+    character(1)
+  )
+  expect_setequal(
+    classes,
+    c("positively_domain_warning", "positively_draw_warning")
+  )
+  expect_length(classes, 2L)
+})
+
+test_that("a global na.action leaves the continuous run unchanged", {
+  local_quiet()
+  data <- sim_eta_lognormal(n = 500)
+  run <- function() {
+    suppressWarnings(withr::with_seed(
+      1,
+      check_eta_bias(
+        data,
+        a,
+        y,
+        w,
+        estimator = "ipw",
+        exposure_type = "continuous",
+        msm_formula = ~ log(a),
+        outcome_formula = y ~ log(a) + w,
+        n_boot = 10
+      )
+    ))
+  }
+  default <- run()
+  withr::local_options(na.action = "na.fail")
+  expect_identical(run()@results, default@results)
+  expect_identical(run()@truth, default@truth)
+})
+
 test_that("an outcome formula undefined at observed exposures is a classed error", {
   local_quiet()
   data <- sim_eta_continuous(n = 200, seed = 1)
