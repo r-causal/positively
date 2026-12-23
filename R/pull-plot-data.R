@@ -499,10 +499,11 @@ hat_values_null_frame <- function(x) {
 #' The share of high-leverage candidates at each exposure percentile
 #'
 #' The results hold one row per candidate and percentile, so the aggregation is
-#' the whole of what the profile view adds. The percentiles are taken from the
-#' results themselves rather than from the names the grouping carries, which
-#' round-trip through text and back to a number that is close to the percentile
-#' asked for rather than equal to it.
+#' the whole of what the profile view adds. The candidates are grouped by the
+#' position of their percentile among the distinct percentiles rather than by
+#' the percentile's text, since two percentiles that differ only past the
+#' fifteenth significant digit, such as `0.3` and `0.1 + 0.2`, print alike and
+#' would merge into one group.
 #'
 #' @param x A `hat_values_result`.
 #'
@@ -511,11 +512,10 @@ hat_values_null_frame <- function(x) {
 #' @noRd
 hat_values_profile_frame <- function(x) {
   results <- x@results
-  # split() groups on the sorted distinct values, so the group means come back
-  # in the order the percentiles are built in below.
-  groups <- split(results$high_leverage, results$prob)
+  probs <- sort(unique(results$prob))
+  groups <- split(results$high_leverage, match(results$prob, probs))
   tibble::tibble(
-    prob = sort(unique(results$prob)),
+    prob = probs,
     fraction = vapply(groups, mean, numeric(1), USE.NAMES = FALSE)
   )
 }

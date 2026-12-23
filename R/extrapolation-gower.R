@@ -39,6 +39,8 @@ gower_total_distance <- function(covariates) {
   for (j in seq_len(p)) {
     column <- covariates[[j]]
     if (is.numeric(column)) {
+      # The range of an integer column can exceed what an integer holds.
+      column <- as.double(column)
       column_range <- max(column) - min(column)
       if (column_range == 0) {
         next
@@ -92,6 +94,8 @@ gower_block <- function(covariates, rows) {
   for (j in seq_len(p)) {
     column <- covariates[[j]]
     if (is.numeric(column)) {
+      # The range of an integer column can exceed what an integer holds.
+      column <- as.double(column)
       column_range <- max(column) - min(column)
       if (column_range == 0) {
         next

@@ -194,7 +194,9 @@ check_hat_values <- function(
   covariate_names <- names(covariate_pos)
   validate_encodable_columns(.data, covariate_names, ".covariates")
   validate_complete_columns(.data, covariate_names, ".covariates")
+  validate_finite_columns(.data, covariate_names, ".covariates")
   validate_numeric_columns(.data, exposure_name, ".exposure")
+  validate_finite_columns(.data, exposure_name, ".exposure")
 
   dose <- as.double(exposure_vec)
   covariates <- encode_covariate_matrix(.data[covariate_pos])
@@ -285,9 +287,17 @@ check_hat_values <- function(
 #' @noRd
 encode_covariate_matrix <- function(covariates, call = rlang::caller_env()) {
   # Fixing character columns to factors once on the observed data pins their
-  # levels, so the encoding does not depend on which rows a later step sees.
+  # levels, so the encoding does not depend on which rows a later step sees. A
+  # declared level no observation takes would encode to an all-zero indicator
+  # and make the design rank deficient, so only observed levels are kept.
   covariates[] <- lapply(covariates, function(column) {
-    if (is.character(column)) factor(column) else column
+    if (is.character(column)) {
+      factor(column)
+    } else if (is.factor(column)) {
+      droplevels(column)
+    } else {
+      column
+    }
   })
 
   # A factor with one observed level has no contrast to take, and
@@ -295,7 +305,7 @@ encode_covariate_matrix <- function(covariates, call = rlang::caller_env()) {
   # `contrasts<-`, so the shortfall is caught before it gets there.
   single_level <- names(covariates)[vapply(
     covariates,
-    function(column) is.factor(column) && nlevels(droplevels(column)) < 2,
+    function(column) is.factor(column) && nlevels(column) < 2,
     logical(1)
   )]
   if (length(single_level) > 0) {
@@ -361,7 +371,8 @@ candidate_hat_values <- function(gram_inverse, candidate_values, covariates) {
 #'
 #' Draws `null_reps` replicates in which the exposure is redrawn independently
 #' of the covariates according to `null_method`, then recomputes
-#' \eqn{\hat{\phi}} at the same candidate points.
+#' \eqn{\hat{\phi}} at the same candidate points. Every replicate is computed
+#' on a full-rank design; see `draw_null_gram_inverse()`.
 #'
 #' @param dose The observed exposure vector.
 #' @param covariates The encoded covariate matrix.
@@ -394,11 +405,7 @@ null_phi_distribution <- function(
   vapply(
     seq_len(null_reps),
     function(rep) {
-      null_design <- cbind(1, draw_null_dose(), covariates)
-      null_gram_inverse <- gram_inverse_from_qr(
-        qr(null_design),
-        ncol(null_design)
-      )
+      null_gram_inverse <- draw_null_gram_inverse(draw_null_dose, covariates)
       null_hat_values <- candidate_hat_values(
         null_gram_inverse,
         candidate_values,
@@ -407,6 +414,50 @@ null_phi_distribution <- function(
       mean(null_hat_values > cutoff)
     },
     numeric(1)
+  )
+}
+
+#' Draw one null exposure whose design is full rank and invert its cross-product
+#'
+#' A redrawn exposure can leave the null design short of full rank: a bootstrap
+#' draw that repeats one dose across a covariate pattern, or a few-valued dose
+#' that lines up with a covariate. Such a design has no inverse cross-product,
+#' and one whose pivot is merely tiny has an inverse with enormous entries that
+#' would enter the null distribution as if they were leverage. The draw is
+#' therefore repeated until the design is full rank, so every replicate is
+#' computed on a design of the same rank as the observed one. The observed
+#' design is full rank, so a null that cannot produce one in `max_draws`
+#' consecutive draws is an error rather than a loop.
+#'
+#' @param draw_null_dose A function of no arguments returning one null exposure
+#'   vector.
+#' @param covariates The encoded covariate matrix.
+#' @param max_draws The number of consecutive draws allowed per replicate.
+#' @param call The calling environment, used to build the error's call.
+#'
+#' @return The inverse cross-product of a full-rank null design.
+#' @noRd
+draw_null_gram_inverse <- function(
+  draw_null_dose,
+  covariates,
+  max_draws = 100L,
+  call = rlang::caller_env()
+) {
+  p <- ncol(covariates) + 2L
+  for (draw in seq_len(max_draws)) {
+    null_qr <- qr(cbind(1, draw_null_dose(), covariates))
+    if (null_qr$rank == p) {
+      return(gram_inverse_from_qr(null_qr, p))
+    }
+  }
+  abort(
+    c(
+      "The null distribution could not be drawn on a full-rank design.",
+      x = "{max_draws} consecutive null draws of the exposure gave a design that is not full rank.",
+      i = "This happens when the exposure takes few distinct values relative to the covariate patterns; try {.code null_method = \"permutation\"} or more observations."
+    ),
+    error_class = "positively_rank_error",
+    call = call
   )
 }
 

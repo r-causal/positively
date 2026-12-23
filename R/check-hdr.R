@@ -180,8 +180,10 @@ check_hdr <- function(
   }
 
   validate_numeric_columns(.data, exposure_name, ".exposure")
+  validate_finite_columns(.data, exposure_name, ".exposure")
   validate_encodable_columns(.data, covariate_names, ".covariates")
   validate_complete_columns(.data, covariate_names, ".covariates")
+  validate_finite_columns(.data, covariate_names, ".covariates")
 
   n <- nrow(.data)
   if (n < 2) {
@@ -864,12 +866,15 @@ check_hdr_seq <- function(
   baseline_names <- eval_optional_selection(rlang::enquo(.baseline), .data)
 
   validate_numeric_columns(.data, exposure_names, ".exposures")
+  validate_finite_columns(.data, exposure_names, ".exposures")
   covariate_names <- unique(unlist(covariate_sets))
   validate_encodable_columns(.data, covariate_names, ".covariates")
   validate_complete_columns(.data, covariate_names, ".covariates")
+  validate_finite_columns(.data, covariate_names, ".covariates")
   if (length(baseline_names) > 0) {
     validate_encodable_columns(.data, baseline_names, ".baseline")
     validate_complete_columns(.data, baseline_names, ".baseline")
+    validate_finite_columns(.data, baseline_names, ".baseline")
   }
 
   n <- nrow(.data)
