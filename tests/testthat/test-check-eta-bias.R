@@ -4003,6 +4003,37 @@ test_that("an outcome formula infinite at an observed exposure is a classed erro
   )
 })
 
+test_that("a discrete draw that leaves a level empty is dropped by every estimator", {
+  local_quiet()
+  skip_if_not_installed("nnet")
+  data <- sim_eta_rare_exposure_level()
+  run <- function(estimator) {
+    collect_warnings(withr::with_seed(
+      1,
+      check_eta_bias(data, a3, y, x, estimator = estimator, n_boot = 50)
+    ))
+  }
+  ipw <- run("ipw")
+  gcomp <- run("gcomp")
+  aipw <- run("aipw")
+
+  # Every estimator reads the same draws, and a draw with no exposure at a level
+  # has nothing to say about the contrast against it, so each drops the same
+  # draws from that contrast and keeps them for the other.
+  retained <- lengths(ipw$value@boot_estimates)
+  expect_identical(retained[[1]], 50L)
+  expect_lt(retained[[2]], 50L)
+  expect_identical(lengths(gcomp$value@boot_estimates), retained)
+  expect_identical(lengths(aipw$value@boot_estimates), retained)
+  for (run in list(gcomp, aipw)) {
+    classes <- vapply(run$warnings, function(w) class(w)[[1]], character(1))
+    expect_identical(classes, "positively_degenerate_boot_warning")
+  }
+  # The aliased coefficient a missing level leaves behind is zeroed, so a
+  # G-computation contrast of exactly zero is the mark of a draw kept in error.
+  expect_false(any(gcomp$value@boot_estimates[[2]] == 0))
+})
+
 test_that("an outcome formula undefined at observed exposures is a classed error", {
   local_quiet()
   data <- sim_eta_continuous(n = 200, seed = 1)
