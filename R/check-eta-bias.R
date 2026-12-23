@@ -99,8 +99,12 @@ eta_bias_result <- new_class(
 #'
 #' The integral is taken over six standard deviations either side of the mean
 #' of \eqn{f_n}, which holds all but about `2e-9` of its mass, by adaptive
-#' Gauss-Kronrod quadrature that refines around a kink or a jump in the curve
-#' or the basis, such as one from an indicator or [cut()]. A term of the
+#' Gauss-Kronrod quadrature. The rule finds each jump in the curve or the basis,
+#' such as one from an indicator or [cut()], and places a panel edge there, then
+#' refines around any kink, to an estimated relative error of `1e-6` in each
+#' integral. A working model of a few hundred cells can need more panels than
+#' the rule allows, and a rule stopped short of its tolerance says so in a
+#' `positively_quadrature_warning`. A term of the
 #' working model or of `outcome_formula` that is undefined at some exposure
 #' values, as `log(a)` is below zero, restricts the integral to the values where
 #' every term is defined. That is what the weighted fit targets as well, since
@@ -1280,14 +1284,22 @@ eta_finite_rows <- function(x) {
 #' the panel's error, and the panel with the largest error relative to the
 #' tolerance is bisected until the summed error of every integral is below
 #' `rel_tol` times the integral of its absolute value, or `max_panels` is
-#' reached. A smooth curve and basis need a handful of panels. A kink or a jump,
-#' as from an indicator or `cut()`, gets panels that shrink around it, so the
-#' error of the rule falls by half with each bisection rather than stalling at
-#' the jump as a fixed rule over the whole line does. The difference of the two
-#' rules is an estimate, and across a jump it can understate the error, most
-#' of all where two jumps bound a cell narrower than a panel: a working model
-#' cut at the ten deciles of the exposure keeps a relative error of about
-#' `3e-6` in its coefficients however tight the tolerance.
+#' reached. A rule that stops at `max_panels` with the tolerance unmet says so
+#' in a `positively_quadrature_warning`, with the relative error it estimates
+#' it was left with.
+#'
+#' A jump in the curve or the basis, as from an indicator or [cut()], is found
+#' and made a panel edge before any panel is bisected, so that every panel holds
+#' a smooth piece and a few panels meet the tolerance rather than many shrinking
+#' around the jump. `eta_locate_jumps()` does the finding. A jump it misses,
+#' because a larger smooth change dominates the panel, is still refined around,
+#' and so is one that lies between an end of a panel and the panel's outermost
+#' node, where neither rule has a node to see it: the integrand at each end is
+#' compared with the polynomial through the nodes extended to that end, and
+#' their difference over the gap between the end and the node is added to the
+#' panel's error. The error estimate remains an estimate, and the tests compare
+#' the rule against closed forms for jumps placed beside panel edges and for
+#' working models of many cells.
 #'
 #' An exposure value where a term of the basis or the curve is undefined, such
 #' as a value below zero for `log()`, contributes nothing: those values are
@@ -1295,6 +1307,7 @@ eta_finite_rows <- function(x) {
 #' law an estimator fitted to drawn exposures targets, since a draw with an
 #' undefined term cannot enter the fit, and it lets the range reach past the
 #' domain of a term that the bootstrap exposure never leaves in practice. The
+#' edge of the region where every term is defined is found as a jump is. The
 #' undefined values are found by evaluating the terms at the probe points the
 #' rule tries, so the warnings that evaluation raises, such as `NaNs produced`
 #' or a spline basis noting values beyond its boundary knots, are about points
@@ -1309,113 +1322,382 @@ eta_finite_rows <- function(x) {
 #' @param spec The continuous exposure specification from `eta_spec()`.
 #' @param rel_tol The relative tolerance on each integral.
 #' @param max_panels The most panels the rule may use.
+#' @param call The calling environment, used to build the warning's call.
 #'
 #' @return A list of the `nodes` where every term is defined, in increasing
 #'   order, their Kronrod `weights` against Lebesgue measure, the working-model
 #'   `design` at the nodes, and the `curve` values there.
 #' @keywords internal
 #' @noRd
-eta_projection_rule <- function(curve, marginal, spec, rel_tol, max_panels) {
+eta_projection_rule <- function(
+  curve,
+  marginal,
+  spec,
+  rel_tol,
+  max_panels,
+  call = rlang::caller_env()
+) {
   kronrod <- eta_kronrod_constants()
+  n_nodes <- length(kronrod$nodes)
+  # A panel is evaluated at its two ends as well as at its nodes, so its points
+  # run from the lower end through the nodes to the upper end.
+  n_points <- n_nodes + 2L
+  node_rows <- seq_len(n_nodes) + 1L
+  # The share of a panel's half-width that lies between an end and the node
+  # nearest it.
+  gap <- 1 - max(kronrod$nodes)
+
   # The terms are evaluated at the probe points and every value is kept, so an
   # undefined term reads as a missing or non-finite value rather than a dropped
-  # row.
+  # row. The curve is the last column.
   evaluate <- function(values) {
-    suppressWarnings(list(
-      design = spec$design(values),
-      curve = curve(values)
-    ))
+    suppressWarnings(cbind(spec$design(values), curve(values)))
   }
-  integrand <- function(values) {
-    terms <- evaluate(values)
-    basis <- terms$design
-    density <- stats::dnorm(values, marginal$mean, marginal$sd)
+  integrand <- function(terms, values) {
+    basis <- terms[, -ncol(terms), drop = FALSE]
     pairs <- which(upper.tri(diag(ncol(basis)), diag = TRUE), arr.ind = TRUE)
+    density <- stats::dnorm(values, marginal$mean, marginal$sd)
     products <- cbind(
       basis[, pairs[, 1L], drop = FALSE] * basis[, pairs[, 2L], drop = FALSE],
-      basis * terms$curve
+      basis * terms[, ncol(terms)]
     ) *
       density
     products[!eta_finite_rows(products), ] <- 0
     products
   }
-  # The Kronrod and Gauss estimates of each integral over each panel, with the
-  # integral of the absolute value that scales the tolerance.
-  integrate_panels <- function(lower, upper) {
-    half <- (upper - lower) / 2
-    values <- outer(kronrod$nodes, half) + rep((upper + lower) / 2, each = 15L)
-    products <- integrand(as.vector(values))
-    n_panels <- length(lower)
-    per_panel <- function(weights, x) {
-      t(vapply(
-        seq_len(n_panels),
-        function(panel) {
-          rows <- (panel - 1L) * 15L + seq_len(15L)
-          half[[panel]] * colSums(weights * x[rows, , drop = FALSE])
-        },
-        numeric(ncol(x))
-      ))
-    }
-    kronrod_sum <- per_panel(kronrod$kronrod, products)
-    gauss_sum <- per_panel(kronrod$gauss, products)
+  # The weighted sum over the nodes of each panel and column of an array laid
+  # out as points by panels by columns.
+  node_sum <- function(weights, x) {
+    sums <- crossprod(weights, matrix(x[node_rows, , , drop = FALSE], n_nodes))
+    matrix(sums, nrow = dim(x)[[2L]], ncol = dim(x)[[3L]])
+  }
+
+  # The Kronrod estimate of each integral over each panel, the error the
+  # embedded Gauss rule and the panel's ends leave in it, the integral of the
+  # absolute value that scales the tolerance, and the terms at every point,
+  # which the search for a jump reads. A panel's ends are probed at
+  # `probe_lower` and `probe_upper`, which are its ends unless a jump was found
+  # there, in which case they sit just on the panel's own side of the jump.
+  integrate_panels <- function(panels) {
+    half <- (panels$upper - panels$lower) / 2
+    centre <- (panels$upper + panels$lower) / 2
+    points <- rbind(
+      panels$probe_lower,
+      outer(kronrod$nodes, half) + rep(centre, each = n_nodes),
+      panels$probe_upper
+    )
+    values <- as.vector(points)
+    terms <- evaluate(values)
+    products <- integrand(terms, values)
+    n_panels <- length(half)
+    products <- array(products, c(n_points, n_panels, ncol(products)))
+    kronrod_sum <- node_sum(kronrod$kronrod, products) * half
+    gauss_sum <- node_sum(kronrod$gauss, products) * half
+    # A jump between an end of the panel and its outermost node is invisible to
+    # both rules. Where the integrand is smooth, its value at an end agrees
+    # closely with the polynomial through the nodes extended to that end; across
+    # such a jump the two differ by the jump, and the region the nodes miss is
+    # the gap between the end and the node.
+    at_lower <- matrix(products[1L, , ], nrow = n_panels)
+    at_upper <- matrix(products[n_points, , ], nrow = n_panels)
+    beside <- (abs(at_lower - node_sum(kronrod$to_lower, products)) +
+      abs(at_upper - node_sum(kronrod$to_upper, products))) *
+      gap *
+      half
     list(
-      error = matrix(abs(kronrod_sum - gauss_sum), nrow = n_panels),
-      magnitude = matrix(
-        per_panel(kronrod$kronrod, abs(products)),
-        nrow = n_panels
+      error = abs(kronrod_sum - gauss_sum) + beside,
+      magnitude = node_sum(kronrod$kronrod, abs(products)) * half,
+      points = points,
+      terms = array(terms, c(n_points, n_panels, ncol(terms)))
+    )
+  }
+  panel_fields <- c(
+    "lower",
+    "upper",
+    "probe_lower",
+    "probe_upper",
+    "error",
+    "magnitude"
+  )
+  take <- function(panels, keep) {
+    lapply(panels[panel_fields], function(field) {
+      if (is.matrix(field)) field[keep, , drop = FALSE] else field[keep]
+    })
+  }
+  join <- function(first, second) {
+    if (is.null(first)) {
+      return(second)
+    }
+    fields <- lapply(panel_fields, function(name) {
+      if (is.matrix(first[[name]])) {
+        rbind(first[[name]], second[[name]])
+      } else {
+        c(first[[name]], second[[name]])
+      }
+    })
+    stats::setNames(fields, panel_fields)
+  }
+  resolution <- 8 *
+    .Machine$double.eps *
+    (abs(marginal$mean) + 6 * marginal$sd)
+
+  # Evaluate a set of panels, split each that holds a jump at the jump, and
+  # evaluate the pieces in turn, until no piece holds one that can be found or
+  # the panels run out.
+  settle <- function(panels) {
+    settled <- NULL
+    repeat {
+      evaluated <- integrate_panels(panels)
+      panels[c("error", "magnitude")] <- evaluated[c("error", "magnitude")]
+      jumps <- eta_locate_jumps(
+        evaluated$points,
+        evaluated$terms,
+        evaluate,
+        resolution
+      )
+      found <- !is.na(jumps$at)
+      room <- max_panels - length(settled$lower) - length(panels$lower)
+      found[cumsum(found) > room] <- FALSE
+      settled <- join(settled, take(panels, !found))
+      if (!any(found)) {
+        return(settled)
+      }
+      panels <- list(
+        lower = c(panels$lower[found], jumps$at[found]),
+        upper = c(jumps$at[found], panels$upper[found]),
+        probe_lower = c(panels$probe_lower[found], jumps$right[found]),
+        probe_upper = c(jumps$left[found], panels$probe_upper[found])
+      )
+    }
+  }
+
+  edges <- marginal$mean + marginal$sd * seq(-6, 6, length.out = 5L)
+  panels <- settle(list(
+    lower = edges[-5L],
+    upper = edges[-1L],
+    probe_lower = edges[-5L],
+    probe_upper = edges[-1L]
+  ))
+  repeat {
+    tolerance <- rel_tol *
+      pmax(colSums(panels$magnitude), .Machine$double.xmin)
+    scaled <- sweep(panels$error, 2L, tolerance, "/")
+    met <- all(colSums(scaled) <= 1)
+    if (met || length(panels$lower) >= max_panels) {
+      break
+    }
+    worst <- which.max(apply(scaled, 1L, max))
+    middle <- (panels$lower[[worst]] + panels$upper[[worst]]) / 2
+    halves <- list(
+      lower = c(panels$lower[[worst]], middle),
+      upper = c(middle, panels$upper[[worst]]),
+      probe_lower = c(panels$probe_lower[[worst]], middle),
+      probe_upper = c(middle, panels$probe_upper[[worst]])
+    )
+    halves[c("error", "magnitude")] <- integrate_panels(halves)[c(
+      "error",
+      "magnitude"
+    )]
+    panels <- join(take(panels, -worst), halves)
+  }
+  if (!met) {
+    achieved <- signif(
+      max(colSums(panels$error) / pmax(colSums(panels$magnitude), 1e-300)),
+      2
+    )
+    warn(
+      c(
+        paste(
+          "The quadrature rule for the continuous truth reached its limit of",
+          "{max_panels} panels before meeting its tolerance."
+        ),
+        i = paste(
+          "Its integrals carry an estimated relative error of up to",
+          "{achieved}, against a tolerance of {rel_tol}."
+        ),
+        i = paste(
+          "A working model or outcome model with many jumps in the exposure,",
+          "such as {.fn cut} into many cells, needs more panels than the rule",
+          "allows."
+        )
+      ),
+      warning_class = "positively_quadrature_warning",
+      call = call
+    )
+  }
+
+  ordered <- order(panels$lower)
+  lower <- panels$lower[ordered]
+  upper <- panels$upper[ordered]
+  half <- (upper - lower) / 2
+  nodes <- as.vector(
+    outer(kronrod$nodes, half) + rep((upper + lower) / 2, each = n_nodes)
+  )
+  weights <- as.vector(outer(kronrod$kronrod, half))
+  terms <- evaluate(nodes)
+  defined <- eta_finite_rows(terms)
+  list(
+    nodes = nodes[defined],
+    weights = weights[defined],
+    design = terms[defined, -ncol(terms), drop = FALSE],
+    curve = terms[defined, ncol(terms)]
+  )
+}
+
+#' Find a jump in the terms of each panel
+#'
+#' The terms at a panel's points are compared one point with the next, each
+#' column on the scale of its range over the panel, and the pair with the
+#' largest step brackets the search. The bracket is cut into sixteen and the
+#' piece with the largest step kept, which shrinks the step of a smooth term
+#' sixteenfold each time but leaves a jump's step at the jump. A bracket whose
+#' step has shrunk to a sixteenth of where it began after two cuts is smooth;
+#' one that keeps its step down to the resolution of the exposure values holds
+#' a jump. A point where some term is undefined beside one where every term is
+#' defined is a jump of its own, so the edge of a term's domain is found the
+#' same way.
+#'
+#' A term that varies by less than a millionth of its range over the panel, or
+#' by rounding error alone, is read as smooth, so the search never chases
+#' noise, and a step that persists at an end of the panel is a singularity
+#' there rather than a jump to split at.
+#'
+#' @param points A matrix of the points each panel was evaluated at, one column
+#'   per panel, in increasing order down each column.
+#' @param terms An array of the terms at those points, laid out as points by
+#'   panels by columns.
+#' @param evaluate A function of exposure values returning the terms there, one
+#'   row per value.
+#' @param resolution The bracket width at which the search stops.
+#' @param threshold The smallest step, on the scale of a term's range, that can
+#'   be a jump.
+#'
+#' @return A list of three vectors, one entry per panel: `at`, the point to
+#'   split the panel at, missing where no jump was found; and `left` and
+#'   `right`, the ends of the final bracket, on either side of the jump.
+#' @keywords internal
+#' @noRd
+eta_locate_jumps <- function(
+  points,
+  terms,
+  evaluate,
+  resolution,
+  threshold = 1e-6
+) {
+  n_panels <- ncol(points)
+  n_columns <- dim(terms)[[3L]]
+  definedness <- function(x) {
+    matrix(
+      eta_finite_rows(matrix(x, ncol = dim(x)[[3L]])),
+      nrow = dim(x)[[1L]]
+    )
+  }
+  defined <- definedness(terms)
+
+  # Each column's range over the defined points of each panel. A floor of a
+  # millionth of the column's size keeps rounding noise in a constant column
+  # from reading as a step, and a column that does not vary cannot jump.
+  masked <- terms
+  masked[!rep(defined, n_columns)] <- NA
+  top <- suppressWarnings(apply(masked, c(2L, 3L), max, na.rm = TRUE))
+  bottom <- suppressWarnings(apply(masked, c(2L, 3L), min, na.rm = TRUE))
+  scale <- pmax(top - bottom, 1e-6 * pmax(abs(top), abs(bottom)))
+  scale[!is.finite(scale) | scale == 0] <- Inf
+
+  # The largest scaled step of any column between consecutive points.
+  steps <- function(x, ok, scale) {
+    m <- dim(x)[[1L]]
+    step <- abs(x[-1L, , , drop = FALSE] - x[-m, , , drop = FALSE]) /
+      rep(scale, each = m - 1L)
+    step[is.na(step)] <- 0
+    largest <- matrix(apply(step, c(1L, 2L), max), nrow = m - 1L)
+    both <- ok[-1L, , drop = FALSE] & ok[-m, , drop = FALSE]
+    largest[!both] <- 0
+    largest[xor(ok[-1L, , drop = FALSE], ok[-m, , drop = FALSE])] <- Inf
+    largest
+  }
+  # The values and terms at the ends of the chosen piece of each bracket.
+  ends <- function(x, piece) {
+    panel <- seq_along(piece)
+    columns <- rep(seq_len(dim(x)[[3L]]), each = length(piece))
+    list(
+      lower = matrix(
+        x[cbind(rep(piece, dim(x)[[3L]]), rep(panel, dim(x)[[3L]]), columns)],
+        nrow = length(piece)
+      ),
+      upper = matrix(
+        x[cbind(
+          rep(piece + 1L, dim(x)[[3L]]),
+          rep(panel, dim(x)[[3L]]),
+          columns
+        )],
+        nrow = length(piece)
       )
     )
   }
 
-  edges <- marginal$mean + marginal$sd * seq(-6, 6, length.out = 5L)
-  lower <- edges[-5L]
-  upper <- edges[-1L]
-  panels <- integrate_panels(lower, upper)
-  error <- panels$error
-  magnitude <- panels$magnitude
-  repeat {
-    tolerance <- rel_tol * pmax(colSums(magnitude), .Machine$double.xmin)
-    scaled <- sweep(error, 2L, tolerance, "/")
-    if (all(colSums(scaled) <= 1) || length(lower) >= max_panels) {
-      break
-    }
-    worst <- which.max(apply(scaled, 1L, max))
-    middle <- (lower[[worst]] + upper[[worst]]) / 2
-    halves <- integrate_panels(
-      c(lower[[worst]], middle),
-      c(middle, upper[[worst]])
-    )
-    lower <- c(lower[-worst], lower[[worst]], middle)
-    upper <- c(upper[-worst], middle, upper[[worst]])
-    error <- rbind(error[-worst, , drop = FALSE], halves$error)
-    magnitude <- rbind(magnitude[-worst, , drop = FALSE], halves$magnitude)
-  }
+  first <- steps(terms, defined, scale)
+  piece <- max.col(t(first), ties.method = "first")
+  start <- first[cbind(piece, seq_len(n_panels))]
+  left <- points[cbind(piece, seq_len(n_panels))]
+  right <- points[cbind(piece + 1L, seq_len(n_panels))]
+  bracket <- ends(terms, piece)
+  left_terms <- bracket$lower
+  right_terms <- bracket$upper
+  at <- rep(NA_real_, n_panels)
 
-  ordered <- order(lower)
-  lower <- lower[ordered]
-  upper <- upper[ordered]
-  half <- (upper - lower) / 2
-  nodes <- as.vector(
-    outer(kronrod$nodes, half) + rep((upper + lower) / 2, each = 15L)
-  )
-  weights <- as.vector(outer(kronrod$kronrod, half))
-  terms <- evaluate(nodes)
-  defined <- eta_finite_rows(cbind(terms$design, terms$curve))
-  list(
-    nodes = nodes[defined],
-    weights = weights[defined],
-    design = terms$design[defined, , drop = FALSE],
-    curve = terms$curve[defined]
-  )
+  fractions <- seq_len(15L) / 16
+  active <- which(start > threshold)
+  cuts <- 0L
+  while (length(active) > 0L) {
+    cuts <- cuts + 1L
+    n_active <- length(active)
+    inner <- outer(fractions, right[active] - left[active]) +
+      rep(left[active], each = 15L)
+    inner_terms <- evaluate(as.vector(inner))
+    x <- array(NA_real_, c(17L, n_active, n_columns))
+    x[1L, , ] <- left_terms[active, ]
+    x[2:16, , ] <- array(inner_terms, c(15L, n_active, n_columns))
+    x[17L, , ] <- right_terms[active, ]
+    at_points <- rbind(left[active], inner, right[active])
+    step <- steps(x, definedness(x), scale[active, , drop = FALSE])
+    piece <- max.col(t(step), ties.method = "first")
+    now <- step[cbind(piece, seq_len(n_active))]
+    bracket <- ends(x, piece)
+    left[active] <- at_points[cbind(piece, seq_len(n_active))]
+    right[active] <- at_points[cbind(piece + 1L, seq_len(n_active))]
+    left_terms[active, ] <- bracket$lower
+    right_terms[active, ] <- bracket$upper
+
+    smooth <- now <= threshold | (cuts >= 2L & now < start[active] / 16)
+    narrow <- !smooth & right[active] - left[active] <= resolution
+    at[active[narrow]] <- (left[active[narrow]] + right[active[narrow]]) / 2
+    # A bracket that has been cut down to the precision of a double and still
+    # steps is a jump, whatever its width in absolute terms.
+    stuck <- !smooth & !narrow & cuts >= 64L
+    at[active[stuck]] <- (left[active[stuck]] + right[active[stuck]]) / 2
+    active <- active[!(smooth | narrow | stuck)]
+  }
+  # A step that persists down to the resolution right at an end of the panel is
+  # a singularity there, such as log() at the edge of its domain, which looks
+  # the same at every scale. Splitting at it would leave a sliver of a panel,
+  # and a jump that close to an end moves no integral, so the end stays as it is.
+  sliver <- pmin(at - points[1L, ], points[nrow(points), ] - at) <=
+    2 * resolution
+  at[!is.na(sliver) & sliver] <- NA_real_
+  list(at = at, left = left, right = right)
 }
 
 #' The 15-point Gauss-Kronrod rule on the interval from -1 to 1
 #'
 #' The Kronrod nodes and weights, with the weights of the 7-point Gauss rule
 #' whose nodes are every second Kronrod node and zero elsewhere, as tabulated in
-#' QUADPACK (Piessens and others, 1983).
+#' QUADPACK (Piessens and others, 1983). `to_lower` and `to_upper` are the
+#' Lagrange basis polynomials of the nodes evaluated at -1 and 1, which extend
+#' the interpolating polynomial through the nodes to the ends of the interval.
 #'
-#' @return A list of `nodes`, `kronrod` weights, and `gauss` weights.
+#' @return A list of `nodes`, `kronrod` weights, `gauss` weights, and the
+#'   `to_lower` and `to_upper` interpolation weights.
 #' @keywords internal
 #' @noRd
 eta_kronrod_constants <- function() {
@@ -1446,10 +1728,20 @@ eta_kronrod_constants <- function() {
     0.381830050505118945,
     0
   )
+  nodes <- c(-nodes, 0, rev(nodes))
+  lagrange_at <- function(value) {
+    vapply(
+      seq_along(nodes),
+      function(k) prod((value - nodes[-k]) / (nodes[[k]] - nodes[-k])),
+      numeric(1)
+    )
+  }
   list(
-    nodes = c(-nodes, 0, rev(nodes)),
+    nodes = nodes,
     kronrod = c(kronrod, 0.209482141084727828, rev(kronrod)),
-    gauss = c(gauss, 0.417959183673469388, rev(gauss))
+    gauss = c(gauss, 0.417959183673469388, rev(gauss)),
+    to_lower = lagrange_at(-1),
+    to_upper = lagrange_at(1)
   )
 }
 
@@ -1789,7 +2081,9 @@ eta_bias_bootstrap <- function(
   # The model terms are evaluated at every drawn exposure, and a term undefined
   # or extrapolated there warns on each draw. Those warnings are held back and
   # summarized once the draws are done.
-  draw_warnings <- eta_draw_warnings()
+  draw_warnings <- eta_draw_warnings(
+    gcomp = continuous && is.null(estimator_fn) && estimator == "gcomp"
+  )
   hold <- draw_warnings$hold
 
   for (b in seq_len(n_boot)) {
@@ -1802,7 +2096,8 @@ eta_bias_bootstrap <- function(
       mu <- hold(observed$predict_at(idx, a_star))
       design_star <- hold(spec$design(a_star))
       draw_warnings$count_undefined(
-        sum(!eta_finite_rows(cbind(design_star, mu)))
+        design = !eta_finite_rows(design_star),
+        outcome = !is.finite(mu)
       )
     } else {
       a_star <- draw_bootstrap_exposure(
@@ -1968,30 +2263,47 @@ eta_observed_fit <- function(fitters, a, y, formulas, call) {
 #' once afterwards.
 #'
 #' Drawn exposure values where a term of the working model or of the outcome
-#' model is undefined are counted. Those values are left out of every fit,
-#' which is what makes the estimators target the projection over the exposures
-#' where every term is defined, and the count is reported in a
-#' `positively_domain_warning`. The `NaNs produced` and `NAs produced` warnings
-#' base R raises in a draw that has such values are that same fact and are
-#' dropped. Every other warning is reported in one `positively_draw_warning`
-#' that lists each distinct message with the number of draws that raised it.
+#' model is undefined are counted, and the count is reported in a
+#' `positively_domain_warning` that names the model the undefined terms belong
+#' to. What those values do to an estimate depends on the estimator. A value
+#' where the outcome model is undefined has no outcome and is left out of every
+#' refit. A value where only the working model is undefined is left out of the
+#' weighted fit, but G-computation fits no working model to the draws: it
+#' refits the outcome model on every value and projects the refit over the
+#' nodes of the rule, which hold only exposures where every term is defined.
+#' Either way the estimators target the projection over those exposures. The
+#' `NaNs produced` and `NAs produced` warnings base R raises in a draw that has
+#' such values are that same fact and are dropped. Every other warning is
+#' reported in one `positively_draw_warning` that lists each distinct message
+#' with the number of draws that raised it.
+#'
+#' @param gcomp Whether the draws feed the built-in continuous G-computation
+#'   estimator, which decides how the domain warning describes the values it
+#'   counts.
 #'
 #' @return A list of closures: `hold(expr)` evaluates an expression and holds
-#'   its warnings, `count_undefined(k)` records the number of undefined drawn
-#'   values in the current draw, `end_draw()` closes the current draw, and
+#'   its warnings, `count_undefined(design, outcome)` records which drawn values
+#'   in the current draw leave a working-model or an outcome-model term
+#'   undefined, `end_draw()` closes the current draw, and
 #'   `report(n, n_boot, call)` raises the summary warnings.
 #' @keywords internal
 #' @noRd
-eta_draw_warnings <- function() {
+eta_draw_warnings <- function(gcomp = FALSE) {
   domain_messages <- c(
     gettext("NaNs produced", domain = "R"),
     gettext("NAs produced", domain = "R")
   )
   state <- new.env(parent = emptyenv())
-  state$draw_counts <- integer()
+  # Messages are kept beside their counts rather than as the names of a
+  # vector, since a warning may carry an empty message and an empty name
+  # cannot be indexed.
+  state$messages <- character()
+  state$counts <- integer()
   state$held <- character()
   state$undefined_in_draw <- 0
   state$undefined_total <- 0
+  state$design_undefined <- FALSE
+  state$outcome_undefined <- FALSE
 
   hold <- function(expr) {
     withCallingHandlers(
@@ -2002,9 +2314,12 @@ eta_draw_warnings <- function() {
       }
     )
   }
-  count_undefined <- function(k) {
+  count_undefined <- function(design, outcome) {
+    k <- sum(design | outcome)
     state$undefined_in_draw <- k
     state$undefined_total <- state$undefined_total + k
+    state$design_undefined <- state$design_undefined || any(design)
+    state$outcome_undefined <- state$outcome_undefined || any(outcome)
   }
   end_draw <- function() {
     messages <- unique(state$held)
@@ -2012,40 +2327,65 @@ eta_draw_warnings <- function() {
       messages <- setdiff(messages, domain_messages)
     }
     for (message in messages) {
-      previous <- if (message %in% names(state$draw_counts)) {
-        state$draw_counts[[message]]
+      seen <- match(message, state$messages)
+      if (is.na(seen)) {
+        state$messages <- c(state$messages, message)
+        state$counts <- c(state$counts, 1L)
       } else {
-        0L
+        state$counts[[seen]] <- state$counts[[seen]] + 1L
       }
-      state$draw_counts[[message]] <- previous + 1L
     }
     state$held <- character()
     state$undefined_in_draw <- 0
   }
   report <- function(n, n_boot, call) {
-    undefined_total <- state$undefined_total
-    draw_counts <- state$draw_counts
-    if (undefined_total > 0) {
-      n_drawn <- n * n_boot
+    if (state$undefined_total > 0) {
+      # Counts this large print in scientific notation by default, which reads
+      # as an approximation of a count that is exact.
+      undefined_total <- format(state$undefined_total, scientific = FALSE)
+      n_drawn <- format(n * n_boot, scientific = FALSE)
+      model <- if (state$design_undefined && state$outcome_undefined) {
+        "the working model or the outcome model"
+      } else if (state$design_undefined) {
+        "the working model"
+      } else {
+        "the outcome model"
+      }
+      consequence <- if (!gcomp) {
+        paste(
+          "Those values are left out of the fits, so each estimator targets",
+          "the projection over the exposures where every term is defined,",
+          "which is the truth reported."
+        )
+      } else if (state$outcome_undefined) {
+        paste(
+          "Those values are left out of the outcome model refits, and",
+          "G-computation projects each refit over the quadrature nodes where",
+          "every term is defined, which is the truth reported."
+        )
+      } else {
+        paste(
+          "The outcome model is defined at those values, so they stay in its",
+          "refits, and G-computation projects each refit over the quadrature",
+          "nodes where every term is defined, which is the truth reported."
+        )
+      }
       warn(
         c(
           paste(
             "{undefined_total} of {n_drawn} drawn exposure values fell where",
-            "a term of the working model or the outcome model is undefined."
+            "a term of {model} is undefined."
           ),
-          i = paste(
-            "Those values are left out of the fits, so each estimator targets",
-            "the projection over the exposures where every term is defined,",
-            "which is the truth reported."
-          )
+          i = consequence
         ),
         warning_class = "positively_domain_warning",
         call = call
       )
     }
-    if (length(draw_counts) > 0) {
-      messages <- names(draw_counts)
-      counts <- unname(draw_counts)
+    if (length(state$messages) > 0) {
+      messages <- state$messages
+      messages[!nzchar(messages)] <- "A warning with no message"
+      counts <- state$counts
       bullets <- vapply(
         seq_along(messages),
         function(i) {
@@ -2459,14 +2799,15 @@ eta_fitters_matrix <- function(x_cov, q_family, spec) {
   curve_with <- function(coef) {
     force(coef)
     function(idx, values) {
-      base <- drop(cbind(1, x_cov[idx, , drop = FALSE]) %*% coef[-2L])
+      rows <- eta_row_counts(idx)
+      base <- drop(cbind(1, x_cov[rows$idx, , drop = FALSE]) %*% coef[-2L])
       linear <- outer(base, coef[[2L]] * values, "+")
       predictions <- matrix(
         q_family$linkinv(linear),
-        nrow = length(idx),
+        nrow = length(rows$idx),
         ncol = length(values)
       )
-      colMeans(predictions)
+      eta_row_means(predictions, rows)
     }
   }
 
@@ -2609,12 +2950,17 @@ eta_fitters_formula <- function(
     )
   }
   predict_fit <- function(fit, frame) {
-    frame <- stats::model.frame(
-      fit$terms,
-      data = frame,
-      na.action = stats::na.pass,
-      xlev = fit$xlevels
+    predict_frame(
+      fit,
+      stats::model.frame(
+        fit$terms,
+        data = frame,
+        na.action = stats::na.pass,
+        xlev = fit$xlevels
+      )
     )
+  }
+  predict_frame <- function(fit, frame) {
     design <- stats::model.matrix(
       fit$terms,
       frame,
@@ -2676,19 +3022,94 @@ eta_fitters_formula <- function(
       predict_fit(q_fit, at_values)
     }
   }
-  # The counterfactual mean curve stacks one copy of the covariate rows per
-  # exposure value, so the whole curve takes one model frame rather than one
-  # per value. Stacking is safe because every basis is read from the fit's
-  # predvars rather than recomputed on the stacked rows.
-  curve_with <- function(q_fit) {
-    predict_at <- predict_with(q_fit)
-    function(idx, values) {
-      n_rows <- length(idx)
-      predictions <- predict_at(
-        rep(idx, length(values)),
-        rep(values, each = n_rows)
+  # Predictions at every pair of covariate row and exposure value, stacked with
+  # the rows varying fastest. A variable of the model that reads the exposure
+  # alone, such as a spline basis of it, is evaluated once per exposure value,
+  # and one that reads the covariates alone once per row, then each is spread
+  # over the stack, which is what evaluating it on the stacked rows would give.
+  # A variable that reads both is evaluated on the stack itself.
+  data_names <- c(names(covariates), exposure_name)
+  predict_grid <- function(q_fit, idx, values) {
+    n_rows <- length(idx)
+    n_values <- length(values)
+    predvars <- as.list(attr(q_fit$terms, "predvars"))[-1L]
+    reads <- lapply(predvars, function(variable) {
+      intersect(all.vars(variable), data_names)
+    })
+    by_value <- vapply(
+      reads,
+      function(names) identical(names, exposure_name),
+      logical(1)
+    )
+    by_row <- vapply(
+      reads,
+      function(names) !exposure_name %in% names,
+      logical(1)
+    )
+    frame_at <- function(rows, exposure) {
+      at <- lapply(covariates, function(column) column[rows])
+      at[[exposure_name]] <- exposure_column(exposure)
+      stats::model.frame(
+        q_fit$terms,
+        data = at,
+        na.action = stats::na.pass,
+        xlev = q_fit$xlevels
       )
-      colMeans(matrix(predictions, nrow = n_rows, ncol = length(values)))
+    }
+    if (!all(by_value | by_row)) {
+      return(predict_frame(
+        q_fit,
+        frame_at(rep(idx, n_values), rep(values, each = n_rows))
+      ))
+    }
+    row_frame <- frame_at(idx, rep_len(values[[1L]], n_rows))
+    value_frame <- frame_at(rep_len(idx[[1L]], n_values), values)
+    spread <- function(column, index) {
+      if (is.matrix(column)) column[index, , drop = FALSE] else column[index]
+    }
+    row_index <- rep(seq_len(n_rows), n_values)
+    value_index <- rep(seq_len(n_values), each = n_rows)
+    frame <- lapply(seq_along(predvars), function(j) {
+      if (by_value[[j]]) {
+        spread(value_frame[[j]], value_index)
+      } else {
+        spread(row_frame[[j]], row_index)
+      }
+    })
+    frame <- structure(
+      frame,
+      names = names(row_frame),
+      class = "data.frame",
+      row.names = c(NA_integer_, -as.integer(n_rows * n_values)),
+      terms = attr(row_frame, "terms")
+    )
+    predict_frame(q_fit, frame)
+  }
+  # The counterfactual mean curve stacks one copy of the covariate rows per
+  # exposure value, so the whole curve takes one design rather than one per
+  # value. Stacking is safe because every basis is read from the fit's
+  # predvars rather than recomputed on the stacked rows. A row a resample holds
+  # more than once is predicted once and counted as often as it is held, and
+  # the exposure values are taken in chunks, so that a long curve over many
+  # rows never builds one design of every row at every value.
+  curve_with <- function(q_fit) {
+    force(q_fit)
+    function(idx, values) {
+      rows <- eta_row_counts(idx)
+      n_rows <- length(rows$idx)
+      per_chunk <- max(1L, eta_curve_chunk_rows %/% n_rows)
+      chunks <- split(
+        seq_along(values),
+        (seq_along(values) - 1L) %/% per_chunk
+      )
+      means <- lapply(chunks, function(chunk) {
+        predictions <- predict_grid(q_fit, rows$idx, values[chunk])
+        eta_row_means(
+          matrix(predictions, nrow = n_rows, ncol = length(chunk)),
+          rows
+        )
+      })
+      unlist(means, use.names = FALSE)
     }
   }
 
@@ -2761,6 +3182,51 @@ eta_normal_mechanism <- function(exposure, fitted) {
   list(ps_fitted = fitted, ps_sigma = sqrt(mean((exposure - fitted)^2)))
 }
 
+#' The most rows a stacked counterfactual curve evaluates in one model frame
+#'
+#' @keywords internal
+#' @noRd
+eta_curve_chunk_rows <- 2^18
+
+#' The distinct rows of a resample and how often each is held
+#'
+#' A counterfactual mean curve averages the predictions over the covariate
+#' rows of a resample, and a resample with replacement holds about a third of
+#' its rows more than once. Predicting each distinct row once and weighting it
+#' by its count gives the same mean for less work.
+#'
+#' @param idx The row indices the curve averages over.
+#'
+#' @return A list of the distinct rows `idx`, in increasing order, and their
+#'   `counts`, or of `idx` unchanged and `NULL` counts when no row repeats, so
+#'   that a curve over distinct rows averages exactly as it always has.
+#' @keywords internal
+#' @noRd
+eta_row_counts <- function(idx) {
+  if (anyDuplicated(idx) == 0L) {
+    return(list(idx = idx, counts = NULL))
+  }
+  counts <- tabulate(idx, nbins = max(idx))
+  held <- which(counts > 0L)
+  list(idx = held, counts = counts[held])
+}
+
+#' Average predictions over the rows of a resample
+#'
+#' @param predictions A matrix of predictions, one row per distinct row and one
+#'   column per exposure value.
+#' @param rows The rows and counts from `eta_row_counts()`.
+#'
+#' @return The mean prediction at each exposure value.
+#' @keywords internal
+#' @noRd
+eta_row_means <- function(predictions, rows) {
+  if (is.null(rows$counts)) {
+    return(colMeans(predictions))
+  }
+  drop(crossprod(rows$counts, predictions)) / sum(rows$counts)
+}
+
 #' Apply a causal estimator to a bootstrap dataset
 #'
 #' Returns one estimate per coefficient of the marginal structural model, which
@@ -2828,13 +3294,21 @@ eta_estimate <- function(estimator, a, y, gmat, qmat, spec) {
 #'
 #' The projection of the observed fit's counterfactual mean curve under the
 #' normal law the bootstrap draws the exposure from, integrated by a rule built
-#' to a relative tolerance of `1e-8` on each integral with at most 256 panels.
-#' Every G-computation draw integrates over the same nodes and weights, so a
-#' draw that recovered the observed curve and marginal exactly would report the
-#' truth exactly, and whatever error the rule leaves cancels from the bias that
-#' estimator reports rather than accumulating in it. The weighting estimator
-#' fits the drawn exposures directly and sees the error only through the truth,
-#' where it is far below any Monte Carlo error a run can reach.
+#' to an estimated relative error of `1e-6` on each integral with at most 256
+#' panels. Every G-computation draw integrates over the same nodes and weights,
+#' so a draw that recovered the observed curve and marginal exactly would report
+#' the truth exactly, and whatever error the rule leaves cancels from the bias
+#' that estimator reports rather than accumulating in it. The weighting
+#' estimator fits the drawn exposures directly and sees the error only through
+#' the truth. The tolerance is the cost of every G-computation draw, since each
+#' evaluates its refit at every node, so it is set where the error stays well
+#' below the Monte Carlo error of a run of a few thousand draws rather than as
+#' tight as the rule could go. Against closed forms the coefficients of smooth
+#' and piecewise-constant working models come out within about `1e-7` of their
+#' exact values, and those with a jump at the edge of a term's domain, such as
+#' `log()` near zero, within a few times that. A rule that reaches its panel
+#' limit first, as a working model of a few hundred cells can, says so in a
+#' `positively_quadrature_warning`.
 #'
 #' A truth that is not finite means the projection has nothing to be fitted
 #' to: the working-model terms are undefined over too much of the range the
@@ -2862,8 +3336,9 @@ eta_continuous_truth <- function(
     function(values) observed$curve(seq_len(n), values),
     marginal,
     spec,
-    rel_tol = 1e-8,
-    max_panels = 256L
+    rel_tol = 1e-6,
+    max_panels = 256L,
+    call = call
   )
   truth <- eta_project(rule$curve, rule, marginal, spec)
   if (!all(is.finite(truth))) {

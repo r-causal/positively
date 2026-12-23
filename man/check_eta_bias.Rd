@@ -244,8 +244,12 @@ exactly in the working model, as it is not for a binary outcome.
 
 The integral is taken over six standard deviations either side of the mean
 of \eqn{f_n}, which holds all but about \code{2e-9} of its mass, by adaptive
-Gauss-Kronrod quadrature that refines around a kink or a jump in the curve
-or the basis, such as one from an indicator or \code{\link[=cut]{cut()}}. A term of the
+Gauss-Kronrod quadrature. The rule finds each jump in the curve or the basis,
+such as one from an indicator or \code{\link[=cut]{cut()}}, and places a panel edge there, then
+refines around any kink, to an estimated relative error of \code{1e-6} in each
+integral. A working model of a few hundred cells can need more panels than
+the rule allows, and a rule stopped short of its tolerance says so in a
+\code{positively_quadrature_warning}. A term of the
 working model or of \code{outcome_formula} that is undefined at some exposure
 values, as \code{log(a)} is below zero, restricts the integral to the values where
 every term is defined. That is what the weighted fit targets as well, since

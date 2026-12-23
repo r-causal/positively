@@ -330,8 +330,58 @@
         exposure_type = "continuous", msm_formula = ~ log(a), n_boot = 20))
     Condition
       Warning in `check_eta_bias()`:
-      151 of 10000 drawn exposure values fell where a term of the working model or the outcome model is undefined.
+      151 of 10000 drawn exposure values fell where a term of the working model is undefined.
       i Those values are left out of the fits, so each estimator targets the projection over the exposures where every term is defined, which is the truth reported.
+
+# a rule that reaches its panel cap says so once
+
+    Code
+      rule <- eta_projection_rule(function(values) 0.8 * values, list(mean = 0, sd = 1),
+      spec, rel_tol = 1e-08, max_panels = 6L)
+    Condition
+      Warning:
+      The quadrature rule for the continuous truth reached its limit of 6 panels before meeting its tolerance.
+      i Its integrals carry an estimated relative error of up to 1, against a tolerance of 1e-08.
+      i A working model or outcome model with many jumps in the exposure, such as `cut()` into many cells, needs more panels than the rule allows.
+
+# the G-computation domain warning names where the restriction comes from
+
+    Code
+      res <- run(msm_formula = ~ log(a))
+    Condition
+      Warning in `check_eta_bias()`:
+      151 of 10000 drawn exposure values fell where a term of the working model is undefined.
+      i The outcome model is defined at those values, so they stay in its refits, and G-computation projects each refit over the quadrature nodes where every term is defined, which is the truth reported.
+    Code
+      res <- run(outcome_formula = y ~ log(a) + w)
+    Condition
+      Warning in `check_eta_bias()`:
+      151 of 10000 drawn exposure values fell where a term of the outcome model is undefined.
+      i Those values are left out of the outcome model refits, and G-computation projects each refit over the quadrature nodes where every term is defined, which is the truth reported.
+
+# a working model that cannot be evaluated on the observed exposure is a classed error
+
+    Code
+      fit_eta(data, "ipw", exposure_type = "continuous", msm_formula = ~ factor(a >
+        100), n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `msm_formula` must be a working model of the observed exposure.
+      x `~factor(a > 100)` could not be evaluated on it.
+      Caused by error in `contrasts<-`:
+      ! contrasts can be applied only to factors with 2 or more levels
+
+---
+
+    Code
+      fit_eta(data, "ipw", exposure_type = "continuous", msm_formula = ~ a +
+        no_such_variable_anywhere, n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `msm_formula` must be a working model of the observed exposure.
+      x `~a + no_such_variable_anywhere` could not be evaluated on it.
+      Caused by error:
+      ! object 'no_such_variable_anywhere' not found
 
 # an outcome formula undefined at observed exposures is a classed error
 
