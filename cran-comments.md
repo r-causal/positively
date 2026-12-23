@@ -4,10 +4,6 @@
 
 * This is a new release.
 
-* The CRAN status badge in README.md links to
-  https://CRAN.R-project.org/package=positively, which returns 404 until the
-  package is published.
-
 ## Dependencies
 
 positively imports causalgenerics and requires causalgenerics (>= TODO: fill in

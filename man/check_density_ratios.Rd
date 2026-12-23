@@ -70,7 +70,7 @@ mechanism does, and large ratios can indicate limited support for the
 intervention. Petersen and colleagues (2012) recommend inspecting the
 distribution of these weights, because near violations of positivity surface
 as a heavy upper tail, while values of the observed density close to zero
-for some treatment level signal a violation directly.
+for some treatment level warn of a possible positivity violation.
 
 When the intervention distribution is absolutely continuous with respect to
 the observed distribution, the expected density ratio under the observed
@@ -111,8 +111,10 @@ multiplicatively, the cumulative effective sample size can decline
 substantially even when the effective sample size at each individual time
 point remains relatively large. For a single-column matrix the cumulative
 summaries coincide with the per-time summaries. The default thresholds of 10
-and 50 are conventional weight-magnitude heuristics rather than values
-taken from Petersen and colleagues (2012).
+and 50 are conventional heuristics for weight magnitude. Petersen and
+colleagues (2012) propose no numeric weight cutoff. In their simulation,
+bounding the propensity score at [0.025, 0.975], [0.05, 0.95], and
+[0.1, 0.9] truncates unstabilized weights at 40, 20, and 10.
 
 An \pkg{lmtp} fit stores per-time ratios rather than their cumulative
 product, and those ratios can reflect both treatment and censoring. A subject
