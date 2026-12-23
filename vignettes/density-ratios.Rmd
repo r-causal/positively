@@ -273,8 +273,3 @@ Petersen ML, Porter KE, Gruber S, Wang Y, van der Laan MJ (2012). Diagnosing and
 responding to violations in the positivity assumption. *Statistical Methods in
 Medical Research*, 21(1):31-54.
 [doi:10.1177/0962280210386207](https://doi.org/10.1177/0962280210386207)
-
-Ring K, Schomaker M (2026). A Diagnostic to Find and Help Combat Stochastic
-Positivity Issues, with a Focus on Continuous Treatments. *Journal of Causal
-Inference*, 14(1):20250007.
-[doi:10.1515/jci-2025-0007](https://doi.org/10.1515/jci-2025-0007)

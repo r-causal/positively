@@ -105,8 +105,10 @@ qualify for a low-support flag. In this sample of 1,000 subjects,
 `alpha = 0.05` requires at least 50 subjects, and `alpha = 0.10` requires at
 least 100. At the higher setting, the upper `x1` subgroup (53 subjects) and the
 structural subgroup (69 subjects) are too small, so only the lower `x1` tail
-receives a low-support flag. Smaller subgroups are still reported; they are
-simply not flagged.
+receives a low-support flag. A node that no longer qualifies is not reported
+itself. The report descends to the nodes beneath it instead, so here the upper
+`x1` subgroup and the structural subgroup are replaced by the terminal nodes
+beneath them, which are reported without a flag.
 
 ```{r alpha}
 port_alpha <- check_port(pos_violations, exposure, c(x1, x2, region), alpha = 0.10)
@@ -330,7 +332,7 @@ cens
 
 At time 2, the upper-tail rule identifies the simulated subgroup with nearly
 certain censoring, where `l0` is above 1, with a censoring prevalence close to
-1. This is the finding that limits support for remaining uncensored. The
+one. This is the finding that limits support for remaining uncensored. The
 remaining flagged rows have censoring prevalence at or below `beta`. These rows
 indicate rare censoring and have a different interpretation for an analysis
 targeting no censoring. The `prevalence` column distinguishes the two tails.

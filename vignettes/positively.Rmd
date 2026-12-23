@@ -248,12 +248,12 @@ autoplot(edp, type = "histogram")
 The known problems make the comparison concrete. The following labels each
 observation by the known problem it belongs to. We label subjects in the
 structural subgroup, `region == "b"` with `x2 > 1`, first. Among the remaining
-subjects, we label those below the fifth percentile of `x1` as `x1 lower tail`
-and those above the ninety-fifth percentile as `x1 upper tail`. These
-percentile-based groups approximate the regions of interest and need not
-coincide with the PoRT rules. The labels are keyed by `.id`, the row identifier in the per-observation
-results of `check_edp()` and `check_extrapolation()`, so they can be joined to
-both sets of results below.
+subjects, we label those below the full-sample fifth percentile of `x1` as
+`x1 lower tail` and those above the full-sample ninety-fifth percentile as
+`x1 upper tail`. These percentile-based groups approximate the regions of
+interest and need not coincide with the PoRT rules. The labels are keyed by
+`.id`, the row identifier in the per-observation results of `check_edp()` and
+`check_extrapolation()`, so they can be joined to both sets of results below.
 
 ```{r known-problems}
 known <- pos_violations |>
@@ -290,8 +290,8 @@ Elsewhere in the sample, the median EDP is about 80 under exposure `0` and about
 exposure `1`, the level no subject there receives. The two tails mirror each
 other: in the lower tail of `x1`, where exposure is rare, the median EDP is
 about 5 under exposure `1`, and in the upper tail, where few subjects are
-unexposed, it is about 6 under exposure `0`. Each tail retains about 50 EDP under the exposure
-level its subjects usually receive.
+unexposed, it is about 6 under exposure `0`. Each tail retains about 50 EDP
+under the exposure level its subjects usually receive.
 
 ## Extrapolation: distance and the convex hull
 
@@ -344,8 +344,9 @@ have fewer opposite-group neighbors than those elsewhere, but the hull test uses
 the numeric covariates alone, so a subgroup defined partly by `region` separates
 less sharply here than in PoRT, which splits on the categorical covariate
 directly. The `type = "distribution"` plot shows the distribution of
-`frac_nearby` within each exposure group. Most observations have a third to a
-half of the opposite group nearby, and a thin left tail has almost none.
+`frac_nearby` within each exposure group. Nearly three quarters of observations
+have between a fifth and a half of the opposite group nearby, and a thin left
+tail has almost none.
 
 ```{r extrapolation-distribution, fig.alt = "Histograms of the fraction of nearby opposite-group units, faceted by exposure group, each rising from a thin left tail near zero to a peak around four tenths."}
 autoplot(extrapolation, type = "distribution")
