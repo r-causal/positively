@@ -56,7 +56,8 @@ covariates and exposures enter each conditioning set. Defaults to \code{Inf},
 the full history.}
 
 \item{alpha, beta, gamma, n_bins, breaks}{As in \code{\link[=check_port]{check_port()}}. \code{beta} is
-resolved per time point when it is \code{"gruber"}.}
+resolved per time point when it is \code{"gruber"}, and \code{breaks} must span the
+exposure pooled across time points.}
 
 \item{exposure_type}{One of \code{"auto"} (detect from the data, the default),
 \code{"binary"}, \code{"categorical"}, or \code{"continuous"}, resolved once from the

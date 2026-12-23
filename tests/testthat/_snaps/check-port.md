@@ -192,6 +192,16 @@
       ! `check_port()` needs exactly two distinct values in `.exposure` for a binary exposure.
       x `.exposure` has 3 distinct values.
 
+# the out-of-range breaks message names the count and both ranges
+
+    Code
+      check_port(data, dose, g, exposure_type = "continuous", breaks = c(2, 10, 20))
+    Condition
+      Error in `check_port()`:
+      ! `breaks` must span every value of `.exposure`.
+      x `.exposure` has 4 values outside the breaks, which run from 2 to 20.
+      i `.exposure` runs from 1 to 23. Extend the outer breaks to cover it, for example with `-Inf` and `Inf`.
+
 # check_port() missing-exposure message is stable
 
     Code

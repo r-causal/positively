@@ -43,7 +43,12 @@ default; a single bin would place every observation at one exposure level
 and flag every subgroup. Ignored for binary and categorical exposures.}
 
 \item{breaks}{For a continuous exposure, at least three distinct numeric cut
-points that override \code{n_bins}. \code{NULL} (the default) uses quantile bins.}
+points that override \code{n_bins}. \code{NULL} (the default) uses quantile bins.
+The bins are closed on the right, with the lowest also closed on the left,
+and the outer cut points must span the exposure: an exposure value outside
+them would fall in no bin, so it is an error rather than a silently dropped
+observation. Use \code{-Inf} and \code{Inf} as the outer cut points to make open-ended
+end bins.}
 
 \item{exposure_type}{One of \code{"auto"} (detect from the data, the default),
 \code{"binary"}, \code{"categorical"}, or \code{"continuous"}. A supplied type is

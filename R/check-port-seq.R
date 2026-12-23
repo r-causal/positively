@@ -120,7 +120,8 @@
 #'   covariates and exposures enter each conditioning set. Defaults to `Inf`,
 #'   the full history.
 #' @param alpha,beta,gamma,n_bins,breaks As in [check_port()]. `beta` is
-#'   resolved per time point when it is `"gruber"`.
+#'   resolved per time point when it is `"gruber"`, and `breaks` must span the
+#'   exposure pooled across time points.
 #' @param exposure_type One of `"auto"` (detect from the data, the default),
 #'   `"binary"`, `"categorical"`, or `"continuous"`, resolved once from the
 #'   exposure pooled across time points. A supplied type is authoritative and
@@ -285,6 +286,9 @@ check_port_seq <- function(
     arg = ".exposures"
   )
   untreated_level <- resolve_untreated_level(pooled_exposure, resolved_type)
+  if (resolved_type == "continuous") {
+    validate_breaks_span(breaks, pooled_exposure, arg = ".exposures")
+  }
 
   # Supplying censoring restricts the exposure risk sets to the followers who
   # are also uncensored through the previous time point; without it the exposure

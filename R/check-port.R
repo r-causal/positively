@@ -99,6 +99,11 @@ port_result <- new_class(
 #'   and flag every subgroup. Ignored for binary and categorical exposures.
 #' @param breaks For a continuous exposure, at least three distinct numeric cut
 #'   points that override `n_bins`. `NULL` (the default) uses quantile bins.
+#'   The bins are closed on the right, with the lowest also closed on the left,
+#'   and the outer cut points must span the exposure: an exposure value outside
+#'   them would fall in no bin, so it is an error rather than a silently dropped
+#'   observation. Use `-Inf` and `Inf` as the outer cut points to make open-ended
+#'   end bins.
 #' @param exposure_type One of `"auto"` (detect from the data, the default),
 #'   `"binary"`, `"categorical"`, or `"continuous"`. A supplied type is
 #'   authoritative and detection is not consulted, so it is rejected only when
@@ -185,6 +190,10 @@ check_port <- function(
     supported = diagnostic_supported_types()[["port"]],
     fn = "check_port"
   )
+
+  if (resolved_type == "continuous") {
+    validate_breaks_span(breaks, exposure_vec)
+  }
 
   covariate_pos <- eval_select_columns(
     rlang::enquo(.covariates),
@@ -332,6 +341,48 @@ validate_breaks <- function(breaks, call = rlang::caller_env()) {
         x = "Found {n_distinct} distinct cut point{?s}."
       ),
       error_class = "positively_range_error",
+      call = call
+    )
+  }
+  invisible(breaks)
+}
+
+#' Validate that explicit `breaks` span a continuous exposure
+#'
+#' [cut()] places a value outside the outer cut points in no bin, so the
+#' observation would silently drop out of every tree while the subgroup
+#' proportions and the `alpha` size gate are still measured against the full
+#' sample.
+#'
+#' @param breaks The supplied `breaks`, either `NULL` or validated cut points.
+#' @param exposure The numeric exposure values the breaks must span.
+#' @param arg The exposure argument name used in error messages.
+#' @param call The calling environment, used to build the error's call.
+#'
+#' @return `breaks`, invisibly, when it is `NULL` or spans `exposure`.
+#' @keywords internal
+#' @noRd
+validate_breaks_span <- function(
+  breaks,
+  exposure,
+  arg = ".exposure",
+  call = rlang::caller_env()
+) {
+  if (is.null(breaks)) {
+    return(invisible(breaks))
+  }
+  bounds <- range(breaks)
+  observed <- exposure[!is.na(exposure)]
+  n_outside <- sum(observed < bounds[[1]] | observed > bounds[[2]])
+  if (n_outside > 0) {
+    span <- range(observed)
+    abort(
+      c(
+        "{.arg breaks} must span every value of {.arg {arg}}.",
+        x = "{.arg {arg}} has {n_outside} value{?s} outside the breaks, which run from {bounds[[1]]} to {bounds[[2]]}.",
+        i = "{.arg {arg}} runs from {signif(span[[1]], 4)} to {signif(span[[2]], 4)}. Extend the outer breaks to cover it, for example with {.code -Inf} and {.code Inf}."
+      ),
+      error_class = "positively_binning_error",
       call = call
     )
   }
