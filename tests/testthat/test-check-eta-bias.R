@@ -1770,6 +1770,23 @@ test_that("the sweep view aborts on a single-run result", {
 
 # ---- Print method ---------------------------------------------------------
 
+# The span a sweep reports: each end of the bias range beside the ratio read at
+# the same row.
+eta_span_text <- function(rows) {
+  low <- which.min(rows$bias)
+  high <- which.max(rows$bias)
+  paste0(
+    round(rows$bias[[low]], 3),
+    " (",
+    round(rows$bias_to_sd[[low]], 2),
+    " bootstrap SDs) to ",
+    round(rows$bias[[high]], 3),
+    " (",
+    round(rows$bias_to_sd[[high]], 2),
+    " bootstrap SDs)"
+  )
+}
+
 test_that("print() reads the bias against the bootstrap standard deviation", {
   local_quiet()
   data <- sim_eta_violation(n = 400, seed = 1)
@@ -1778,21 +1795,40 @@ test_that("print() reads the bias against the bootstrap standard deviation", {
 
   # The Monte Carlo error says how well the bias was measured and the ratio says
   # how large it is beside the estimator's own spread, so a single reading
-  # states both and a sweep states the span of each.
+  # states both and a sweep states each end of its bias span with the ratio of
+  # the level that end was read at.
   ratio <- round(single@results$bias_to_sd, 2)
   expect_match(
     printed_text(single),
     paste0(ratio, " bootstrap SDs"),
     fixed = TRUE
   )
-  span <- round(range(swept@results$bias_to_sd), 2)
-  expect_match(
-    printed_text(swept),
-    paste0(span[[1]], " to ", span[[2]], " bootstrap SDs"),
-    fixed = TRUE
-  )
+  expect_match(printed_text(swept), eta_span_text(swept@results), fixed = TRUE)
   headline <- rendered_text(diagnostic_headline(single))
   expect_match(headline, paste0(ratio, " bootstrap SDs"), fixed = TRUE)
+})
+
+test_that("a sweep pairs each end of its bias span with that level's ratio", {
+  local_quiet()
+  data <- sim_eta_violation(n = 400, seed = 1)
+  swept <- fit_eta(data, "ipw", truncation_grid = c(0, 0.05, 0.1), n_boot = 50)
+
+  # A level with a larger bias can carry a smaller ratio when its spread is
+  # wider, so the ratio range need not come from the rows the bias range does.
+  # The ratios here are set so that neither end of the bias span holds an end of
+  # the ratio range.
+  results <- swept@results
+  results$bias <- c(0.1, 0.2, 0.3)
+  results$bias_to_sd <- c(0.5, 2, 1)
+  swept@results <- results
+  expected <- "0.1 (0.5 bootstrap SDs) to 0.3 (1 bootstrap SDs)"
+  expect_match(printed_text(swept), expected, fixed = TRUE)
+  expect_match(
+    rendered_text(diagnostic_headline(swept)),
+    expected,
+    fixed = TRUE
+  )
+  expect_no_match(printed_text(swept), "0.5 to 2", fixed = TRUE)
 })
 
 test_that("the single-run print method is stable", {
