@@ -144,7 +144,9 @@ eta_bias_result <- new_class(
 #' Monte Carlo standard error is the standard deviation of the bootstrap
 #' estimates divided by the square root of the number of retained draws. A
 #' bootstrap draw whose estimate is non-finite carries no information, and is
-#' dropped with a warning before the summaries are formed.
+#' dropped with a warning before the summaries are formed. So is a draw of a
+#' discrete exposure that holds no exposure at some level, for every contrast
+#' that level enters, whichever estimator is diagnosed.
 #'
 #' The two spreads answer different questions. The Monte Carlo standard error
 #' is the simulation error of the bias estimate itself: it says how precisely
@@ -2289,6 +2291,19 @@ eta_bias_bootstrap <- function(
           qmat = refit$qmat,
           spec = spec
         )
+      }
+    }
+    # A draw that holds no exposure at some level has nothing to say about a
+    # contrast against that level. Inverse probability weighting divides by an
+    # empty sum there and drops the draw on its own, but the outcome refit
+    # zeroes the aliased coefficient of the missing level, which would hand
+    # G-computation and the augmented estimator a contrast of exactly zero. The
+    # contrasts the empty level enters are dropped for every estimator alike.
+    if (!continuous) {
+      empty <- !spec$grid %in% a_star
+      if (any(empty)) {
+        lost <- empty[-spec$reference] | empty[[spec$reference]]
+        estimates[b, , lost] <- NA_real_
       }
     }
   }

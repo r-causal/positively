@@ -299,7 +299,9 @@ law its projection of the refit counterfactual mean curve is taken under.
 Monte Carlo standard error is the standard deviation of the bootstrap
 estimates divided by the square root of the number of retained draws. A
 bootstrap draw whose estimate is non-finite carries no information, and is
-dropped with a warning before the summaries are formed.
+dropped with a warning before the summaries are formed. So is a draw of a
+discrete exposure that holds no exposure at some level, for every contrast
+that level enters, whichever estimator is diagnosed.
 
 The two spreads answer different questions. The Monte Carlo standard error
 is the simulation error of the bias estimate itself: it says how precisely
