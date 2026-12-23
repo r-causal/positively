@@ -34,10 +34,12 @@
 #' quantity it cuts, which are not always the units of `value`. Where the
 #' statistic is itself a reading, the cut applies to that reading: `phi_hat`
 #' sits beside the null quantile it was compared against, and a subgroup's
-#' prevalence beside the prevalence it was cut at. Where the statistic
-#' aggregates a per-row quantity, the cut applies to that quantity rather than
-#' to the aggregate, so `prop_supported` sits beside a Gower distance, which is
-#' what each unit was measured against, rather than beside a proportion. The
+#' prevalence beside the prevalence it was cut at, `beta` for a subgroup flagged
+#' on the lower tail and `1 - beta` for one flagged on the upper tail. Where the
+#' statistic aggregates a per-row quantity, the cut applies to that quantity
+#' rather than to the aggregate, so `prop_supported` sits beside a Gower
+#' distance, which is what each unit was measured against, rather than beside a
+#' proportion. The
 #' number is the run's own resolved value rather than a package default, so a
 #' reader can see where a cut came from. It is `NA` only where no number stands
 #' behind the reading at all, as for the convex hull test, which reports
@@ -195,7 +197,10 @@ method(sniff_violations, positivity_diagnostic) <- function(
 #' A sequential run resolves one threshold per wave, and the censoring side
 #' resolves its own from the uncensored-so-far risk sets, so a row's cut is
 #' looked up by the wave and the side it came from rather than taken from the
-#' run as a whole.
+#' run as a whole. A low-support subgroup crossed one of the two cuts, `beta`
+#' on the lower tail or `1 - beta` on the upper one, and it is the cut it
+#' crossed that is reported. `beta` is below one half, so the tail is read off
+#' which side of one half the prevalence sits on.
 #'
 #' @param x A `port_result`.
 #' @param found The reported subgroups.
@@ -205,15 +210,18 @@ method(sniff_violations, positivity_diagnostic) <- function(
 #' @noRd
 port_row_thresholds <- function(x, found) {
   if (!"time" %in% names(found)) {
-    return(rep(common_beta(x@beta), nrow(found)))
-  }
-  is_censoring <- if ("type" %in% names(found)) {
-    found$type == "censoring"
+    thresholds <- rep(common_beta(x@beta), nrow(found))
   } else {
-    logical(nrow(found))
+    is_censoring <- if ("type" %in% names(found)) {
+      found$type == "censoring"
+    } else {
+      logical(nrow(found))
+    }
+    thresholds <- x@beta[found$time]
+    thresholds[is_censoring] <- x@censoring_beta[found$time[is_censoring]]
   }
-  thresholds <- x@beta[found$time]
-  thresholds[is_censoring] <- x@censoring_beta[found$time[is_censoring]]
+  upper_tail <- found$prevalence > 0.5
+  thresholds[upper_tail] <- 1 - thresholds[upper_tail]
   thresholds
 }
 

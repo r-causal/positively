@@ -1648,12 +1648,12 @@ test_that("diagnostic_headline() reads the waves a sequential run covers", {
   headline <- expect_readable_headline(res)
   text <- rendered_text(headline)
 
-  expect_match(text, "\\b262\\b")
+  expect_match(text, "\\b184\\b")
 
   # The subgroup counts are the same two numbers a point-in-time run reports,
   # so a reading that stated only those would describe a sequential run as a
   # point one. Nothing else in the reading is a bare 3: the subgroup total is
-  # 262 and the reading rule states 0.05 and 0.95, so the wave count is what
+  # 184 and the reading rule states 0.05 and 0.95, so the wave count is what
   # this finds.
   expect_match(text, "\\b3\\b")
 })

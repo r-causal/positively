@@ -75,10 +75,10 @@ port_result <- new_class(
 #' single covariate isolates, at the cost of more trees.
 #'
 #' Setting `beta = "gruber"` resolves the threshold to
-#' \eqn{5 / (\sqrt{n} \, \ln n)}, the sample-size-adaptive bound used by sPoRT.
-#' It is tighter than `0.05` for samples larger than roughly 350 and looser
-#' below that, so a small sample is held to a less stringent prevalence
-#' threshold.
+#' \eqn{5 / (\sqrt{n} \, \ln n)}, the sample-size-adaptive bound used by sPoRT
+#' (Chatton et al. 2025). It is tighter than `0.05` for samples larger than
+#' roughly 300 and looser below that, so a small sample is held to a less
+#' stringent prevalence threshold.
 #'
 #' @param .data A data frame.
 #' @param .exposure The exposure column, selected with data-masking.
@@ -109,18 +109,20 @@ port_result <- new_class(
 #' @param ... Passed to [rpart::rpart.control()], for example `cp`.
 #'
 #' @return A `port_result` object, an S7 subclass of [positivity_diagnostic].
-#'   Its `@results` tibble has one row per reported subgroup with columns
-#'   `subgroup` (the covariates defining the rule), `description` (the
-#'   human-readable rule), `exposure_level` (the exposure level examined), `n`
-#'   (the subgroup size), `proportion` (its share of the sample), `prevalence`
-#'   (the exposure prevalence in the subgroup), and `low_support` (the logical
-#'   reading-rule outcome). It also carries the `@trees`, `@alpha`, `@beta`, and
-#'   `@gamma` properties.
+#'   Its `@results` tibble has one row per reported subgroup, a subgroup that
+#'   more than one tree reaches being reported once, with columns `subgroup`
+#'   (the covariates defining the rule), `description` (the human-readable
+#'   rule, which selects exactly the subgroup's rows), `exposure_level` (the
+#'   exposure level examined), `n` (the subgroup size), `proportion` (its share
+#'   of the sample), `prevalence` (the exposure prevalence in the subgroup), and
+#'   `low_support` (the logical reading-rule outcome). It also carries the
+#'   `@trees`, `@alpha`, `@beta`, and `@gamma` properties.
 #'
 #'   [generics::glance()] returns a one-row tibble with `n` (the sample size),
-#'   `n_subgroups` (how many subgroups were reported), `n_low_support` (how many
-#'   of those the reading rule marked), and the resolved rule parameters
-#'   `alpha`, `beta`, and `gamma`, which the counts cannot be read without.
+#'   `n_subgroups` (how many distinct subgroups were reported, the number of
+#'   rows of `@results`), `n_low_support` (how many of those the reading rule
+#'   marked), and the resolved rule parameters `alpha`, `beta`, and `gamma`,
+#'   which the counts cannot be read without.
 #'
 #' @references
 #' Danelian G, Foucher Y, Léger M, Le Borgne F, Chatton A (2023). Identification
@@ -596,7 +598,13 @@ port_search <- function(
     low_support_predictors <- character(0)
     for (combo in combos) {
       tree <- fit_port_tree(response, covariate_data[combo], control)
-      report <- read_port_tree(tree, n_total, alpha, beta_value)
+      report <- read_port_tree(
+        tree,
+        n_total,
+        alpha,
+        beta_value,
+        covariate_data[combo]
+      )
       trees[[length(trees) + 1]] <- tree
       rows[[length(rows) + 1]] <- report$rows
       if (report$any_low_support) {
@@ -648,12 +656,13 @@ fit_port_tree <- function(response, covariate_data, control) {
 #' @param n_total The sample size the size gate is measured against.
 #' @param alpha The reading-rule size gate.
 #' @param beta The numeric prevalence threshold.
+#' @param covariate_data The covariates the tree was fitted on.
 #'
 #' @return A list with `rows` (a tibble of reported subgroups, without the
 #'   `exposure_level` column) and `any_low_support` (a single logical).
 #' @keywords internal
 #' @noRd
-read_port_tree <- function(tree, n_total, alpha, beta) {
+read_port_tree <- function(tree, n_total, alpha, beta, covariate_data) {
   frame <- tree$frame
   node_ids <- as.integer(rownames(frame))
   is_leaf <- frame$var == "<leaf>"
@@ -697,7 +706,8 @@ read_port_tree <- function(tree, n_total, alpha, beta) {
     size_n,
     size_fraction,
     prevalence,
-    low_support
+    low_support,
+    covariate_data
   )
   list(rows = rows, any_low_support = any(rows$low_support))
 }
@@ -711,6 +721,8 @@ read_port_tree <- function(tree, n_total, alpha, beta) {
 #' @param size_fraction The per-node sample-size fractions.
 #' @param prevalence The per-node exposure prevalences.
 #' @param low_support The per-node reading-rule outcomes.
+#' @param covariate_data The covariates the tree was fitted on, which the rule
+#'   text is checked against.
 #'
 #' @return A tibble of subgroup rows.
 #' @keywords internal
@@ -722,15 +734,17 @@ port_tree_rows <- function(
   size_n,
   size_fraction,
   prevalence,
-  low_support
+  low_support,
+  covariate_data
 ) {
   if (length(nodes) == 0) {
     return(empty_port_tibble(sequential = FALSE))
   }
-  paths <- rpart::path.rpart(tree, nodes = nodes, print.it = FALSE)
+  splits <- port_tree_splits(tree)
   described <- lapply(nodes, function(node) {
     idx <- match(node, node_ids)
-    rule <- port_node_rule(paths[[as.character(node)]])
+    conditions <- port_node_conditions(node, node_ids, splits)
+    rule <- port_node_rule(conditions, covariate_data)
     tibble::tibble(
       subgroup = rule$subgroup,
       description = rule$description,
@@ -743,48 +757,117 @@ port_tree_rows <- function(
   vctrs::vec_rbind(!!!described)
 }
 
-#' Turn a node path into a subgroup label and a human-readable rule
+#' The primary split of every internal node of a PoRT tree
 #'
-#' @param path The character vector returned for one node by
-#'   [rpart::path.rpart()], beginning with `"root"`.
+#' Reads each split from `tree$splits` and `tree$csplit` rather than from the
+#' labels [rpart::path.rpart()] prints, which round a numeric split point to
+#' four significant digits and so can describe a node by a rule that selects
+#' other rows than the node holds.
+#'
+#' @param tree A fitted `rpart` object.
+#'
+#' @return A list parallel to the rows of `tree$frame`. A leaf's entry is
+#'   `NULL`. An internal node's entry holds `variable` and `numeric`; a numeric
+#'   split adds `cut`, the split point, and `left_below`, whether the left child
+#'   holds the values below it, and a factor split adds `left_levels` and
+#'   `right_levels`, the levels each child keeps.
+#' @keywords internal
+#' @noRd
+port_tree_splits <- function(tree) {
+  frame <- tree$frame
+  is_leaf <- frame$var == "<leaf>"
+  # tree$splits holds, node by node, each internal node's primary split followed
+  # by its competing and surrogate splits, so the primary split of a node sits
+  # one row past everything the nodes before it contributed.
+  split_row <- cumsum(c(1, frame$ncompete + frame$nsurrogate + !is_leaf))
+  xlevels <- attr(tree, "xlevels")
+  lapply(seq_len(nrow(frame)), function(i) {
+    if (is_leaf[[i]]) {
+      return(NULL)
+    }
+    variable <- as.character(frame$var[[i]])
+    ncat <- tree$splits[split_row[[i]], "ncat"]
+    index <- tree$splits[split_row[[i]], "index"]
+    if (ncat < 2) {
+      return(list(
+        variable = variable,
+        numeric = TRUE,
+        cut = unname(index),
+        left_below = ncat < 0
+      ))
+    }
+    direction <- tree$csplit[index, ]
+    levels <- xlevels[[variable]]
+    list(
+      variable = variable,
+      numeric = FALSE,
+      left_levels = levels[direction == 1L],
+      right_levels = levels[direction == 3L]
+    )
+  })
+}
+
+#' The conditions on the path from the root to a node
+#'
+#' @param node A node number.
+#' @param node_ids The node numbers of every frame row.
+#' @param splits The per-row splits from `port_tree_splits()`.
+#'
+#' @return A list of conditions in root-to-node order, each a list with
+#'   `variable` and `operator` (`"<"`, `">="`, or `"="`), plus `cut` for a
+#'   numeric condition or `levels` for a factor one.
+#' @keywords internal
+#' @noRd
+port_node_conditions <- function(node, node_ids, splits) {
+  conditions <- list()
+  child <- node
+  while (child > 1) {
+    parent <- child %/% 2
+    split <- splits[[match(parent, node_ids)]]
+    goes_left <- child %% 2 == 0
+    condition <- if (split$numeric) {
+      list(
+        variable = split$variable,
+        operator = if (goes_left == split$left_below) "<" else ">=",
+        cut = split$cut
+      )
+    } else {
+      list(
+        variable = split$variable,
+        operator = "=",
+        levels = if (goes_left) split$left_levels else split$right_levels
+      )
+    }
+    conditions <- c(list(condition), conditions)
+    child <- parent
+  }
+  conditions
+}
+
+#' Turn a node's path conditions into a subgroup label and a readable rule
+#'
+#' @param conditions The node's conditions from `port_node_conditions()`.
+#' @param covariate_data The covariates the tree was fitted on.
 #'
 #' @return A list with `subgroup` (the covariates in the rule) and `description`
 #'   (the rule joined by ` & `).
 #' @keywords internal
 #' @noRd
-port_node_rule <- function(path) {
-  conditions <- path[path != "root"]
+port_node_rule <- function(conditions, covariate_data) {
   if (length(conditions) == 0) {
     return(list(subgroup = "(overall)", description = "(overall)"))
   }
-  parsed <- parse_port_conditions(conditions)
-  variables <- unique(parsed$variable)
+  path_variables <- vapply(conditions, `[[`, character(1), "variable")
+  variables <- unique(path_variables)
   simplified <- unlist(lapply(variables, function(variable) {
-    simplify_variable_conditions(parsed[parsed$variable == variable, ])
+    simplify_variable_conditions(
+      conditions[path_variables == variable],
+      covariate_data[[variable]]
+    )
   }))
   list(
     subgroup = paste(variables, collapse = ", "),
     description = paste(simplified, collapse = " & ")
-  )
-}
-
-#' Split `rpart` path conditions into variable, operator, and value
-#'
-#' @param conditions The non-root elements of a [rpart::path.rpart()] path.
-#'
-#' @return A data frame with `variable`, `operator`, and `value` columns.
-#' @keywords internal
-#' @noRd
-parse_port_conditions <- function(conditions) {
-  matches <- regmatches(
-    conditions,
-    regexec("^(.*?)(>=|<=|>|<|=)(.*)$", conditions)
-  )
-  data.frame(
-    variable = vapply(matches, function(m) trimws(m[[2]]), character(1)),
-    operator = vapply(matches, function(m) m[[3]], character(1)),
-    value = vapply(matches, function(m) trimws(m[[4]]), character(1)),
-    stringsAsFactors = FALSE
   )
 }
 
@@ -794,30 +877,55 @@ parse_port_conditions <- function(conditions) {
 #' upper bound, the only conditions that bind. For a factor variable it
 #' intersects the level sets, since each split narrows the retained levels.
 #'
-#' @param cond A data frame of parsed conditions for a single variable.
+#' @param conditions The path conditions on a single variable.
+#' @param values The variable's observed values.
 #'
 #' @return A character vector of at most two conditions.
 #' @keywords internal
 #' @noRd
-simplify_variable_conditions <- function(cond) {
-  variable <- cond$variable[[1]]
-  if (all(cond$operator == "=")) {
-    level_sets <- strsplit(cond$value, ",", fixed = TRUE)
-    kept <- Reduce(intersect, level_sets)
+simplify_variable_conditions <- function(conditions, values) {
+  variable <- conditions[[1]]$variable
+  operators <- vapply(conditions, `[[`, character(1), "operator")
+  if (all(operators == "=")) {
+    kept <- Reduce(intersect, lapply(conditions, `[[`, "levels"))
     return(paste0(variable, "=", paste(kept, collapse = ",")))
   }
+  cuts <- vapply(conditions, `[[`, double(1), "cut")
   bounds <- character(0)
-  lower <- which(cond$operator %in% c(">=", ">"))
-  upper <- which(cond$operator %in% c("<", "<="))
-  if (length(lower) > 0) {
-    pick <- lower[which.max(as.numeric(cond$value[lower]))]
-    bounds <- c(bounds, paste0(variable, cond$operator[pick], cond$value[pick]))
+  if (any(operators == ">=")) {
+    lower <- format_split_point(max(cuts[operators == ">="]), values)
+    bounds <- c(bounds, paste0(variable, ">=", lower))
   }
-  if (length(upper) > 0) {
-    pick <- upper[which.min(as.numeric(cond$value[upper]))]
-    bounds <- c(bounds, paste0(variable, cond$operator[pick], cond$value[pick]))
+  if (any(operators == "<")) {
+    upper <- format_split_point(min(cuts[operators == "<"]), values)
+    bounds <- c(bounds, paste0(variable, "<", upper))
   }
   bounds
+}
+
+#' Print a split point with as few digits as still separate the data
+#'
+#' Four significant digits keep a rule readable, but on a covariate with large
+#' values, such as an income, four digits can move the printed split past an
+#' observed value, so the rule would select other rows than the subgroup holds.
+#' The digits grow until the printed split puts every observed value on the
+#' same side as the exact one.
+#'
+#' @param cut The exact split point.
+#' @param values The covariate's observed values.
+#'
+#' @return A single string.
+#' @keywords internal
+#' @noRd
+format_split_point <- function(cut, values) {
+  below <- values < cut
+  for (digits in 4:16) {
+    printed <- sprintf("%.*g", digits, cut)
+    if (identical(values < as.numeric(printed), below)) {
+      return(printed)
+    }
+  }
+  sprintf("%.17g", cut)
 }
 
 # ---- Assembly -------------------------------------------------------------
@@ -869,7 +977,30 @@ assemble_port_results <- function(rows, sequential) {
     return(empty_port_tibble(sequential))
   }
   combined <- vctrs::vec_rbind(!!!populated)
-  combined[cols]
+  distinct_port_rows(combined[cols])
+}
+
+#' Keep one row per distinct reported subgroup
+#'
+#' The combination search reaches the same subgroup from more than one tree: a
+#' leaf of a two-covariate tree whose path splits on one covariate alone can
+#' repeat a leaf of that covariate's own tree, and every tree that makes no
+#' split reports the whole sample as `"(overall)"`. A description selects
+#' exactly the rows its subgroup holds, so rows that share a description, an
+#' exposure level, and the time point and row type where those apply are the
+#' same subgroup, and only the first is kept.
+#'
+#' @param results A PoRT results tibble.
+#'
+#' @return `results` without repeated subgroups.
+#' @keywords internal
+#' @noRd
+distinct_port_rows <- function(results) {
+  key <- intersect(
+    c("time", "type", "exposure_level", "description"),
+    names(results)
+  )
+  results[!duplicated(results[key]), , drop = FALSE]
 }
 
 #' The one prevalence threshold behind a PoRT run, when there is one

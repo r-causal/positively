@@ -57,18 +57,20 @@ a continuous type is categorized into \code{n_bins} quantile bins.}
 }
 \value{
 A \code{port_result} object, an S7 subclass of \link{positivity_diagnostic}.
-Its \verb{@results} tibble has one row per reported subgroup with columns
-\code{subgroup} (the covariates defining the rule), \code{description} (the
-human-readable rule), \code{exposure_level} (the exposure level examined), \code{n}
-(the subgroup size), \code{proportion} (its share of the sample), \code{prevalence}
-(the exposure prevalence in the subgroup), and \code{low_support} (the logical
-reading-rule outcome). It also carries the \verb{@trees}, \verb{@alpha}, \verb{@beta}, and
-\verb{@gamma} properties.
+Its \verb{@results} tibble has one row per reported subgroup, a subgroup that
+more than one tree reaches being reported once, with columns \code{subgroup}
+(the covariates defining the rule), \code{description} (the human-readable
+rule, which selects exactly the subgroup's rows), \code{exposure_level} (the
+exposure level examined), \code{n} (the subgroup size), \code{proportion} (its share
+of the sample), \code{prevalence} (the exposure prevalence in the subgroup), and
+\code{low_support} (the logical reading-rule outcome). It also carries the
+\verb{@trees}, \verb{@alpha}, \verb{@beta}, and \verb{@gamma} properties.
 
 \code{\link[generics:glance]{generics::glance()}} returns a one-row tibble with \code{n} (the sample size),
-\code{n_subgroups} (how many subgroups were reported), \code{n_low_support} (how many
-of those the reading rule marked), and the resolved rule parameters
-\code{alpha}, \code{beta}, and \code{gamma}, which the counts cannot be read without.
+\code{n_subgroups} (how many distinct subgroups were reported, the number of
+rows of \verb{@results}), \code{n_low_support} (how many of those the reading rule
+marked), and the resolved rule parameters \code{alpha}, \code{beta}, and \code{gamma},
+which the counts cannot be read without.
 }
 \description{
 \code{check_port()} runs the Positivity Regression Tree (PoRT) algorithm of
@@ -113,10 +115,10 @@ covariates, up to \code{gamma}. Raising \code{gamma} uncovers joint violations t
 single covariate isolates, at the cost of more trees.
 
 Setting \code{beta = "gruber"} resolves the threshold to
-\eqn{5 / (\sqrt{n} \, \ln n)}, the sample-size-adaptive bound used by sPoRT.
-It is tighter than \code{0.05} for samples larger than roughly 350 and looser
-below that, so a small sample is held to a less stringent prevalence
-threshold.
+\eqn{5 / (\sqrt{n} \, \ln n)}, the sample-size-adaptive bound used by sPoRT
+(Chatton et al. 2025). It is tighter than \code{0.05} for samples larger than
+roughly 300 and looser below that, so a small sample is held to a less
+stringent prevalence threshold.
 }
 \examples{
 set.seed(1)

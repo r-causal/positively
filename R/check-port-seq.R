@@ -821,7 +821,7 @@ assemble_port_seq_results <- function(exposure_rows, censoring_rows) {
     )[cols])
   }
   combined <- vctrs::vec_rbind(!!!populated)
-  combined[cols]
+  distinct_port_rows(combined[cols])
 }
 
 #' Tag a list of subgroup tibbles with a row type

@@ -419,7 +419,9 @@ test_that("the threshold is the object's own resolved cut", {
   found <- sniff_violations(res)
 
   expect_identical(res@beta, 0.1)
-  expect_setequal(found$threshold, 0.1)
+  upper <- found$value > 0.5
+  expect_setequal(found$threshold[!upper], 0.1)
+  expect_setequal(found$threshold[upper], 0.9)
 })
 
 test_that("the threshold agrees with statistic_thresholds()", {
@@ -428,11 +430,10 @@ test_that("the threshold agrees with statistic_thresholds()", {
   found <- sniff_violations(res)
 
   # The package now states a cut in two places, and a reader comparing a row
-  # against the summary must not be told two different numbers.
-  expect_setequal(
-    found$threshold,
-    unname(statistic_thresholds(res)[["n_low_support"]])
-  )
+  # against the summary must not be told two different numbers. The summary
+  # states beta, and an upper-tail row carries the 1 - beta it crossed.
+  beta <- unname(statistic_thresholds(res)[["n_low_support"]])
+  expect_equal(found$threshold, ifelse(found$value > 0.5, 1 - beta, beta))
 })
 
 test_that("an upper-tail subgroup carries the threshold it crossed", {
@@ -470,10 +471,13 @@ test_that("a sequential run contributes its censoring subgroups", {
   # here, so a row carrying the other side's threshold would be visible. The
   # comparison is order-free because two sources merge into one answer.
   expect_false(identical(res@beta, res@censoring_beta))
-  expected <- c(
-    res@beta[low_support$time[!is_censoring]],
-    res@censoring_beta[low_support$time[is_censoring]]
+  expected <- ifelse(
+    is_censoring,
+    res@censoring_beta[low_support$time],
+    res@beta[low_support$time]
   )
+  upper <- low_support$prevalence > 0.5
+  expected[upper] <- 1 - expected[upper]
   expect_equal(sort(found$threshold), sort(expected))
 })
 

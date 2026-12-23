@@ -10,7 +10,7 @@
       Time points: 3
       Reading rule: alpha = 0.05, gamma = 2
       Prevalence threshold beta: 3 per-time values (0.0229 to 0.0389)
-      Subgroups: 262 reported, 1 with low support
+      Subgroups: 184 reported, 1 with low support
 
 # the sequential print is stable on the binary longitudinal fixture
 
@@ -24,7 +24,7 @@
       Time points: 3
       Reading rule: alpha = 0.05, gamma = 2
       Prevalence threshold beta: 0.05
-      Subgroups: 45 reported, 2 with low support
+      Subgroups: 18 reported, 2 with low support
 
 # the sequential print reports censoring subgroups distinctly
 
@@ -38,8 +38,8 @@
       Time points: 3
       Reading rule: alpha = 0.05, gamma = 2
       Prevalence threshold beta: 0.05
-      Exposure subgroups: 21 reported, 1 with low support
-      Censoring subgroups: 32 reported, 1 with low support
+      Exposure subgroups: 5 reported, 1 with low support
+      Censoring subgroups: 5 reported, 1 with low support
 
 # check_port_seq() censoring validation messages are stable
 
@@ -216,7 +216,7 @@
     Code
       writeLines(diagnostic_headline(res))
     Output
-      262 subgroups reported across 3 time points, 1 with low support
+      184 subgroups reported across 3 time points, 1 with low support
       Rule: prevalence at or below 0.05 or at or above 0.95 among subgroups of at least 5% of the sample
 
 # the censoring label and headline are stable
@@ -228,8 +228,8 @@
     Code
       writeLines(diagnostic_headline(res))
     Output
-      359 exposure subgroups reported across 3 time points, 2 with low support
+      229 exposure subgroups reported across 3 time points, 2 with low support
       Rule: prevalence at or below a per-time threshold, 0.0264 to 0.0608, or at or above one minus it, among subgroups of at least 5% of the sample
-      413 censoring subgroups reported, 19 with low support
+      340 censoring subgroups reported, 19 with low support
       Rule: censoring prevalence at or below a per-time threshold, 0.0264 to 0.0338, or at or above one minus it, among subgroups of at least 5% of the sample
 
