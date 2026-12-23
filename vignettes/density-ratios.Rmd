@@ -112,8 +112,8 @@ autoplot(heavy_ratios, type = "distribution")
 For ratios of the treatment laws alone, a mean visibly below one is informative
 in its own right. It can mark a structural violation in which intervention
 probability mass falls outside the observed support, so some ratios are exactly
-zero. Ratios that also encode censoring, as lmtp's do, read differently; the
-lmtp section below explains how. The following ratios are rescaled to
+zero. Ratios that also encode censoring, as those from lmtp do, read
+differently; the lmtp section below explains how. The following ratios are rescaled to
 mean one and then have a block of values set to zero, mimicking subjects for
 whom the shifted treatment is never observed.
 
@@ -215,7 +215,7 @@ describes the overlap at the final time point, while the cumulative fraction
 describes the overlap for the full four-step history. A large gap between them
 points to sequential positivity strain that no single time point reveals.
 
-Three features of lmtp's stored ratios shape how the summaries read. The stored
+Three features of the ratios lmtp stores shape how the summaries read. The stored
 ratios are per time point, not cumulative, and in an analysis with censoring a
 row censored at or before a time point, or no longer at risk there, has a ratio
 of exactly zero. `prop_zero` then counts censored rows rather than violations,
@@ -268,5 +268,7 @@ responding to violations in the positivity assumption. *Statistical Methods in
 Medical Research*, 21(1):31-54.
 [doi:10.1177/0962280210386207](https://doi.org/10.1177/0962280210386207)
 
-Ring C, Schomaker M (2026). A Diagnostic to Find and Help Combat Stochastic
-Positivity Issues, with a Focus on Continuous Treatments.
+Ring K, Schomaker M (2026). A Diagnostic to Find and Help Combat Stochastic
+Positivity Issues, with a Focus on Continuous Treatments. *Journal of Causal
+Inference*, 14(1):20250007.
+[doi:10.1515/jci-2025-0007](https://doi.org/10.1515/jci-2025-0007)

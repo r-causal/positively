@@ -120,8 +120,9 @@ hdr_result <- new_class(
 #'   targets.
 #'
 #' @references
-#' Bao Y, Schomaker M (2025). Feasible Dose-Response Curves for Continuous
-#' Treatments Under Positivity Violations.
+#' Bao H, Schomaker M (2025). Feasible Dose-Response Curves for Continuous
+#' Treatments Under Positivity Violations. arXiv:2502.14566.
+#' \doi{10.48550/arXiv.2502.14566}
 #'
 #' @examples
 #' set.seed(1)
@@ -803,12 +804,13 @@ hdr_ratios <- function(density_estimator, fitted, analysis, targets) {
 #'   wave rather than any one of them.
 #'
 #' @references
-#' Bao Y, Schomaker M (2025). Feasible Dose-Response Curves for Continuous
-#' Treatments Under Positivity Violations.
+#' Bao H, Schomaker M (2025). Feasible Dose-Response Curves for Continuous
+#' Treatments Under Positivity Violations. arXiv:2502.14566.
+#' \doi{10.48550/arXiv.2502.14566}
 #'
 #' Chatton A, Schomaker M, Luque-Fernandez MA, Platt RW, Schnitzer ME (2025).
 #' Is checking for sequential positivity violations getting you down? Try
-#' sPoRT!
+#' sPoRT! *Epidemiology*, 36(6):751-759. \doi{10.1097/EDE.0000000000001902}
 #'
 #' @examples
 #' set.seed(1)

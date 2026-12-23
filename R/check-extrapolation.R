@@ -49,9 +49,9 @@ extrapolation_result <- new_class(
 #' every distance on that axis.
 #'
 #' The geometric variability is one half the mean of the full Gower distance
-#' matrix, the Cuadras-Arenas quantity used by the WhatIf software. It sets the
-#' reference radius: an observation is counted as nearby-supported when an
-#' opposite-group unit lies within `nearby` geometric variabilities. Three
+#' matrix, the quantity the WhatIf software uses. It sets the reference radius:
+#' an observation is counted as nearby-supported when an opposite-group unit
+#' lies within `nearby` geometric variabilities. Three
 #' per-unit statistics are reported: `gower_min` (distance to the nearest
 #' opposite-group unit), `gower_mean` (mean distance to the opposite group), and
 #' `frac_nearby` (the fraction of the opposite group within `nearby` geometric

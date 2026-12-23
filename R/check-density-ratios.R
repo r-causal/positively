@@ -87,7 +87,7 @@ density_ratios_result <- new_class(
 #' treatment laws. A row censored at or before a time point, or no longer at
 #' risk there, carries a ratio of exactly zero at that time point. In an
 #' analysis with censoring, `prop_zero` therefore counts the censored rows
-#' rather than signalling a violation, and the per-time mean at a later time
+#' rather than signaling a violation, and the per-time mean at a later time
 #' point falls below one, roughly to the share of rows still uncensored as that
 #' time point begins.
 #' For a static intervention, a row whose observed treatment departs from the
@@ -127,8 +127,9 @@ density_ratios_result <- new_class(
 #' *Statistical Methods in Medical Research*, 21(1):31-54.
 #' \doi{10.1177/0962280210386207}
 #'
-#' Ring C, Schomaker M (2026). A Diagnostic to Find and Help Combat Stochastic
-#' Positivity Issues, with a Focus on Continuous Treatments.
+#' Ring K, Schomaker M (2026). A Diagnostic to Find and Help Combat Stochastic
+#' Positivity Issues, with a Focus on Continuous Treatments. *Journal of Causal
+#' Inference*, 14(1):20250007. \doi{10.1515/jci-2025-0007}
 #'
 #' @examples
 #' # Point treatment: a numeric vector of density ratios.

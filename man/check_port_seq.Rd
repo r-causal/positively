@@ -158,7 +158,7 @@ just as the exposure trees flag a subgroup nearly certain to be treated; the
 lower tail
 flags a subgroup nearly certain to remain uncensored, the never-censored
 subgroups on which the counterfactual under no censoring rests (Chatton et
-al. 2025, page 11). Because real censoring is light in most subgroups, the
+al. 2025). Because real censoring is light in most subgroups, the
 lower tail usually accounts for most of the low-support censoring rows. The
 censoring tree at time \eqn{t} runs on the subjects uncensored through the
 previous time point, the never-censored risk set, which is the full uncensored
@@ -178,8 +178,8 @@ appears only when \code{.censoring} is supplied.
 Supplying \code{.censoring} also restricts the exposure risk sets. At time \eqn{t}
 the exposure risk set becomes the regime followers who are also uncensored
 through time \eqn{t - 1}, since a subject censored earlier has no observed
-exposure at time \eqn{t} and cannot follow the regime (Chatton et al. 2025,
-Figure 2). The exposure risk sets therefore shrink faster than under the
+exposure at time \eqn{t} and cannot follow the regime (Chatton et al.
+2025). The exposure risk sets therefore shrink faster than under the
 follower restriction alone, and the per-time thresholds in \verb{@beta} grow
 accordingly. A censored subject that carries an \code{NA} exposure after it leaves
 the study falls outside the restricted exposure risk sets, so its missing
@@ -213,9 +213,10 @@ check_port_seq(df, c(a1, a2), list(c1), .censoring = c(cens1, cens2))
 \references{
 Danelian G, Foucher Y, Léger M, Le Borgne F, Chatton A (2023). Identification
 of in-sample positivity violations using regression trees: the PoRT
-algorithm. \doi{10.1515/jci-2022-0032}
+algorithm. \emph{Journal of Causal Inference}, 11(1):20220032.
+\doi{10.1515/jci-2022-0032}
 
 Chatton A, Schomaker M, Luque-Fernandez MA, Platt RW, Schnitzer ME (2025).
 Is checking for sequential positivity violations getting you down? Try
-sPoRT!
+sPoRT! \emph{Epidemiology}, 36(6):751-759. \doi{10.1097/EDE.0000000000001902}
 }

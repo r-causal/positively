@@ -102,6 +102,7 @@ estimator
 
 }
 \references{
-Bao Y, Schomaker M (2025). Feasible Dose-Response Curves for Continuous
-Treatments Under Positivity Violations.
+Bao H, Schomaker M (2025). Feasible Dose-Response Curves for Continuous
+Treatments Under Positivity Violations. arXiv:2502.14566.
+\doi{10.48550/arXiv.2502.14566}
 }

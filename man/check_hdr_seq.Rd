@@ -123,10 +123,11 @@ result
 
 }
 \references{
-Bao Y, Schomaker M (2025). Feasible Dose-Response Curves for Continuous
-Treatments Under Positivity Violations.
+Bao H, Schomaker M (2025). Feasible Dose-Response Curves for Continuous
+Treatments Under Positivity Violations. arXiv:2502.14566.
+\doi{10.48550/arXiv.2502.14566}
 
 Chatton A, Schomaker M, Luque-Fernandez MA, Platt RW, Schnitzer ME (2025).
 Is checking for sequential positivity violations getting you down? Try
-sPoRT!
+sPoRT! \emph{Epidemiology}, 36(6):751-759. \doi{10.1097/EDE.0000000000001902}
 }

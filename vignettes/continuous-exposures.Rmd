@@ -354,11 +354,14 @@ region non-overlap together, with the defaults used above.
 
 ## References
 
-Bao Y, Schomaker M (2025). Feasible Dose-Response Curves for Continuous Treatments
-Under Positivity Violations.
+Bao H, Schomaker M (2025). Feasible Dose-Response Curves for Continuous Treatments
+Under Positivity Violations. arXiv:2502.14566.
+[doi:10.48550/arXiv.2502.14566](https://doi.org/10.48550/arXiv.2502.14566)
 
 Moodie EEM, Schulz J (2025). A Simple Diagnostic for the Positivity Assumption for
-Continuous Exposures. *Statistics in Medicine*, 44:e70194.
+Continuous Exposures. *Statistics in Medicine*, 44(15-17):e70194.
 
-Ring C, Schomaker M (2026). A Diagnostic to Find and Help Combat Stochastic
-Positivity Issues, with a Focus on Continuous Treatments.
+Ring K, Schomaker M (2026). A Diagnostic to Find and Help Combat Stochastic
+Positivity Issues, with a Focus on Continuous Treatments. *Journal of Causal
+Inference*, 14(1):20250007.
+[doi:10.1515/jci-2025-0007](https://doi.org/10.1515/jci-2025-0007)

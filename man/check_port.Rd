@@ -97,16 +97,16 @@ treated as a level. Covariates enter the trees unchanged: \code{rpart} splits
 numeric covariates at data-driven thresholds and groups factor levels, so no
 covariate categorization is performed here.
 
-The regression trees follow the control values quoted by Danelian et al.
-(section 2.5): a minimum of 20 observations to attempt a split, at least six
-observations in a leaf, a maximum depth of 30, and no cost-complexity pruning
-(\code{cp = 0}), so that the largest number of divisions is retained. The paper
+The regression trees follow the control values quoted by Danelian et al.: a
+minimum of 20 observations to attempt a split, at least six observations in a
+leaf, a maximum depth of 30, and no cost-complexity pruning (\code{cp = 0}), so
+that the largest number of divisions is retained. The paper
 states a minimum leaf size of six; \code{rpart}'s own default of
 \code{round(minsplit / 3)} is seven, so the value is pinned to six to match the
 paper. This affects only the smallest leaves and is immaterial at realistic
 sample sizes, where the \code{alpha} size gate dominates.
 
-The reading rule (Danelian et al., section 2.3) marks a node as low support
+The reading rule of Danelian et al. marks a node as low support
 when its exposure prevalence is extreme, at or below \code{beta} or at or above
 \code{1 - beta}, and its size is at least \code{alpha} of the sample. The thresholds are
 inclusive, as in the authors' reference implementation, so at the default
@@ -116,7 +116,7 @@ subgroup that isolates the violation. Because the rule is deterministic given
 a tree, only the tree carries stochasticity.
 
 The combination search controls how many covariates may jointly define a
-subgroup (Danelian et al., section 2.4). Step one grows one tree per single
+subgroup, as in Danelian et al. Step one grows one tree per single
 covariate; covariates that produce a low-support subgroup are removed, and
 step \code{k} grows one tree per \code{k}-covariate combination of the remaining
 covariates, up to \code{gamma}. Raising \code{gamma} uncovers joint violations that no
@@ -145,9 +145,10 @@ result
 \references{
 Danelian G, Foucher Y, Léger M, Le Borgne F, Chatton A (2023). Identification
 of in-sample positivity violations using regression trees: the PoRT
-algorithm. \doi{10.1515/jci-2022-0032}
+algorithm. \emph{Journal of Causal Inference}, 11(1):20220032.
+\doi{10.1515/jci-2022-0032}
 
 Chatton A, Schomaker M, Luque-Fernandez MA, Platt RW, Schnitzer ME (2025).
 Is checking for sequential positivity violations getting you down? Try
-sPoRT!
+sPoRT! \emph{Epidemiology}, 36(6):751-759. \doi{10.1097/EDE.0000000000001902}
 }

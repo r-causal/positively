@@ -331,8 +331,10 @@ tidy(cens) |>
 
 Chatton A, Schomaker M, Luque-Fernandez MA, Platt RW, Schnitzer ME (2025). Is
 checking for sequential positivity violations getting you down? Try sPoRT!
+*Epidemiology*, 36(6):751-759.
+[doi:10.1097/EDE.0000000000001902](https://doi.org/10.1097/EDE.0000000000001902)
 
 Danelian G, Foucher Y, Léger M, Le Borgne F, Chatton A (2023). Identification of
 in-sample positivity violations using regression trees: the PoRT algorithm.
-</content>
-</invoke>
+*Journal of Causal Inference*, 11(1):20220032.
+[doi:10.1515/jci-2022-0032](https://doi.org/10.1515/jci-2022-0032)

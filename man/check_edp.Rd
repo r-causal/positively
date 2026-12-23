@@ -206,6 +206,7 @@ tidy(shifted)
 
 }
 \references{
-Ring C, Schomaker M (2026). A Diagnostic to Find and Help Combat Stochastic
-Positivity Issues, with a Focus on Continuous Treatments.
+Ring K, Schomaker M (2026). A Diagnostic to Find and Help Combat Stochastic
+Positivity Issues, with a Focus on Continuous Treatments. \emph{Journal of Causal
+Inference}, 14(1):20250007. \doi{10.1515/jci-2025-0007}
 }

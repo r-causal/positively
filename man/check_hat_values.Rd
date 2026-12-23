@@ -150,6 +150,6 @@ result
 }
 \references{
 Moodie EEM, Schulz J (2025). A Simple Diagnostic for the Positivity
-Assumption for Continuous Exposures. \emph{Statistics in Medicine}, 44:e70194.
+Assumption for Continuous Exposures. \emph{Statistics in Medicine}, 44(15-17):e70194.
 \doi{10.1002/sim.70194}
 }

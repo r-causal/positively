@@ -87,9 +87,9 @@ denominator is the sample range, a single extreme covariate value rescales
 every distance on that axis.
 
 The geometric variability is one half the mean of the full Gower distance
-matrix, the Cuadras-Arenas quantity used by the WhatIf software. It sets the
-reference radius: an observation is counted as nearby-supported when an
-opposite-group unit lies within \code{nearby} geometric variabilities. Three
+matrix, the quantity the WhatIf software uses. It sets the reference radius:
+an observation is counted as nearby-supported when an opposite-group unit
+lies within \code{nearby} geometric variabilities. Three
 per-unit statistics are reported: \code{gower_min} (distance to the nearest
 opposite-group unit), \code{gower_mean} (mean distance to the opposite group), and
 \code{frac_nearby} (the fraction of the opposite group within \code{nearby} geometric

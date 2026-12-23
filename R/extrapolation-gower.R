@@ -61,9 +61,9 @@ gower_total_distance <- function(covariates) {
 #' Geometric variability from the total Gower distance
 #'
 #' The geometric variability is one half the mean of the full Gower distance
-#' matrix, the Cuadras-Arenas quantity used by the WhatIf diagnostics of King and
-#' Zeng (2006). It sets the reference radius: an observation counts as supported
-#' when an opposite-group unit lies within `nearby` geometric variabilities.
+#' matrix, the quantity the WhatIf diagnostics of King and Zeng (2006) use. It
+#' sets the reference radius: an observation counts as supported when an
+#' opposite-group unit lies within `nearby` geometric variabilities.
 #'
 #' @param total The total Gower distance over all ordered pairs.
 #' @param n The number of observations.

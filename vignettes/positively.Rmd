@@ -383,10 +383,13 @@ The other vignettes go deeper into each area:
 
 Danelian G, Foucher Y, Léger M, Le Borgne F, Chatton A (2023). Identification of
 in-sample positivity violations using regression trees: the PoRT algorithm.
+*Journal of Causal Inference*, 11(1):20220032.
+[doi:10.1515/jci-2022-0032](https://doi.org/10.1515/jci-2022-0032)
 
 King G, Zeng L (2006). The Dangers of Extreme Counterfactuals. *Political
 Analysis*, 14(2):131-159.
 
-Ring C, Schomaker M (2026). A Diagnostic to Find and Help Combat Stochastic
-Positivity Issues, with a Focus on Continuous Treatments.
-</content>
+Ring K, Schomaker M (2026). A Diagnostic to Find and Help Combat Stochastic
+Positivity Issues, with a Focus on Continuous Treatments. *Journal of Causal
+Inference*, 14(1):20250007.
+[doi:10.1515/jci-2025-0007](https://doi.org/10.1515/jci-2025-0007)

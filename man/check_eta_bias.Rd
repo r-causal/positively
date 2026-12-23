@@ -218,9 +218,8 @@ component of bias that stems from positivity violations, weight truncation,
 and finite-sample sparsity.
 }
 \details{
-The diagnostic (the paper's Section 4.1) treats the fitted data-generating
-mechanism as a known truth and asks how a candidate estimator behaves under
-it. The algorithm has three steps: fit the treatment and outcome mechanisms,
+The diagnostic treats the fitted data-generating mechanism as a known truth
+and asks how a candidate estimator behaves under it. The algorithm has three steps: fit the treatment and outcome mechanisms,
 declare the fitted mechanism the truth, then resample from it and refit. The
 exposure type changes what each step does, and nothing about the order they
 come in.
