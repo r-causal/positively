@@ -561,6 +561,7 @@ test_that("check_eta_bias() handles non-syntactic exposure and outcome names", {
 })
 
 test_that("covariate names holding a backtick reach the model formulas intact", {
+  skip_on_cran()
   local_quiet()
   withr::local_seed(1)
   n <- 200
@@ -644,6 +645,7 @@ test_that("check_eta_bias() runs with a constant covariate", {
 })
 
 test_that("the matrix and formula paths agree tightly on an aliased design", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_violation(n = 300, seed = 1)
   data$x3 <- 1
@@ -701,6 +703,7 @@ test_that("check_eta_bias() accepts a factor covariate and returns finite estima
 })
 
 test_that("the truncation sweep runs with a factor covariate present", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_factor(seed = 1)
   grid <- c(0, 0.05, 0.1)
@@ -1777,6 +1780,7 @@ test_that("ETA bias autoplot views render as expected", {
     "ETA bias bootstrap distribution",
     "ETA bias truncation sweep"
   )
+  skip_on_cran()
   data <- sim_eta_violation(n = 500, seed = 1)
   single <- fit_eta(data, "ipw", n_boot = 100)
   swept <- fit_eta(
@@ -1797,6 +1801,7 @@ test_that("ETA bias autoplot views render as expected", {
 })
 
 test_that("plot() draws the view and returns the result invisibly", {
+  skip_on_cran()
   local_quiet()
   local_null_device()
   data <- sim_eta_violation(n = 500, seed = 1)
@@ -3589,6 +3594,7 @@ standard_observed <- function(n = 50, slope = 0.8) {
 }
 
 test_that("a jump just inside a panel edge is located", {
+  skip_on_cran()
   observed <- standard_observed()
   truth_at <- function(threshold) {
     formula <- stats::as.formula(sprintf("~ I(a > %.17g)", threshold))
@@ -3770,6 +3776,7 @@ test_that("a term that raises a warning with no message is reported", {
 })
 
 test_that("the G-computation domain warning names where the restriction comes from", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_lognormal(n = 500)
   run <- function(...) {
@@ -3881,6 +3888,7 @@ test_that("a run can raise the domain and the draw warnings together", {
 })
 
 test_that("a global na.action leaves the continuous run unchanged", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_lognormal(n = 500)
   run <- function() {
@@ -4098,6 +4106,7 @@ test_that("an outcome formula infinite at an observed exposure is a classed erro
 })
 
 test_that("a discrete draw that leaves a level empty is dropped by every estimator", {
+  skip_on_cran()
   local_quiet()
   skip_if_not_installed("nnet")
   data <- sim_eta_rare_exposure_level()
@@ -4349,6 +4358,7 @@ test_that("the treatment model never reads the outcome", {
 })
 
 test_that("an exposure formula with a dot reads the covariates past two levels", {
+  skip_on_cran()
   local_quiet()
   skip_if_not_installed("nnet")
   data <- sim_eta_categorical(n = 300)
@@ -4554,6 +4564,7 @@ test_that("a span says how many levels have no estimate", {
 })
 
 test_that("a dotted formula expands the way a model would expand it", {
+  skip_on_cran()
   local_quiet()
   skip_if_not_installed("nnet")
   data <- sim_eta_categorical(n = 300)
@@ -4801,6 +4812,7 @@ sim_eta_character_columns <- function(n = 300, seed = 1) {
 }
 
 test_that("a formula reads a character exposure or covariate as a factor", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_character_columns()
   factored <- data
@@ -5726,6 +5738,7 @@ test_that("the infinite weight variance note is stable", {
 })
 
 test_that("the default continuous fixture has weights of finite variance", {
+  skip_on_cran()
   withr::local_options(positively.quiet = FALSE)
   data <- sim_eta_continuous(n = 600, seed = 1)
   ps <- stats::lm(a ~ x1 + x2, data = data)
@@ -5920,6 +5933,7 @@ test_that("each categorical bootstrap facet marks its own term's truth", {
 })
 
 test_that("the categorical sweep view draws one line per term", {
+  skip_on_cran()
   local_quiet()
   skip_if_not_installed("nnet")
   data <- sim_eta_categorical(n = 200, seed = 1)
@@ -6013,6 +6027,7 @@ test_that("the continuous sweep reads its axis from the truncation grid", {
 })
 
 test_that("the continuous bootstrap view holds one facet per level", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_continuous(n = 200, seed = 1)
   res <- fit_eta(
@@ -6198,6 +6213,7 @@ test_that("predictions at resampled rows keep the observed fit's basis", {
 })
 
 test_that("a data-dependent basis of a continuous exposure is supported", {
+  skip_on_cran()
   local_quiet()
   data <- sim_eta_continuous(n = 300, conditional_sd = 1.5, seed = 3)
   data$y <- data$y + 0.5 * data$a^2

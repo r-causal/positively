@@ -185,6 +185,7 @@ test_that("check_port_seq() carries one rpart tree per time point", {
 })
 
 test_that("a length-one covariate list recycles across time points", {
+  skip_on_cran()
   local_quiet()
   data <- sim_port_seq(n = 1000, seed = 1)
   recycled <- check_port_seq(data, c(a1, a2, a3), list(c1))
@@ -417,6 +418,7 @@ risk_set_sizes <- function(res) {
 }
 
 test_that("the detected type flips with the wave count on one dose column", {
+  skip_on_cran()
   local_quiet()
   data <- dgp_longitudinal_dose()
 
@@ -501,6 +503,7 @@ test_that("a declared continuous type bins a dose the pooled reading misreads", 
 })
 
 test_that("explicit breaks bin a declared continuous sequential dose", {
+  skip_on_cran()
   local_quiet()
   data <- dgp_longitudinal_dose()
   res <- check_port_seq(
@@ -748,6 +751,8 @@ test_that("autoplot() returns a ggplot faceted over time", {
 })
 
 test_that("sPoRT autoplot renders faceted over time", {
+  announce_doppelganger("sPoRT subgroups faceted by time")
+  skip_on_cran()
   local_quiet()
   data <- sim_port_seq(n = 1000, seed = 1)
   res <- check_port_seq(data, c(a1, a2, a3), list(c1))
@@ -778,6 +783,7 @@ test_that("each facet shows its own resolved beta reference lines", {
 })
 
 test_that("low_support_only keeps a facet for a time point it empties", {
+  skip_on_cran()
   local_quiet()
   data <- sim_port_seq(n = 1000, seed = 1)
   res <- check_port_seq(data, c(a1, a2, a3), list(c1))
@@ -835,6 +841,7 @@ test_that("the censoring run stores resolved per-time censoring thresholds", {
 })
 
 test_that("autoplot on a censoring run facets by type", {
+  skip_on_cran()
   local_quiet()
   data <- dgp_longitudinal_binary_censoring()
   res <- check_port_seq(
@@ -853,6 +860,7 @@ test_that("autoplot on a censoring run facets by type", {
 })
 
 test_that("censoring panels draw their own resolved reference lines", {
+  skip_on_cran()
   local_quiet()
   data <- dgp_longitudinal_binary_censoring()
   res <- check_port_seq(
@@ -884,6 +892,8 @@ test_that("censoring panels draw their own resolved reference lines", {
 })
 
 test_that("sPoRT censoring autoplot renders by type", {
+  announce_doppelganger("sPoRT censoring subgroups by type")
+  skip_on_cran()
   local_quiet()
   data <- dgp_longitudinal_binary_censoring()
   res <- check_port_seq(
@@ -900,6 +910,7 @@ test_that("sPoRT censoring autoplot renders by type", {
 })
 
 test_that("the censoring run carries a family-neutral prevalence axis label", {
+  skip_on_cran()
   local_quiet()
   data <- dgp_longitudinal_binary_censoring()
 
@@ -930,6 +941,7 @@ test_that("the censoring run carries a family-neutral prevalence axis label", {
 })
 
 test_that("low_support_only keeps both type facets on a censoring run", {
+  skip_on_cran()
   local_quiet()
   data <- dgp_longitudinal_binary_censoring()
   res <- check_port_seq(
@@ -1470,6 +1482,7 @@ test_that("non-syntactic names give the results of syntactic ones", {
 # ---- Snapshots ------------------------------------------------------------
 
 test_that("the sequential print method is stable", {
+  skip_on_cran()
   local_quiet()
   data <- sim_port_seq(n = 1000, seed = 1)
   res <- check_port_seq(data, c(a1, a2, a3), list(c1), beta = "gruber")
@@ -1477,6 +1490,7 @@ test_that("the sequential print method is stable", {
 })
 
 test_that("the sequential print is stable on the binary longitudinal fixture", {
+  skip_on_cran()
   local_quiet()
   data <- dgp_longitudinal_binary()
   res <- check_port_seq(data, c(a1, a2, a3), list(l0, l1, l2), cp = 0.01)
@@ -1484,6 +1498,7 @@ test_that("the sequential print is stable on the binary longitudinal fixture", {
 })
 
 test_that("the sequential print reports censoring subgroups distinctly", {
+  skip_on_cran()
   local_quiet()
   data <- dgp_longitudinal_binary_censoring()
   res <- check_port_seq(
@@ -1752,6 +1767,7 @@ port_seq_display_result <- function() {
 }
 
 test_that("a sequential run prints under its label, not its class name", {
+  skip_on_cran()
   local_quiet()
   res <- port_seq_display_result()
   label <- expect_readable_label(res)
@@ -1778,6 +1794,7 @@ test_that("diagnostic_headline() reads the waves a sequential run covers", {
 })
 
 test_that("the sequential label and headline are stable", {
+  skip_on_cran()
   local_quiet()
   res <- port_seq_display_result()
   expect_snapshot({
@@ -1809,6 +1826,7 @@ test_that("diagnostic_headline() states the censoring cut apart from the exposur
 })
 
 test_that("the censoring label and headline are stable", {
+  skip_on_cran()
   local_quiet()
   res <- check_port_seq(
     dgp_longitudinal_binary_censoring(n = 800, seed = 7),

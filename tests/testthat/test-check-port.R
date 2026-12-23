@@ -668,6 +668,7 @@ test_that("flag counts are non-increasing across an increasing alpha grid", {
 # ---- beta bound -----------------------------------------------------------
 
 test_that("a near-beta subgroup reliably has low support at the looser beta", {
+  skip_on_cran()
   local_quiet()
   # Prevalence 0.051 straddles beta = 0.05, so it reads as low support at
   # beta = 0.10 but only a coin flip at 0.05. Assert the reliable side.
@@ -1125,6 +1126,7 @@ test_that("check_port() rejects a dot that is not an rpart.control option", {
 })
 
 test_that("correlated covariates surface a low-support subgroup per near-copy", {
+  skip_on_cran()
   local_quiet()
   withr::local_seed(1)
   n <- 3000
@@ -1273,6 +1275,7 @@ sim_port_large_valued <- function(n = 1000, seed = 1) {
 }
 
 test_that("each description selects exactly the rows it reports", {
+  skip_on_cran()
   local_quiet()
   # Several seeds, since whether four digits suffice depends on how close the
   # nearest observations sit to each split point.

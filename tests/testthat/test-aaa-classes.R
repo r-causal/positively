@@ -525,6 +525,7 @@ test_that("a section with a finding to report leads", {
 })
 
 test_that("the requested order does not decide which section leads", {
+  skip_on_cran()
   local_quiet()
   container <- one_low_support_container()
   reversed <- reorder_checks(container, rev(names(container)))
@@ -605,6 +606,7 @@ test_that("a section whose finding is a single statistic leads", {
 })
 
 test_that("no report line runs past the console width", {
+  skip_on_cran()
   local_quiet()
 
   # Every line the report emits is wrapped to the width it is rendered at,
@@ -660,6 +662,7 @@ test_that("the report closes by naming what to do next", {
 })
 
 test_that("the report is stable", {
+  skip_on_cran()
   local_quiet()
   skip_if_not_installed("lpSolve")
   container <- two_low_support_container()

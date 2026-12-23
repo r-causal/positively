@@ -1837,6 +1837,7 @@ test_that("the point print method is stable", {
 })
 
 test_that("the sequential print method is stable", {
+  skip_on_cran()
   local_quiet()
   data <- dgp_longitudinal(n = 300, seed = 5)
   res <- check_hdr_seq(
@@ -1897,6 +1898,7 @@ test_that("check_hdr() argument validation messages are stable", {
 })
 
 test_that("the flat-at-one non-overlap messages are stable", {
+  skip_on_cran()
   local_quiet()
   withr::local_options(warn = 0)
 

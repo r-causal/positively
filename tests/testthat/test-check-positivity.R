@@ -1391,6 +1391,7 @@ test_that("quiet mode suppresses the detection message", {
 # ---- Snapshots: container print and classed errors ------------------------
 
 test_that("the container print method is stable", {
+  skip_on_cran()
   local_quiet()
   skip_if_not_installed("lpSolve")
   data <- dgp_good_positivity(n = 200)
