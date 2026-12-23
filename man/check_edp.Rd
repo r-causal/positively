@@ -152,8 +152,10 @@ observation rather than against a single \eqn{a^*}. A run therefore holds one
 \eqn{n \times n} matrix of exposure-kernel values per function intervention,
 materialized before any summing and held for the duration of the run.
 
-The half-distances follow the paper's rule of thumb: \code{1 * sd} for each
-continuous covariate and \code{0.5 * sd} for a continuous exposure. These are marginal
+The default half-distances are \code{1 * sd} for each continuous covariate and
+\code{0.5 * sd} for a continuous exposure, the paper's rule of thumb for the data
+variant. The paper gives no half-distances for the estimator variant, so the
+package applies the same defaults there by its own choice. These are marginal
 scales, so a mid-support gap in a strongly multimodal exposure can be masked
 by an inflated standard deviation; supply \code{bw_exposure} or \code{bw_covariates}
 directly when a robust scale is preferable. As the half-distances grow without
@@ -173,10 +175,13 @@ covariates \eqn{(A, L)}; \code{edp_treatment} conditions on the treatment-model
 covariates \eqn{(L)} alone. Because the outcome measure carries the extra
 exposure dimension, \code{edp_outcome <= edp_treatment} whenever the two covariate
 sets are equal. The reported \code{ideal_weight} is \code{edp_treatment / edp_outcome},
-proportional to the inverse of the estimated treatment density at the
-intervention, so it grows where treatment support is thin. Where a target has
-no outcome-model support, \code{edp_outcome} is zero and \code{ideal_weight} is
-infinite, the honest value of one over an estimated density of zero.
+a construction of this package. The paper defines the ideal weight as the
+inverse of the treatment density at the intervention and notes only that a
+kernel can gauge it; the ratio here is proportional to the inverse of a
+kernel estimate of that density only when the two covariate sets and their
+half-distances coincide. Either way it grows where treatment support is thin.
+Where a target has no outcome-model support, \code{edp_outcome} is zero and
+\code{ideal_weight} is infinite.
 }
 \examples{
 set.seed(1)

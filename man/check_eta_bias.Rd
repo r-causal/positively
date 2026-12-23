@@ -338,8 +338,11 @@ simplex is one-dimensional there, so a lower bound on one level is an upper
 bound on the other and the rule is two-sided. Past two levels it raises every
 fitted probability below \eqn{g} up to \eqn{g} and renormalizes each row to
 sum to one, which is the matrix method of \code{\link[propensity:ps_trunc]{propensity::ps_trunc()}} under
-\code{method = "ps"}. A lower pin on every level already bounds every weight
-denominator, so no upper bound is applied and none is reported. A continuous
+\code{method = "ps"}. The renormalization lowers the pinned entries again, so they
+end below \eqn{g}: with \eqn{k} levels the realized floor is
+\eqn{g / (1 + (k - 1) g)}, which is 0.19 for \eqn{g = 0.3} and three levels.
+That floor bounds every weight denominator away from zero, so no upper bound
+is applied and none is reported. A continuous
 exposure divides by a density rather than by a probability, and \eqn{g} caps
 the stabilized weight \eqn{f_n(A) / f_n(A \mid W)} at its \eqn{1 - g}
 quantile, read once from the observed fit and held fixed across the bootstrap

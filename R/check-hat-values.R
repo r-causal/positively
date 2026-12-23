@@ -102,7 +102,10 @@ hat_values_result <- new_class(
 #'   space, so the hat values are the same either way.
 #' @param probs A numeric vector of exposure percentiles, each in `[0, 1]`, at
 #'   which candidate points are formed. Defaults to `seq(0.05, 0.95, by =
-#'   0.05)`.
+#'   0.05)`, which is this package's choice: the paper's Box 1 names no
+#'   percentiles. Because \eqn{\hat{\phi}} depends steeply on the grid, read
+#'   it against its null distribution rather than against values reported in
+#'   the paper.
 #' @param threshold The leverage cutoff multiplier. A candidate is flagged when
 #'   its hat value exceeds `threshold * p / n`. Defaults to `2`.
 #' @param null_reps The number of null replicates used to calibrate

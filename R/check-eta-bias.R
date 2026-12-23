@@ -165,8 +165,11 @@ eta_bias_result <- new_class(
 #' bound on the other and the rule is two-sided. Past two levels it raises every
 #' fitted probability below \eqn{g} up to \eqn{g} and renormalizes each row to
 #' sum to one, which is the matrix method of [propensity::ps_trunc()] under
-#' `method = "ps"`. A lower pin on every level already bounds every weight
-#' denominator, so no upper bound is applied and none is reported. A continuous
+#' `method = "ps"`. The renormalization lowers the pinned entries again, so they
+#' end below \eqn{g}: with \eqn{k} levels the realized floor is
+#' \eqn{g / (1 + (k - 1) g)}, which is 0.19 for \eqn{g = 0.3} and three levels.
+#' That floor bounds every weight denominator away from zero, so no upper bound
+#' is applied and none is reported. A continuous
 #' exposure divides by a density rather than by a probability, and \eqn{g} caps
 #' the stabilized weight \eqn{f_n(A) / f_n(A \mid W)} at its \eqn{1 - g}
 #' quantile, read once from the observed fit and held fixed across the bootstrap
@@ -2352,8 +2355,10 @@ eta_resolve_weight_caps <- function(weights, quantile_levels) {
 #' With more than two levels this mirrors the matrix method of
 #' [propensity::ps_trunc()] under `method = "ps"`: every entry below `lower` is
 #' raised to `lower`, each row is renormalized to sum to one, and no upper bound
-#' is applied or recorded. A lower pin on every level already bounds every weight
-#' denominator, which is the failure mode truncation exists for.
+#' is applied or recorded. The renormalization leaves the pinned entries at or
+#' above `lower / (1 + (K - 1) * lower)` rather than at `lower`, a floor that
+#' still bounds every weight denominator away from zero, which is the failure
+#' mode truncation exists for.
 #'
 #' Two levels differ because the simplex is one-dimensional there and the binary
 #' convention bounds both sides. Pinning the second column into `[lower, upper]`

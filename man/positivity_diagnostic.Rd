@@ -41,8 +41,11 @@ it to state its own statistics beside \code{n}, typed as they are computed.
 \code{statistic}, \code{value}, and \code{threshold}. Not every \code{\link[generics:glance]{generics::glance()}} column
 earns a row. \code{value} is numeric throughout, so the character and logical
 statistics stay behind in the wide output, as do the sample size, the
-resolved method parameters, and any column that another statistic reports as
-its threshold, which would otherwise be stated twice. A diagnostic may
+resolved method parameters, the settings that describe what was asked rather
+than what was found (the number of interventions \code{n_values}, the number of
+candidate points \code{n_candidates}, and the leverage model's parameter count
+\code{p}), and any column that another statistic reports as its threshold, which
+would otherwise be stated twice. A diagnostic may
 override \code{\link[=summary]{summary()}} to aggregate something else entirely:
 \code{\link[=check_extrapolation]{check_extrapolation()}} summarizes its per-unit results by exposure group
 instead.

@@ -76,10 +76,19 @@ respect to the observed law. The mean is therefore a specification check, not
 a violation detector: well-behaved weights alone do not guarantee positivity.
 The signal instead lives in the upper tail (the quantiles, the maximum, and
 the proportion of ratios above the thresholds) and in the Kish effective
-sample size, which collapses as a few large weights come to dominate. A mean
-visibly below one is itself informative: it marks a structural violation in
-which intervention probability mass leaks outside the observed support, so
-that some ratios are exactly zero.
+sample size, which collapses as a few large weights come to dominate. For
+ratios of the treatment laws alone, a mean visibly below one is itself
+informative: it can mark a structural violation in which intervention
+probability mass leaks outside the observed support, so that some ratios are
+exactly zero. Ratios from an \pkg{lmtp} fit also encode censoring, so that
+reading does not carry over to them; see below.
+
+The mean and the absolute \code{thresholds} are read on the scale of the supplied
+ratios, so they presume ratios with mean one. Weights from
+\code{\link[propensity:wt_ate]{propensity::wt_ate()}} for a binary exposure, for instance, have a mean near
+two, and a \link[propensity:psw]{propensity::psw} object is summarized on its own scale without
+rescaling. The effective sample size, its fraction, and \code{prop_zero} do not
+depend on the scale.
 
 For each time point the diagnostic reports the mean, the quantiles at \code{probs}
 (named \code{quantile_50}, \code{quantile_90}, and so on, with the \code{probs = 1} quantile
@@ -97,8 +106,22 @@ compounds multiplicatively, so the cumulative effective sample size can
 collapse even while each per-time fraction stays healthy. For a single-column
 matrix the cumulative summaries coincide with the per-time summaries. The
 default thresholds of 10 and 50 are conventional weight-magnitude heuristics
-rather
-than values sanctioned by either source paper.
+rather than values sanctioned by either source paper.
+
+An \pkg{lmtp} fit stores per-time ratios rather than their cumulative
+product, and those ratios carry the censoring process as well as the
+treatment laws. A row censored at or before a time point, or no longer at
+risk there, carries a ratio of exactly zero at that time point. In an
+analysis with censoring, \code{prop_zero} therefore counts the censored rows
+rather than signalling a violation, and the per-time mean at a later time
+point falls below one, roughly to the share of rows still uncensored as that
+time point begins.
+For a static intervention, a row whose observed treatment departs from the
+intervention carries a ratio near \code{3e-9} rather than zero, so \code{prop_zero}
+does not count those rows. \pkg{lmtp} also trims the stored ratios at their
+0.999 quantile by default (the \code{.trim} setting of \code{lmtp::lmtp_control()}),
+so \code{max} and the upper quantiles describe the trimmed ratios rather than the
+estimated ones.
 }
 \examples{
 # Point treatment: a numeric vector of density ratios.

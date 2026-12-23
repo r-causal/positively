@@ -69,8 +69,10 @@ edp_result <- new_class(
 #' \eqn{n \times n} matrix of exposure-kernel values per function intervention,
 #' materialized before any summing and held for the duration of the run.
 #'
-#' The half-distances follow the paper's rule of thumb: `1 * sd` for each
-#' continuous covariate and `0.5 * sd` for a continuous exposure. These are marginal
+#' The default half-distances are `1 * sd` for each continuous covariate and
+#' `0.5 * sd` for a continuous exposure, the paper's rule of thumb for the data
+#' variant. The paper gives no half-distances for the estimator variant, so the
+#' package applies the same defaults there by its own choice. These are marginal
 #' scales, so a mid-support gap in a strongly multimodal exposure can be masked
 #' by an inflated standard deviation; supply `bw_exposure` or `bw_covariates`
 #' directly when a robust scale is preferable. As the half-distances grow without
@@ -90,10 +92,13 @@ edp_result <- new_class(
 #' covariates \eqn{(L)} alone. Because the outcome measure carries the extra
 #' exposure dimension, `edp_outcome <= edp_treatment` whenever the two covariate
 #' sets are equal. The reported `ideal_weight` is `edp_treatment / edp_outcome`,
-#' proportional to the inverse of the estimated treatment density at the
-#' intervention, so it grows where treatment support is thin. Where a target has
-#' no outcome-model support, `edp_outcome` is zero and `ideal_weight` is
-#' infinite, the honest value of one over an estimated density of zero.
+#' a construction of this package. The paper defines the ideal weight as the
+#' inverse of the treatment density at the intervention and notes only that a
+#' kernel can gauge it; the ratio here is proportional to the inverse of a
+#' kernel estimate of that density only when the two covariate sets and their
+#' half-distances coincide. Either way it grows where treatment support is thin.
+#' Where a target has no outcome-model support, `edp_outcome` is zero and
+#' `ideal_weight` is infinite.
 #'
 #' @param .data A data frame.
 #' @param .exposure The exposure column, selected with data-masking.

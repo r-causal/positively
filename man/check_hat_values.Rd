@@ -33,7 +33,10 @@ polynomial contrasts when it is ordered. The two encodings span the same
 space, so the hat values are the same either way.}
 
 \item{probs}{A numeric vector of exposure percentiles, each in \verb{[0, 1]}, at
-which candidate points are formed. Defaults to \code{seq(0.05, 0.95, by = 0.05)}.}
+which candidate points are formed. Defaults to \code{seq(0.05, 0.95, by = 0.05)}, which is this package's choice: the paper's Box 1 names no
+percentiles. Because \eqn{\hat{\phi}} depends steeply on the grid, read
+it against its null distribution rather than against values reported in
+the paper.}
 
 \item{threshold}{The leverage cutoff multiplier. A candidate is flagged when
 its hat value exceeds \code{threshold * p / n}. Defaults to \code{2}.}

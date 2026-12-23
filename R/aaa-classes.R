@@ -23,8 +23,11 @@
 #' `statistic`, `value`, and `threshold`. Not every [generics::glance()] column
 #' earns a row. `value` is numeric throughout, so the character and logical
 #' statistics stay behind in the wide output, as do the sample size, the
-#' resolved method parameters, and any column that another statistic reports as
-#' its threshold, which would otherwise be stated twice. A diagnostic may
+#' resolved method parameters, the settings that describe what was asked rather
+#' than what was found (the number of interventions `n_values`, the number of
+#' candidate points `n_candidates`, and the leverage model's parameter count
+#' `p`), and any column that another statistic reports as its threshold, which
+#' would otherwise be stated twice. A diagnostic may
 #' override [summary()] to aggregate something else entirely:
 #' [check_extrapolation()] summarizes its per-unit results by exposure group
 #' instead.
@@ -220,7 +223,10 @@ method(glance, positivity_diagnostic) <- function(x, ...) {
 # The glance() columns that get no summary() row. `n` is sample-size metadata,
 # which a container states once rather than once per child. alpha through n_boot
 # are settings the caller chose rather than findings the run produced, and
-# n_boot_used is how much of one of those settings the run could use.
+# n_boot_used is how much of one of those settings the run could use. n_values
+# and n_candidates count the interventions or candidate points the caller asked
+# for, and p is the parameter count of the leverage model, so each describes the
+# question rather than the answer.
 # null_quantile and geometric_variability are neither: each is derived from the
 # data, and each is dropped because another statistic already reports it as its
 # threshold, so a row of its own would state the same number twice. The list is
@@ -236,6 +242,9 @@ non_statistic_columns <- function() {
     "mass",
     "n_boot",
     "n_boot_used",
+    "n_values",
+    "n_candidates",
+    "p",
     "null_quantile",
     "geometric_variability"
   )
