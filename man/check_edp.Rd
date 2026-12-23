@@ -78,8 +78,8 @@ available; categorical dimensions always use the match kernel.}
 uses \code{0.5 * sd(exposure)}. A half-distance of \code{0} counts exact matches.}
 
 \item{bw_covariates}{The continuous-covariate half-distance, applied to every
-numeric covariate with more than two distinct values. \code{NULL} (the default)
-uses \code{1 * sd} per covariate.}
+numeric covariate except one with exactly two distinct values. \code{NULL} (the
+default) uses \code{1 * sd} per covariate.}
 
 \item{categorical_similarity}{The kernel value in \verb{[0, 1]} for non-matching
 categories, shared by categorical exposures and categorical covariates
@@ -128,8 +128,9 @@ n}. A continuous dimension with half-distance \eqn{h} contributes
 \eqn{0.5^{(\delta / h)^2}}, which equals \code{1} at \eqn{\delta = 0} and exactly
 \code{0.5} at \eqn{|\delta| = h}; this is a reparameterized Gaussian kernel. A
 categorical dimension contributes \code{1} on a match and \code{categorical_similarity}
-otherwise. Continuous exposures and numeric covariates with more than two
-distinct values are continuous dimensions. Binary and categorical exposures
+otherwise. Continuous exposures are continuous dimensions, and so is every
+numeric covariate except one with exactly two distinct values; a constant
+numeric covariate matches every pair either way. Binary and categorical exposures
 are categorical dimensions, as are factor, character, and logical covariates
 and numeric covariates with exactly two distinct values. Following Ring and
 Schomaker, who use the match kernel for binary variables, a 0/1 indicator is

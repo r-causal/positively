@@ -45,8 +45,9 @@ edp_result <- new_class(
 #' \eqn{0.5^{(\delta / h)^2}}, which equals `1` at \eqn{\delta = 0} and exactly
 #' `0.5` at \eqn{|\delta| = h}; this is a reparameterized Gaussian kernel. A
 #' categorical dimension contributes `1` on a match and `categorical_similarity`
-#' otherwise. Continuous exposures and numeric covariates with more than two
-#' distinct values are continuous dimensions. Binary and categorical exposures
+#' otherwise. Continuous exposures are continuous dimensions, and so is every
+#' numeric covariate except one with exactly two distinct values; a constant
+#' numeric covariate matches every pair either way. Binary and categorical exposures
 #' are categorical dimensions, as are factor, character, and logical covariates
 #' and numeric covariates with exactly two distinct values. Following Ring and
 #' Schomaker, who use the match kernel for binary variables, a 0/1 indicator is
@@ -143,8 +144,8 @@ edp_result <- new_class(
 #' @param bw_exposure The continuous-exposure half-distance. `NULL` (the default)
 #'   uses `0.5 * sd(exposure)`. A half-distance of `0` counts exact matches.
 #' @param bw_covariates The continuous-covariate half-distance, applied to every
-#'   numeric covariate with more than two distinct values. `NULL` (the default)
-#'   uses `1 * sd` per covariate.
+#'   numeric covariate except one with exactly two distinct values. `NULL` (the
+#'   default) uses `1 * sd` per covariate.
 #' @param categorical_similarity The kernel value in `[0, 1]` for non-matching
 #'   categories, shared by categorical exposures and categorical covariates
 #'   covariates. Defaults to `0`. A positive value masks categorical violations.
@@ -896,7 +897,7 @@ warn_unused_bandwidths <- function(
     warn(
       c(
         "{.arg bw_covariates} was supplied but no covariate is continuous.",
-        i = "The half-distance applies only to numeric covariates with more than two distinct values."
+        i = "The half-distance applies to every numeric covariate except one with exactly two distinct values."
       ),
       warning_class = "positively_unused_arg_warning",
       call = call
