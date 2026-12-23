@@ -4172,6 +4172,24 @@ test_that("the infinite weight variance note is stable", {
   )
 })
 
+test_that("the default continuous fixture has weights of finite variance", {
+  withr::local_options(positively.quiet = FALSE)
+  data <- sim_eta_continuous(n = 600, seed = 1)
+  ps <- stats::lm(a ~ x1 + x2, data = data)
+  marginal_variance <- mean((data$a - mean(data$a))^2)
+  conditional_variance <- mean(stats::residuals(ps)^2)
+  expect_lt(marginal_variance, 2 * conditional_variance)
+
+  # Inside that region the uncapped weighting estimator carries no note, and its
+  # bias is the small finite-sample bias of a weighting estimator rather than
+  # the large one a heavy-tailed weight leaves at a few hundred draws.
+  expect_no_message(
+    ipw <- fit_eta(data, "ipw", exposure_type = "continuous", n_boot = 200),
+    message = "no finite variance"
+  )
+  expect_lt(abs(bias_of(ipw)), 0.05)
+})
+
 test_that("a wide treatment mechanism leaves continuous ETA.Bias near zero", {
   local_quiet()
   # A conditional standard deviation of 3 against a marginal one near 3.3 leaves
