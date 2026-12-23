@@ -1274,11 +1274,12 @@ test_that("the truncation grid ceiling is 1 over the level count", {
 
 test_that("the continuous truncation grid ceiling is one", {
   # A continuous exposure has no simplex and no levels, so a grid point is the
-  # quantile level at which the stabilized weight is capped and the ceiling is
-  # one rather than 1/k. A level of 0.999 clears every discrete ceiling, so
-  # admitting it holds the ceiling to the exposure type rather than to `k`. The
-  # acceptance set is exact at the ceiling, so the ceiling itself is refused: a
-  # level of one would cap every weight at the smallest one observed.
+  # upper-tail probability above the cap on the stabilized weight and the
+  # ceiling is one rather than 1/k. A level of 0.999 clears every discrete
+  # ceiling, so admitting it holds the ceiling to the exposure type rather than
+  # to `k`. The acceptance set is exact at the ceiling, so the ceiling itself is
+  # refused: a level of one would cap every weight at the smallest one
+  # observed.
   expect_identical(
     validate_truncation_grid(0.999, exposure_type = "continuous"),
     0.999
@@ -1303,9 +1304,9 @@ test_that("the continuous truncation grid messages are stable", {
   local_quiet()
   data <- sim_eta_continuous(n = 100, seed = 1)
 
-  # Both messages call a grid point a quantile level, where the discrete
-  # wording calls it a lower bound, so a message that drifts onto the other
-  # branch's phrasing shows up here.
+  # Both messages call a grid point an upper-tail probability, where the
+  # discrete wording calls it a lower bound, so a message that drifts onto the
+  # other branch's phrasing shows up here.
   expect_snapshot_abort(
     check_eta_bias(
       data,
@@ -5230,10 +5231,9 @@ test_that("a summary of a covariate is a classed error where the outcome model i
 })
 
 test_that("a summary of the exposure's count in a working model is a classed error", {
-  # The working model is evaluated at the nodes of the projection rule and at
-  # the drawn exposures, which are not as many values as the observed rows, so
-  # a term that divides by the count of the values it is given describes a
-  # different model at each.
+  # The working model is evaluated at the nodes of the projection rule, which
+  # are not as many values as the observed rows, so a term that divides by the
+  # count of the values it is given describes a different model there.
   local_quiet()
   continuous <- sim_eta_continuous(n = 200, seed = 1)
   run <- function(formula) {
@@ -5327,6 +5327,72 @@ test_that("an outcome model without the exposure has no effect on a continuous e
       expect_true(all(is.finite(res@results$bias)))
     }
   }
+  # A curve that does not vary with the exposure projects onto the intercept
+  # alone, so the truth and every g-computation estimate are exactly zero, and
+  # the bias and spread are too, as on the discrete path. A bias of zero over a
+  # spread of zero is NaN in `bias_to_sd` there as well.
+  for (formula in list(y ~ 1, y ~ 0, y ~ x1 + x2)) {
+    discrete <- fit_eta(binary, "gcomp", outcome_formula = formula, n_boot = 5)
+    for (msm_formula in list(~a, ~ a + I(a^2))) {
+      res <- fit_eta(
+        continuous,
+        "gcomp",
+        exposure_type = "continuous",
+        outcome_formula = formula,
+        msm_formula = msm_formula,
+        n_boot = 5
+      )
+      expect_identical(unname(res@truth), rep(0, length(res@truth)))
+      expect_identical(res@results$bias, rep(0, nrow(res@results)))
+      expect_identical(res@results$boot_sd, rep(0, nrow(res@results)))
+      expect_identical(
+        is.nan(res@results$bias_to_sd),
+        is.nan(rep(discrete@results$bias_to_sd, nrow(res@results)))
+      )
+    }
+  }
+})
+
+test_that("a formula that fails on one half of the rows is examined on the other", {
+  local_quiet()
+  continuous <- sim_eta_continuous(n = 200, seed = 1)
+  first_x1 <- continuous$x1[[1]]
+  on_first_half <- function(x) {
+    length(x) == 100L && identical(x[[1]], first_x1)
+  }
+  not_first_half <- function(x) {
+    if (on_first_half(x)) {
+      stop("fails on the first half of the rows")
+    }
+    x
+  }
+  res <- fit_eta(
+    continuous,
+    "gcomp",
+    exposure_type = "continuous",
+    outcome_formula = y ~ a + not_first_half(x1) + x2,
+    n_boot = 2
+  )
+  expect_identical(S7::S7_class(res)@name, "eta_bias_result")
+  # The half that builds is still read, so a summary of a covariate taken over
+  # it is caught although the other half fails.
+  centered_off_first_half <- function(x) {
+    if (on_first_half(x)) {
+      stop("fails on the first half of the rows")
+    }
+    x - mean(x)
+  }
+  expect_error(
+    fit_eta(
+      continuous,
+      "gcomp",
+      exposure_type = "continuous",
+      outcome_formula = y ~ a + centered_off_first_half(x1) + x2,
+      n_boot = 2
+    ),
+    "must evaluate each row on the values of that row",
+    class = "positively_formula_error"
+  )
 })
 
 test_that("an outcome model with no residual degrees of freedom is a classed error", {
@@ -5384,6 +5450,31 @@ test_that("an outcome model with no residual degrees of freedom is a classed err
     ),
     class = "positively_formula_error"
   )
+  # One or two residual degrees of freedom leave outcome variation to draw, so
+  # those fits run under resampled residuals and with a binary outcome alike.
+  for (drop in 3:4) {
+    fewer <- c(-Inf, sort(data$x1[-seq_len(drop)]), Inf)
+    formula <- y ~ a + cut(x1, fewer) + x2
+    expect_identical(
+      stats::lm(formula, data = data)$df.residual,
+      as.integer(drop - 2L)
+    )
+    empirical <- fit_eta(
+      data,
+      "gcomp",
+      outcome_formula = formula,
+      error_dist = "empirical",
+      n_boot = 2
+    )
+    expect_true(all(is.finite(empirical@results$bias)))
+    binary <- fit_eta(
+      binary_outcome,
+      "gcomp",
+      outcome_formula = formula,
+      n_boot = 2
+    )
+    expect_true(all(is.finite(binary@results$bias)))
+  }
 })
 
 test_that("a working model of an exposure far from zero is fitted as one near zero", {
@@ -5858,10 +5949,14 @@ test_that("the continuous sweep reads its axis from the truncation grid", {
   expect_equal(points$x, grid)
   expect_equal(points$y, res@results$bias)
 
-  # The axis names what it carries, which is a quantile of the weights rather
-  # than a probability bound.
+  # The axis names what it carries, the upper-tail probability above the cap on
+  # the weights rather than a probability bound or the quantile the cap sits
+  # at.
   expect_no_match(built$plot$labels$x, "Truncation lower bound", fixed = TRUE)
-  expect_match(built$plot$labels$x, "quantile", ignore.case = TRUE)
+  expect_identical(
+    built$plot$labels$x,
+    "Upper-tail probability above the weight cap"
+  )
 })
 
 test_that("the continuous bootstrap view holds one facet per level", {
@@ -5885,6 +5980,14 @@ test_that("the continuous bootstrap view holds one facet per level", {
   expect_false(anyNA(unlist(facet_keys(built))))
   expect_false(any(grepl("NA", strip_labels(plot), fixed = TRUE)))
   expect_identical(draws_per_panel(built), rep(20, 3L))
+
+  # Each strip names the upper-tail probability above its cap, and an entry of
+  # zero applies no cap at all rather than a cap at the largest weight.
+  labels <- c("no cap", "upper tail = 0.05", "upper tail = 0.1")
+  expect_identical(setdiff(strip_labels(plot), "a"), labels)
+  frame <- pull_plot_data(res, type = "bootstrap")
+  expect_identical(levels(frame$label), labels)
+  expect_identical(as.character(unique(frame$label)), labels)
 })
 
 test_that("the sweep view refuses a single-level multi-term or continuous run", {

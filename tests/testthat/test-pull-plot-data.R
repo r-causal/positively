@@ -837,7 +837,7 @@ test_that("the sweep frame is the band the sweep view draws", {
   expect_equal(band$ymax, frame$upper)
 })
 
-test_that("a continuous sweep frame is drawn against the quantile levels", {
+test_that("a continuous sweep frame is drawn against the upper-tail probabilities", {
   local_quiet()
   grid <- c(0, 0.05, 0.1)
   res <- fit_pull_eta(
@@ -850,8 +850,8 @@ test_that("a continuous sweep frame is drawn against the quantile levels", {
   frame <- pull_plot_data(res, type = "sweep")
 
   # A continuous run caps a stabilized weight rather than bounding a
-  # probability, so it reports no lower bound at any level and the quantile
-  # levels the caller swept are what the sweep can be drawn against.
+  # probability, so it reports no lower bound at any level and the upper-tail
+  # probabilities the caller swept are what the sweep can be drawn against.
   expect_true(all(is.na(res@results$truncation_lower)))
   expect_identical(frame$truncation, grid)
   expect_identical(frame$bias, res@results$bias)
