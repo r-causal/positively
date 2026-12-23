@@ -1407,7 +1407,7 @@ test_that("the classed errors are stable", {
   data <- dgp_good_positivity(n = 200)
   continuous <- dgp_continuous_support_gap(n = 150)
 
-  # An unrecognised diagnostic name.
+  # An unrecognized diagnostic name.
   expect_snapshot_abort(check_positivity(
     data,
     exposure,

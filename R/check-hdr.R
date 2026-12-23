@@ -783,7 +783,7 @@ hdr_ratios <- function(density_estimator, fitted, analysis, targets) {
 #'
 #'   [generics::glance()] returns the columns [check_hdr()] reports plus
 #'   `n_times`, the number of time points. The non-overlap range spans every
-#'   wave rather than any one of them.
+#'   time point rather than any one of them.
 #'
 #' @references
 #' Bao H, Schomaker M (2025). Feasible Dose-Response Curves for Continuous

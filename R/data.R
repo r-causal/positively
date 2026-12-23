@@ -1,4 +1,4 @@
-#' Binary-exposure data with planted positivity violations
+#' Binary-exposure data with known positivity violations
 #'
 #' The simulated data contain a structural positivity violation and a practical
 #' positivity problem, so examples and tests can compare a diagnostic against a

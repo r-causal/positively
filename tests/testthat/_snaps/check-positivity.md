@@ -36,7 +36,7 @@
       check_positivity(data, exposure, c(x1, x2), diagnostics = "bogus")
     Condition
       Error in `check_positivity()`:
-      ! `diagnostics` names an unrecognised diagnostic: "bogus".
+      ! `diagnostics` names an unrecognized diagnostic: "bogus".
       i Valid diagnostics are "edp", "port", "hat_values", "hdr", and "extrapolation".
 
 ---

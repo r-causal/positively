@@ -47,13 +47,13 @@ default_diagnostics <- function(exposure_type) {
 #' from positively.
 #'
 #' By default, `exposure_type = "auto"` infers the exposure type from the data.
-#' An explicit setting overrides detection. Either way, the exposure column is
-#' checked before any diagnostic runs: a continuous exposure must be numeric,
-#' and a binary exposure must have exactly two distinct values. Individual
-#' diagnostics can impose additional requirements. For example, a numeric dose
-#' recorded at eight levels in a sample of 150 may be classified as
-#' categorical. Specify `exposure_type = "continuous"` if a continuous analysis
-#' is appropriate.
+#' Detection depends on the data: a numeric dose recorded at eight levels in a
+#' sample of 150, for example, is classified as categorical. An explicit
+#' setting overrides detection, so specify `exposure_type = "continuous"` if a
+#' continuous analysis of such a dose is appropriate. Either way, the exposure
+#' column is checked before any diagnostic runs: a continuous exposure must be
+#' numeric, and a binary exposure must have exactly two distinct values.
+#' Individual diagnostics can impose additional requirements.
 #'
 #' The diagnostics that run must also apply to the resolved type. Under
 #' `"auto"`, an error for an inapplicable diagnostic suggests an
@@ -372,7 +372,7 @@ validate_composed_diagnostics <- function(
   if (length(unknown) > 0) {
     abort(
       c(
-        "{.arg diagnostics} names {?an/} unrecognised diagnostic{?s}: {.val {unknown}}.",
+        "{.arg diagnostics} names {?an/} unrecognized diagnostic{?s}: {.val {unknown}}.",
         i = "Valid diagnostics are {.val {composed_diagnostics()}}."
       ),
       error_class = "positively_diagnostic_error",

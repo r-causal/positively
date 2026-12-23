@@ -3,7 +3,7 @@
 \docType{data}
 \name{pos_violations}
 \alias{pos_violations}
-\title{Binary-exposure data with planted positivity violations}
+\title{Binary-exposure data with known positivity violations}
 \format{
 A tibble with 1000 rows and 4 columns:
 \describe{

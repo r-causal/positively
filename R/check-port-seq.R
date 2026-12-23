@@ -65,22 +65,27 @@
 #' censoring process (Chatton et al. 2025). Each censoring indicator is analyzed
 #' as a binary exposure with the same two-sided prevalence rule, which flags a
 #' subgroup whose censoring prevalence is at or below `beta` or at or above
-#' `1 - beta`. High censoring prevalence can indicate limited support for
-#' remaining uncensored. Low censoring prevalence indicates that censoring is
-#' rare in that subgroup at that time point. Interpret the two tails separately
-#' for a no-censoring intervention. When censoring is rare overall, the lower
-#' tail can account for most of the flagged censoring rows. The censoring tree
-#' at time \eqn{t} includes subjects uncensored through the preceding time
-#' point, regardless of treatment initiation. Its conditioning set is the same
-#' baseline and `lag`-window history the exposure trees use, with the current
-#' treatment added as a covariate. Its prevalence threshold is resolved from the
-#' size of the censoring risk set, which shrinks as earlier censoring accrues. A
-#' censoring wave in which every subject in its risk set shares the same
-#' censoring status offers no contrast to split on, so it contributes no
-#' censoring rows while still recording its resolved threshold in
-#' `@censoring_beta`. Censoring rows are marked in the results by a `type` column
-#' with the value `"censoring"`, against `"exposure"` for the exposure trees,
-#' and this column appears only when `.censoring` is supplied.
+#' `1 - beta`. The censoring tree at each time point is fitted among subjects
+#' still uncensored through the preceding time point, as Chatton et al. (2025)
+#' specify, because the target is the outcome under no censoring; it is not
+#' restricted by treatment initiation. A subject whose censoring status at that
+#' time point is missing is also excluded. Chatton et al. describe the
+#' censoring check as a search for subgroups that can never be censored, that
+#' is, subgroups where the probability of censoring falls at or below `beta`.
+#' `check_port_seq()` applies the two-sided rule, so it also reports subgroups
+#' where censoring is nearly certain. For a no-censoring intervention the upper
+#' tail is the one that limits support: such a subgroup has little chance of
+#' remaining uncensored. A lower-tail finding reports that censoring is rare in
+#' that subgroup at that time point. The censoring tree's conditioning set is
+#' the same baseline and `lag`-window history the exposure trees use, with the
+#' current treatment added as a covariate. Its prevalence threshold is resolved
+#' from the size of the censoring risk set, which shrinks as earlier censoring
+#' accrues. A censoring time point at which every subject in its risk set shares
+#' the same censoring status offers no contrast to split on, so it contributes
+#' no censoring rows while still recording its resolved threshold in
+#' `@censoring_beta`. Censoring rows are marked in the results by a `type`
+#' column with the value `"censoring"`, against `"exposure"` for the exposure
+#' trees, and this column appears only when `.censoring` is supplied.
 #'
 #' When `.censoring` is supplied, the exposure risk set at time \eqn{t}
 #' excludes subjects censored before \eqn{t}, since a subject censored earlier
@@ -111,8 +116,8 @@
 #'   the only strategy currently implemented. Defaults to `NULL`, which runs the
 #'   exposure trees alone.
 #' @param strategy The sequential strategy. Only `"stratified"` (per-time trees
-#'   among the regime followers, the default) is implemented; `"pooled"` is
-#'   reserved for a later release.
+#'   among the subjects in each time point's risk set, the default) is
+#'   implemented; `"pooled"` is reserved for a later release.
 #' @param lag The history window: the number of earlier time points whose
 #'   covariates and exposures enter each conditioning set. Defaults to `Inf`,
 #'   the full history.
@@ -424,7 +429,7 @@ port_seq_time <- function(
   if (n_t < 2 || !is.finite(beta_value) || beta_value >= 0.5) {
     warn(
       c(
-        "Time point {time} was skipped: its risk set cannot support the reading rule.",
+        "Time point {time} was skipped: its risk set cannot support the low-support rule.",
         i = "The risk set holds {n_t} subject{?s} and the prevalence threshold resolved to {.val {beta_value}}."
       ),
       warning_class = "positively_risk_set_warning"
@@ -524,7 +529,7 @@ port_seq_censoring_time <- function(
   if (n_t < 2 || !is.finite(beta_value) || beta_value >= 0.5) {
     warn(
       c(
-        "Censoring at time point {time} was skipped: its risk set cannot support the reading rule.",
+        "Censoring at time point {time} was skipped: its risk set cannot support the low-support rule.",
         i = "The risk set holds {n_t} subject{?s} and the prevalence threshold resolved to {.val {beta_value}}."
       ),
       warning_class = "positively_risk_set_warning"
@@ -705,8 +710,8 @@ validate_risk_set_complete <- function(
 #' Resolves the untreated (reference) exposure level once, from the pooled
 #' exposure across every time point, so that the follower restriction uses a
 #' single regime-wide level rather than whichever levels happen to survive at a
-#' given wave. Only binary regimes have an untreated level; other exposure types
-#' return `NA`.
+#' given time point. Only binary regimes have an untreated level; other exposure
+#' types return `NA`.
 #'
 #' @param pooled_exposure The exposure values pooled across time points.
 #' @param exposure_type The resolved exposure type.

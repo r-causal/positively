@@ -4,7 +4,7 @@
 #'
 #' `port_result` is the S7 class returned by [check_port()] and
 #' [check_port_seq()]. It extends [positivity_diagnostic] with the fitted
-#' regression trees and the resolved reading-rule parameters. It is created
+#' regression trees and the resolved low-support rule parameters. It is created
 #' internally and is not constructed directly by users.
 #'
 #' @usage NULL
@@ -218,7 +218,7 @@ check_port <- function(
     abort(
       c(
         "The {.val gruber} prevalence threshold resolved to {.val {beta_value}} at n = {n}.",
-        i = "The reading rule needs a threshold below 0.5, but the sample-size-adaptive bound reaches 0.5 or more at small sample sizes.",
+        i = "The low-support rule needs a threshold below 0.5, but the sample-size-adaptive bound reaches 0.5 or more at small sample sizes.",
         i = "Supply a numeric {.arg beta} below 0.5 for a sample this small."
       ),
       error_class = "positively_range_error"
@@ -271,9 +271,9 @@ check_port <- function(
 #'
 #' `beta` is either a single number strictly between 0 and 0.5 or the string
 #' `"gruber"`, which selects the sample-size-adaptive bound. The upper limit is
-#' 0.5 because the reading rule flags a prevalence at or below `beta` or at or
-#' above `1 - beta`; at `beta = 0.5` the two thresholds meet and every subgroup
-#' is flagged.
+#' 0.5 because the low-support rule flags a prevalence at or below `beta` or at
+#' or above `1 - beta`; at `beta = 0.5` the two thresholds meet and every
+#' subgroup is flagged.
 #'
 #' @param beta The supplied `beta`.
 #' @param call The calling environment, used to build the error's call.
@@ -300,7 +300,7 @@ validate_beta <- function(beta, call = rlang::caller_env()) {
     abort(
       c(
         "{.arg beta} must be below {.val {0.5}}.",
-        i = "The reading rule flags prevalence at or below {.arg beta} or at or above {.code 1 - beta}, so a value of 0.5 or more flags every subgroup.",
+        i = "The low-support rule flags prevalence at or below {.arg beta} or at or above {.code 1 - beta}, so a value of 0.5 or more flags every subgroup.",
         x = "Found {.val {beta}}."
       ),
       error_class = "positively_range_error",
@@ -578,7 +578,7 @@ bin_continuous_exposure <- function(exposure, n_bins, breaks) {
 #' @param predictors The covariate column names.
 #' @param level_pairs The `list(level, response)` pairs from
 #'   `port_level_responses()`.
-#' @param alpha The reading-rule size gate.
+#' @param alpha The minimum subgroup size of the low-support rule.
 #' @param beta_value The resolved numeric prevalence threshold.
 #' @param gamma The combination-search depth.
 #' @param n_total The sample size the size gate is measured against.
@@ -727,14 +727,15 @@ port_fitted_names <- function(covariate_names) {
 #' Read the PoRT rule off one tree
 #'
 #' Walks the tree from the root and collects reported subgroups: a node that
-#' meets the reading rule is reported as low support and its descendants are
-#' suppressed; a leaf that does not meet it is reported with `low_support` set
-#' to `FALSE`. The whole-sample root is never reported as a subgroup unless the
-#' tree made no split, in which case the single root node is returned.
+#' meets the low-support rule is reported with `low_support` set to `TRUE` and
+#' its descendants are suppressed; a leaf that does not meet it is reported with
+#' `low_support` set to `FALSE`. The whole-sample root is never reported as a
+#' subgroup unless the tree made no split, in which case the single root node is
+#' returned.
 #'
 #' @param tree A fitted `rpart` object.
 #' @param n_total The sample size the size gate is measured against.
-#' @param alpha The reading-rule size gate.
+#' @param alpha The minimum subgroup size of the low-support rule.
 #' @param beta The numeric prevalence threshold.
 #' @param covariate_data The covariates the tree was fitted on.
 #'
@@ -800,7 +801,7 @@ read_port_tree <- function(tree, n_total, alpha, beta, covariate_data) {
 #' @param size_n The per-node observation counts.
 #' @param size_fraction The per-node sample-size fractions.
 #' @param prevalence The per-node exposure prevalences.
-#' @param low_support The per-node reading-rule outcomes.
+#' @param low_support The per-node low-support rule outcomes.
 #' @param covariate_data The covariates the tree was fitted on, which the rule
 #'   text is checked against.
 #'
@@ -1153,7 +1154,7 @@ method(diagnostic_label, port_result) <- function(x) {
   if ("time" %in% names(x@results)) "sPoRT subgroups" else "PoRT subgroups"
 }
 
-#' The PoRT reading rule in prose
+#' The PoRT low-support rule in prose
 #'
 #' States the rule a reported subgroup met rather than the parameters behind it:
 #' the inclusive prevalence thresholds the rule cuts at and the share of the
@@ -1248,7 +1249,7 @@ method(print, port_result) <- function(x, ...) {
       # subgroup still counts toward what the run covered.
       cli::cli_text("Time points: {length(x@exposure)}")
     }
-    cli::cli_text("Reading rule: alpha = {x@alpha}, gamma = {x@gamma}")
+    cli::cli_text("Parameters: alpha = {x@alpha}, gamma = {x@gamma}")
     beta_finite <- x@beta[is.finite(x@beta)]
     if (length(unique(beta_finite)) <= 1) {
       value <- if (length(beta_finite) == 0) {

@@ -62,7 +62,7 @@ columns \code{time}, \code{value}, and \code{nonoverlap}.
 
 \code{\link[generics:glance]{generics::glance()}} returns the columns \code{\link[=check_hdr]{check_hdr()}} reports plus
 \code{n_times}, the number of time points. The non-overlap range spans every
-wave rather than any one of them.
+time point rather than any one of them.
 }
 \description{
 \code{check_hdr_seq()} calculates the highest-density region (HDR) non-overlap

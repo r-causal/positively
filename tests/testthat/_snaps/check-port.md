@@ -5,7 +5,7 @@
     Condition
       Error in `check_port()`:
       ! The "gruber" prevalence threshold resolved to 0.580857101049332 at n = 12.
-      i The reading rule needs a threshold below 0.5, but the sample-size-adaptive bound reaches 0.5 or more at small sample sizes.
+      i The low-support rule needs a threshold below 0.5, but the sample-size-adaptive bound reaches 0.5 or more at small sample sizes.
       i Supply a numeric `beta` below 0.5 for a sample this small.
 
 # autoplot() rejects a non-flag low_support_only as a classed error
@@ -35,7 +35,7 @@
       -- PoRT subgroups --------------------------------------------------------------
       Exposure: "exposure" (binary)
       Observations: 1000
-      Reading rule: alpha = 0.05, gamma = 2
+      Parameters: alpha = 0.05, gamma = 2
       Prevalence threshold beta: 0.05
       Subgroups: 2 reported, 1 with low support
 
@@ -48,7 +48,7 @@
       -- PoRT subgroups --------------------------------------------------------------
       Exposure: "exposure" (binary)
       Observations: 1
-      Reading rule: alpha = 0.05, gamma = 2
+      Parameters: alpha = 0.05, gamma = 2
       Prevalence threshold beta: not resolved
       Subgroups: 0 reported, 0 with low support
 
@@ -136,7 +136,7 @@
     Condition
       Error in `check_port()`:
       ! `beta` must be below 0.5.
-      i The reading rule flags prevalence at or below `beta` or at or above `1 - beta`, so a value of 0.5 or more flags every subgroup.
+      i The low-support rule flags prevalence at or below `beta` or at or above `1 - beta`, so a value of 0.5 or more flags every subgroup.
       x Found 0.6.
 
 ---

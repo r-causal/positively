@@ -8,7 +8,7 @@
       Exposure: "a1", "a2", and "a3" (binary)
       Observations: 1000
       Time points: 3
-      Reading rule: alpha = 0.05, gamma = 2
+      Parameters: alpha = 0.05, gamma = 2
       Prevalence threshold beta: 3 per-time values (0.0229 to 0.0389)
       Subgroups: 184 reported, 1 with low support
 
@@ -22,7 +22,7 @@
       Exposure: "a1", "a2", and "a3" (binary)
       Observations: 2000
       Time points: 3
-      Reading rule: alpha = 0.05, gamma = 2
+      Parameters: alpha = 0.05, gamma = 2
       Prevalence threshold beta: 0.05
       Subgroups: 18 reported, 2 with low support
 
@@ -36,7 +36,7 @@
       Exposure: "a1", "a2", and "a3" (binary)
       Observations: 2000
       Time points: 3
-      Reading rule: alpha = 0.05, gamma = 2
+      Parameters: alpha = 0.05, gamma = 2
       Prevalence threshold beta: 0.05
       Exposure subgroups: 5 reported, 1 with low support
       Censoring subgroups: 5 reported, 1 with low support
@@ -157,7 +157,7 @@
     Condition
       Error in `check_port_seq()`:
       ! `beta` must be below 0.5.
-      i The reading rule flags prevalence at or below `beta` or at or above `1 - beta`, so a value of 0.5 or more flags every subgroup.
+      i The low-support rule flags prevalence at or below `beta` or at or above `1 - beta`, so a value of 0.5 or more flags every subgroup.
       x Found 0.6.
 
 ---

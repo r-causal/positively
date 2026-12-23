@@ -49,8 +49,8 @@ the only strategy currently implemented. Defaults to \code{NULL}, which runs the
 exposure trees alone.}
 
 \item{strategy}{The sequential strategy. Only \code{"stratified"} (per-time trees
-among the regime followers, the default) is implemented; \code{"pooled"} is
-reserved for a later release.}
+among the subjects in each time point's risk set, the default) is
+implemented; \code{"pooled"} is reserved for a later release.}
 
 \item{lag}{The history window: the number of earlier time points whose
 covariates and exposures enter each conditioning set. Defaults to \code{Inf},
@@ -153,22 +153,27 @@ Supplying \code{.censoring} adds a second family of per-time trees for the
 censoring process (Chatton et al. 2025). Each censoring indicator is analyzed
 as a binary exposure with the same two-sided prevalence rule, which flags a
 subgroup whose censoring prevalence is at or below \code{beta} or at or above
-\code{1 - beta}. High censoring prevalence can indicate limited support for
-remaining uncensored. Low censoring prevalence indicates that censoring is
-rare in that subgroup at that time point. Interpret the two tails separately
-for a no-censoring intervention. When censoring is rare overall, the lower
-tail can account for most of the flagged censoring rows. The censoring tree
-at time \eqn{t} includes subjects uncensored through the preceding time
-point, regardless of treatment initiation. Its conditioning set is the same
-baseline and \code{lag}-window history the exposure trees use, with the current
-treatment added as a covariate. Its prevalence threshold is resolved from the
-size of the censoring risk set, which shrinks as earlier censoring accrues. A
-censoring wave in which every subject in its risk set shares the same
-censoring status offers no contrast to split on, so it contributes no
-censoring rows while still recording its resolved threshold in
-\verb{@censoring_beta}. Censoring rows are marked in the results by a \code{type} column
-with the value \code{"censoring"}, against \code{"exposure"} for the exposure trees,
-and this column appears only when \code{.censoring} is supplied.
+\code{1 - beta}. The censoring tree at each time point is fitted among subjects
+still uncensored through the preceding time point, as Chatton et al. (2025)
+specify, because the target is the outcome under no censoring; it is not
+restricted by treatment initiation. A subject whose censoring status at that
+time point is missing is also excluded. Chatton et al. describe the
+censoring check as a search for subgroups that can never be censored, that
+is, subgroups where the probability of censoring falls at or below \code{beta}.
+\code{check_port_seq()} applies the two-sided rule, so it also reports subgroups
+where censoring is nearly certain. For a no-censoring intervention the upper
+tail is the one that limits support: such a subgroup has little chance of
+remaining uncensored. A lower-tail finding reports that censoring is rare in
+that subgroup at that time point. The censoring tree's conditioning set is
+the same baseline and \code{lag}-window history the exposure trees use, with the
+current treatment added as a covariate. Its prevalence threshold is resolved
+from the size of the censoring risk set, which shrinks as earlier censoring
+accrues. A censoring time point at which every subject in its risk set shares
+the same censoring status offers no contrast to split on, so it contributes
+no censoring rows while still recording its resolved threshold in
+\verb{@censoring_beta}. Censoring rows are marked in the results by a \code{type}
+column with the value \code{"censoring"}, against \code{"exposure"} for the exposure
+trees, and this column appears only when \code{.censoring} is supplied.
 
 When \code{.censoring} is supplied, the exposure risk set at time \eqn{t}
 excludes subjects censored before \eqn{t}, since a subject censored earlier

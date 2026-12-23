@@ -55,13 +55,13 @@ Set \code{options(positively.quiet = TRUE)} to suppress informational messages
 from positively.
 
 By default, \code{exposure_type = "auto"} infers the exposure type from the data.
-An explicit setting overrides detection. Either way, the exposure column is
-checked before any diagnostic runs: a continuous exposure must be numeric,
-and a binary exposure must have exactly two distinct values. Individual
-diagnostics can impose additional requirements. For example, a numeric dose
-recorded at eight levels in a sample of 150 may be classified as
-categorical. Specify \code{exposure_type = "continuous"} if a continuous analysis
-is appropriate.
+Detection depends on the data: a numeric dose recorded at eight levels in a
+sample of 150, for example, is classified as categorical. An explicit
+setting overrides detection, so specify \code{exposure_type = "continuous"} if a
+continuous analysis of such a dose is appropriate. Either way, the exposure
+column is checked before any diagnostic runs: a continuous exposure must be
+numeric, and a binary exposure must have exactly two distinct values.
+Individual diagnostics can impose additional requirements.
 
 The diagnostics that run must also apply to the resolved type. Under
 \code{"auto"}, an error for an inapplicable diagnostic suggests an
