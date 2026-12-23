@@ -3171,6 +3171,343 @@ test_that("the undefined-term message is stable", {
   )
 })
 
+# Run an expression, keeping every warning it raises rather than letting it
+# propagate.
+collect_warnings <- function(expr) {
+  caught <- list()
+  value <- withCallingHandlers(
+    expr,
+    warning = function(w) {
+      caught[[length(caught) + 1L]] <<- w
+      invokeRestart("muffleWarning")
+    }
+  )
+  list(value = value, warnings = caught)
+}
+
+test_that("factor and character working-model terms keep their observed levels", {
+  local_quiet()
+  withr::local_seed(42)
+  n <- 1000
+  w <- stats::rnorm(n)
+  a <- stats::rnorm(n)
+  y <- a + 0.5 * w + stats::rnorm(n)
+  data <- data.frame(a = a, y = y, w = w)
+  truth_of <- function(formula) {
+    res <- withr::with_seed(
+      1,
+      check_eta_bias(
+        data,
+        a,
+        y,
+        w,
+        estimator = "gcomp",
+        exposure_type = "continuous",
+        msm_formula = formula,
+        n_boot = 2
+      )
+    )
+    unname(res@truth)
+  }
+
+  # The coefficient on the indicator is beta Cov(A, 1{A > 0.7}) /
+  # Var(1{A > 0.7}) under the normal marginal.
+  beta <- stats::coef(stats::lm(y ~ a + w, data = data))[["a"]]
+  centre <- mean(a)
+  spread <- sqrt(mean((a - centre)^2))
+  z <- (0.7 - centre) / spread
+  above <- stats::pnorm(z, lower.tail = FALSE)
+  expected <- beta * spread * stats::dnorm(z) / (above * (1 - above))
+
+  expect_equal(truth_of(~ factor(a > 0.7)), expected, tolerance = 1e-6)
+  # "hi" sorts first, so the coefficient is the low level against the high.
+  expect_equal(
+    truth_of(~ ifelse(a > 0.7, "hi", "lo")),
+    -expected,
+    tolerance = 1e-6
+  )
+  expect_equal(
+    truth_of(~ factor(findInterval(a, c(-0.5, 0.7)))),
+    truth_of(~ cut(a, c(-Inf, -0.5, 0.7, Inf))),
+    tolerance = 1e-6
+  )
+})
+
+test_that("each G-computation draw integrates over the truth's own rule", {
+  withr::local_seed(9)
+  n <- 2000
+  w <- stats::rnorm(n)
+  a <- 0.3 * w + stats::rnorm(n)
+  breaks <- round(stats::quantile(a, seq(0.1, 0.9, 0.1)), 2)
+  formula <- stats::as.formula(paste0(
+    "~ cut(a, c(-Inf, ",
+    paste(breaks, collapse = ", "),
+    ", Inf))"
+  ))
+  spec <- eta_spec(a, "continuous", msm_formula = formula, exposure_name = "a")
+  fitted <- 0.3 * w
+  observed <- list(
+    curve = function(idx, values) 0.8 * values,
+    ps_fitted = fitted,
+    ps_sigma = 1
+  )
+  projection <- eta_continuous_truth(observed, spec, n)
+  marginal <- eta_mechanism_marginal(fitted, 1)
+
+  # The working model is saturated in the ten cells, so each coefficient is a
+  # cell mean of the curve less the first cell's, within the six standard
+  # deviations the rule spans.
+  edges <- c(-Inf, breaks, Inf)
+  lower_end <- marginal$mean - 6 * marginal$sd
+  upper_end <- marginal$mean + 6 * marginal$sd
+  cell_mean <- vapply(
+    1:10,
+    function(cell) {
+      from <- max(edges[[cell]], lower_end)
+      to <- min(edges[[cell + 1]], upper_end)
+      mass <- stats::pnorm(to, marginal$mean, marginal$sd) -
+        stats::pnorm(from, marginal$mean, marginal$sd)
+      stats::integrate(
+        function(v) 0.8 * v * stats::dnorm(v, marginal$mean, marginal$sd),
+        from,
+        to,
+        rel.tol = 1e-12
+      )$value /
+        mass
+    },
+    numeric(1)
+  )
+  expected <- cell_mean[-1] - cell_mean[[1]]
+  expect_equal(unname(projection$truth), expected, tolerance = 1e-5)
+
+  # A draw that recovered the observed curve and marginal exactly would
+  # report the truth itself, so the rule's own error cancels from the bias.
+  expect_identical(
+    eta_gcomp_continuous(
+      observed$curve,
+      seq_len(n),
+      marginal,
+      projection$rule,
+      spec
+    ),
+    projection$truth
+  )
+})
+
+# Exposures drawn below zero, where log() is undefined, from a mechanism that
+# puts a few percent of its mass there.
+sim_eta_lognormal <- function(n = 2000, seed = 3) {
+  withr::local_seed(seed)
+  w <- stats::rnorm(n)
+  a <- exp(0.15 * w + stats::rnorm(n, sd = 0.45))
+  y <- 1 + log(a) + 0.5 * w + stats::rnorm(n)
+  yb <- stats::rbinom(n, 1, stats::plogis(log(a) + 0.5 * w))
+  data.frame(a = a, y = y, yb = yb, w = w)
+}
+
+test_that("drawn exposures where a term is undefined are left out and reported once", {
+  local_quiet()
+  data <- sim_eta_lognormal()
+  centre <- mean(data$a)
+  spread <- sqrt(mean((data$a - centre)^2))
+  expect_gt(stats::pnorm(0, centre, spread), 0.01)
+  run <- function(estimator, outcome, ...) {
+    collect_warnings(withr::with_seed(
+      1,
+      check_eta_bias(
+        data,
+        a,
+        {{ outcome }},
+        w,
+        estimator = estimator,
+        exposure_type = "continuous",
+        n_boot = 100,
+        ...
+      )
+    ))
+  }
+  expect_reported_once <- function(run) {
+    expect_length(run$warnings, 1L)
+    expect_s3_class(run$warnings[[1]], "positively_domain_warning")
+    expect_identical(lengths(run$value@boot_estimates), 100L)
+    expect_true(all(is.finite(run$value@results$bias)))
+  }
+
+  # The truth is the projection of the linear outcome curve onto the logged
+  # exposure over the positive exposures within six standard deviations.
+  integral <- function(f) {
+    stats::integrate(
+      function(v) f(v) * stats::dnorm(v, centre, spread),
+      0,
+      centre + 6 * spread,
+      rel.tol = 1e-12
+    )$value
+  }
+  slope <- stats::coef(stats::lm(y ~ a + w, data = data))[["a"]]
+  gram <- matrix(
+    c(
+      integral(function(v) rep(1, length(v))),
+      integral(log),
+      integral(log),
+      integral(function(v) log(v)^2)
+    ),
+    nrow = 2
+  )
+  moments <- c(
+    integral(function(v) slope * v),
+    integral(function(v) slope * v * log(v))
+  )
+  expected <- solve(gram, moments)[[2]]
+
+  msm <- run("ipw", y, msm_formula = ~ log(a))
+  expect_reported_once(msm)
+  expect_equal(unname(msm$value@truth), expected, tolerance = 1e-6)
+  expect_lt(
+    abs(msm$value@results$bias),
+    3 * msm$value@results$mc_se
+  )
+
+  expect_reported_once(run("ipw", y, outcome_formula = y ~ log(a) + w))
+  expect_reported_once(run("gcomp", y, outcome_formula = y ~ log(a) + w))
+  expect_reported_once(run("ipw", yb, outcome_formula = yb ~ log(a) + w))
+})
+
+test_that("the undefined draw warning is stable", {
+  local_quiet()
+  data <- sim_eta_lognormal(n = 500)
+  expect_snapshot(
+    res <- withr::with_seed(
+      1,
+      check_eta_bias(
+        data,
+        a,
+        y,
+        w,
+        estimator = "ipw",
+        exposure_type = "continuous",
+        msm_formula = ~ log(a),
+        n_boot = 20
+      )
+    )
+  )
+})
+
+test_that("warnings from evaluating terms on the draws are reported once", {
+  local_quiet()
+  withr::local_seed(7)
+  n <- 500
+  w <- stats::rnorm(n)
+  a <- 5 + 0.3 * w + stats::rnorm(n, sd = 0.8)
+  y <- 2 * log(a) + w + stats::rnorm(n)
+  data <- data.frame(a = a, y = y, w = w)
+  run <- function(estimator) {
+    collect_warnings(withr::with_seed(
+      1,
+      check_eta_bias(
+        data,
+        a,
+        y,
+        w,
+        estimator = estimator,
+        exposure_type = "continuous",
+        outcome_formula = y ~ splines::bs(a, 4) + w,
+        n_boot = 10
+      )
+    ))
+  }
+  # A spline basis evaluated beyond its boundary knots warns, and both
+  # estimators evaluate the outcome model there on most draws.
+  for (estimator in c("ipw", "gcomp")) {
+    result <- run(estimator)
+    expect_length(result$warnings, 1L)
+    expect_s3_class(result$warnings[[1]], "positively_draw_warning")
+    expect_match(conditionMessage(result$warnings[[1]]), "boundary knots")
+    expect_identical(lengths(result$value@boot_estimates), 10L)
+  }
+})
+
+test_that("a warning a working-model term raises on the observed exposure is kept", {
+  local_quiet()
+  data <- sim_eta_continuous(n = 200, seed = 1)
+  noisy <- function(x) {
+    warning("the term noticed something")
+    x
+  }
+  result <- collect_warnings(fit_eta(
+    data,
+    "gcomp",
+    exposure_type = "continuous",
+    msm_formula = ~ noisy(a),
+    n_boot = 3
+  ))
+  own <- Filter(
+    function(w) !inherits(w, "positively_warning"),
+    result$warnings
+  )
+  expect_gt(length(own), 0L)
+  expect_match(conditionMessage(own[[1]]), "the term noticed something")
+})
+
+test_that("an outcome formula undefined at observed exposures is a classed error", {
+  local_quiet()
+  data <- sim_eta_continuous(n = 200, seed = 1)
+  expect_snapshot_abort(
+    fit_eta(
+      data,
+      "ipw",
+      exposure_type = "continuous",
+      outcome_formula = y ~ log(a) + x1 + x2,
+      n_boot = 5
+    ),
+    class = "positively_domain_error"
+  )
+})
+
+test_that("a working-model term constant over the observed exposure is a classed error", {
+  local_quiet()
+  data <- sim_eta_continuous(n = 200, seed = 1)
+  expect_snapshot_abort(
+    fit_eta(
+      data,
+      "gcomp",
+      exposure_type = "continuous",
+      msm_formula = ~ I(a > 100),
+      n_boot = 5
+    ),
+    class = "positively_formula_error"
+  )
+})
+
+test_that("a working model with no projection over the drawn range is a classed error", {
+  local_quiet()
+  withr::local_seed(5)
+  n <- 2000
+  w <- stats::rnorm(n)
+  # One exposure far in the tail separates the indicator on the observed data,
+  # but the normal law the exposure is drawn from never reaches it, so the
+  # indicator is zero wherever the projection is taken.
+  a <- c(stats::rnorm(n - 1), 50)
+  y <- a + w + stats::rnorm(n)
+  data <- data.frame(a = a, y = y, w = w)
+  expect_lt(mean(a) + 6 * sqrt(mean((a - mean(a))^2)), 10)
+  expect_snapshot_abort(
+    withr::with_seed(
+      1,
+      check_eta_bias(
+        data,
+        a,
+        y,
+        w,
+        estimator = "gcomp",
+        exposure_type = "continuous",
+        msm_formula = ~ I(a > 10),
+        n_boot = 5
+      )
+    ),
+    class = "positively_domain_error"
+  )
+})
+
 test_that("an uncapped ipw run notes weights with no finite variance", {
   withr::local_options(positively.quiet = FALSE)
   # A conditional standard deviation of 1 against a marginal variance near 3
