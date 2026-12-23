@@ -27,27 +27,24 @@ validate_data_frame <- function(
   invisible(.data)
 }
 
-#' Match an argument against its menu, reporting a classed positively error
+#' Match an argument against its allowed values, reporting a classed error
 #'
-#' Wraps an [rlang::arg_match()] call so that a value outside the menu carries
-#' `positively_error` like every other failure the package raises, instead of
-#' the bare `rlang_error` `arg_match()` throws. The matching itself is left to
-#' `arg_match()`: its handling of an untouched formal default, of a supplied
-#' value, and of a near miss is the contract each `check_*()` argument is
-#' written against, and its message names every allowed value and, on a near
+#' Wraps an [rlang::arg_match()] call so that a value outside the allowed set
+#' carries `positively_error` like every other failure the package raises,
+#' instead of the bare `rlang_error` `arg_match()` throws. The matching itself
+#' is left to `arg_match()`: its handling of an untouched formal default, of a
+#' supplied value, and of a near miss is the behavior each `check_*()` argument
+#' is written against, and its message names every allowed value and, on a near
 #' miss, the one that was meant. Only the condition class changes.
 #'
 #' `matched` is evaluated inside [rlang::try_fetch()] but stays a promise of the
-#' calling function, so `arg_match()` still reads the menu from that function's
-#' own formal and needs no second copy of the allowed values here.
+#' calling function, so `arg_match()` still reads the allowed values from that
+#' function's own formal and needs no second copy of them here.
 #'
-#' Forcing that promise also evaluates the caller's argument, so the handler is
-#' narrowed to `rlang_error`, which is what `arg_match()` raises. An argument
-#' that fails to evaluate at all raises a base R `simpleError`, and relabelling
-#' that as a failure to match a menu would be untrue, so it passes through. An
-#' argument expression that raises an `rlang_error` of its own is the residual
-#' case this cannot separate; its message survives intact, so the report stays
-#' accurate even where the class is not.
+#' The handler catches `rlang_error` conditions from argument matching. Base R
+#' evaluation errors pass through unchanged. An argument expression can itself
+#' raise an `rlang_error`. In that case, the wrapper preserves the original
+#' message but may classify the condition as an argument-matching error.
 #'
 #' The caught headline and bullets reach cli as values rather than as template
 #' text, so an argument value containing braces stays a value instead of being
@@ -525,9 +522,9 @@ validate_complete_columns <- function(
 
 #' Validate that selected numeric columns contain no non-finite values
 #'
-#' Non-finite exposure or covariate values poison every kernel they enter: the
-#' default standard-deviation half-distance becomes `NaN`, and even under a
-#' supplied half-distance the self-difference `Inf - Inf` evaluates to `NaN`.
+#' Non-finite exposure or covariate values can make kernel calculations
+#' undefined. The default bandwidth can become `NaN`, and a difference such as
+#' `Inf - Inf` is `NaN` even when the bandwidth is supplied explicitly.
 #' Non-numeric columns are skipped.
 #'
 #' @param .data The data frame.
@@ -567,8 +564,8 @@ validate_finite_columns <- function(
 #' Validate a single truncation bound
 #'
 #' A truncation bound is a length-two numeric vector `c(lower, upper)`, with both
-#' values in `[0, 1]` and `lower` strictly below `upper`. The propensity score is
-#' bounded into this interval inside the estimator.
+#' values in `[0, 1]` and `lower` strictly below `upper`. The estimator
+#' restricts fitted propensity scores to the interval `[lower, upper]`.
 #'
 #' @param truncation A candidate truncation bound.
 #' @param arg_name The argument name used in error messages.
@@ -627,10 +624,11 @@ validate_truncation <- function(
 #' `[0, 0.5)`, where the paired upper bound `1 - lower` always stays above
 #' `lower`.
 #'
-#' A continuous exposure has no simplex and no levels. Its estimator weights by a
-#' density ratio, so a grid point is the quantile level at which that weight is
-#' capped and the admissible range is `[0, 1)`: a level of one would cap every
-#' weight at the smallest one observed. The sweep shares one set of bootstrap
+#' A continuous exposure has no simplex and no levels. Its estimator weights by
+#' a density ratio, so a grid entry `g` must lie in `[0, 1)`. A positive value
+#' caps the stabilized weight at its `1 - g` quantile, and zero specifies an
+#' uncapped analysis. A value of one would cap every weight at the smallest one
+#' observed. The sweep shares one set of bootstrap
 #' draws across every grid point either way.
 #'
 #' @param grid A candidate grid of lower bounds, or of quantile levels for a

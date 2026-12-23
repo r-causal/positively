@@ -25,15 +25,17 @@
 #' Detect the type of an exposure vector
 #'
 #' Classifies an exposure as `"binary"`, `"categorical"`, or `"continuous"`
-#' through [causalgenerics::detect_exposure_type()]. A vector with exactly two
-#' observed values is binary; a factor or character vector with more than two is
-#' categorical; a numeric vector is categorical when its share of unique values
-#' is small, and continuous otherwise. Missing values are not levels on either
-#' side of that heuristic, so a 0/1 column with an `NA` is binary.
+#' through [causalgenerics::detect_exposure_type()]. An exposure with exactly
+#' two distinct non-missing values is classified as binary. Factor and character
+#' exposures with more than two observed levels are categorical. Numeric
+#' exposures with more than two distinct values are classified according to the
+#' proportion of distinct values: categorical when it is small, and continuous
+#' otherwise. Missing values are not levels, so a 0/1 column with an `NA` is
+#' binary.
 #'
 #' The announcement is made here rather than by causalgenerics, which reads an
-#' option of its own, so that the message a user silences with
-#' `options(positively.quiet)` covers this one too. causalgenerics is asked to
+#' option of its own, so that `options(positively.quiet = TRUE)` suppresses this
+#' detection message too. causalgenerics is asked to
 #' stay silent, leaving exactly one announcement per detection.
 #'
 #' @param .exposure The exposure vector.
@@ -195,22 +197,22 @@ validate_exposure_structure <- function(
   )
 }
 
-#' Decide an exposure type without raising
+#' Classify an exposure without signaling an error
 #'
 #' The deciding half of `resolve_exposure_type()`. It asks the same questions in
 #' the same order, and returns what it found rather than aborting on it. A
 #' caller resolving one column hands the answer straight to the reporting half;
 #' a caller resolving several collects every answer first and reports once, so a
-#' user with three offending exposure columns is told about all three instead of
-#' correcting one and rerunning to meet the next.
+#' user with three incompatible exposure columns is told about all three
+#' instead of correcting one and rerunning to meet the next.
 #'
-#' The menu gate is not applied here. `rlang::arg_match()` is a statement about
-#' the argument rather than about any one column, so a caller resolving several
-#' columns matches once before its loop and a caller resolving one matches in
-#' `resolve_exposure_type()`.
+#' The requested type is not matched against the supported set here.
+#' `rlang::arg_match()` is a statement about the argument rather than about any
+#' one column, so a caller resolving several columns matches once before its
+#' loop and a caller resolving one matches in `resolve_exposure_type()`.
 #'
 #' @param exposure_type `"auto"` or one of `supported`, already matched against
-#'   the menu.
+#'   the supported set.
 #' @param .exposure The exposure vector.
 #' @param supported The exposure types the calling diagnostic can compute.
 #' @param arg The argument name the announcement points at.
@@ -252,7 +254,7 @@ classify_exposure_type <- function(
 #' Matches `exposure_type` against `"auto"` and the types the calling diagnostic
 #' supports with [rlang::arg_match()], then reports whatever
 #' `classify_exposure_type()` decided. When it is `"auto"`, the type is inferred
-#' from the data and must land in `supported`; otherwise the supplied type is
+#' from the data and must be one of `supported`; otherwise the supplied type is
 #' honored without detection. Either way the resolved type is checked against
 #' the column, so a detected type and a declared type fail for the same reasons.
 #'
@@ -261,11 +263,10 @@ classify_exposure_type <- function(
 #' @param supported The exposure types the calling diagnostic can compute.
 #' @param fn The name of the calling diagnostic, used in error messages.
 #' @param arg The argument name used in error messages.
-#' @param announce Whether a detected type may be announced through
+#' @param announce Whether to report a detected exposure type through
 #'   `alert_info()`. Defaults to `TRUE`; callers that resolve several exposures
-#'   at once pass `FALSE` to stay silent. A single-element `supported` silences
-#'   the announcement regardless, since the reading names no branch a caller
-#'   supporting one type could have taken differently.
+#'   at once pass `FALSE` to stay silent. No message is emitted when the
+#'   diagnostic supports only one exposure type.
 #' @param call The calling environment, used to build the error's call.
 #'
 #' @return A single string: `"binary"`, `"categorical"`, or `"continuous"`.

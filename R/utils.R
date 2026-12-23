@@ -1,8 +1,8 @@
 #' Should informational messages be suppressed?
 #'
-#' Reads `options(positively.quiet)`, defaulting to `FALSE`. When `TRUE`,
-#' `alert_info()` stays silent so that diagnostics can run without console
-#' chatter.
+#' Read `getOption("positively.quiet", FALSE)`. When the option is `TRUE`,
+#' `alert_info()` suppresses informational messages so that diagnostics can
+#' run without console output.
 #'
 #' @return A single logical value.
 #' @keywords internal
@@ -75,9 +75,8 @@ warn <- function(
 
 #' Emit an informational message
 #'
-#' A wrapper around [cli::cli_alert_info()] that respects
-#' `options(positively.quiet)`. When the option is `TRUE`, the message is
-#' suppressed entirely.
+#' This wrapper around [cli::cli_alert_info()] suppresses messages when
+#' `options(positively.quiet = TRUE)` is set.
 #'
 #' @param .message The message text, which may use cli inline markup.
 #' @param .envir The environment in which to evaluate cli glue expressions.
