@@ -41,7 +41,9 @@ hdr_density <- new_class(
 #'
 #' - `fit(formula, data)` fits the conditional-density model and returns any
 #'   fitted state as a list. `check_hdr()` builds `formula` as
-#'   `exposure ~ covariates` and passes the analysis `data`.
+#'   `exposure ~ covariates`, with every name backquoted so that a column name
+#'   that is not syntactic R, such as `body mass`, is read as the column it
+#'   names, and passes the analysis `data`.
 #' - `density(state, a, newdata)` returns \eqn{\hat{f}(a \mid l)} for the
 #'   scalar or vector target `a`, recycled against the rows of `newdata`. It
 #'   receives the state from `fit()`.

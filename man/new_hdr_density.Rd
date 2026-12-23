@@ -43,7 +43,9 @@ therefore needs three pieces, which map to the three arguments:
 \itemize{
 \item \code{fit(formula, data)} fits the conditional-density model and returns any
 fitted state as a list. \code{check_hdr()} builds \code{formula} as
-\code{exposure ~ covariates} and passes the analysis \code{data}.
+\code{exposure ~ covariates}, with every name backquoted so that a column name
+that is not syntactic R, such as \verb{body mass}, is read as the column it
+names, and passes the analysis \code{data}.
 \item \code{density(state, a, newdata)} returns \eqn{\hat{f}(a \mid l)} for the
 scalar or vector target \code{a}, recycled against the rows of \code{newdata}. It
 receives the state from \code{fit()}.

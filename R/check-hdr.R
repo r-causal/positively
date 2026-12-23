@@ -681,7 +681,13 @@ hdr_fit <- function(
   mass,
   call = rlang::caller_env()
 ) {
-  formula <- stats::reformulate(covariate_names, response = exposure_name)
+  # Backquoted, so a column name that is not syntactic R, such as `body mass`
+  # or `log(x)`, reaches the estimator as the column it names rather than as
+  # code to parse or evaluate.
+  formula <- stats::reformulate(
+    backquote_names(covariate_names),
+    response = backquote_names(exposure_name)
+  )
   state <- density_estimator@fit(formula, analysis)
   cutoff <- hdr_thresholds(
     density_estimator,

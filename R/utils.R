@@ -91,3 +91,21 @@ alert_info <- function(.message, .envir = parent.frame()) {
   }
   invisible()
 }
+
+#' Backquote column names for use as formula terms
+#'
+#' A formula built from text parses each name, so a name that is not syntactic
+#' R would fail to parse, as `body mass` does, or be read as code, as `log(x)`
+#' is. Backquoting makes each name a symbol for the column it names; a backtick
+#' or backslash inside a name is escaped first.
+#'
+#' @param names A character vector of column names.
+#'
+#' @return A character vector of backquoted names.
+#' @keywords internal
+#' @noRd
+backquote_names <- function(names) {
+  escaped <- gsub("\\", "\\\\", names, fixed = TRUE)
+  escaped <- gsub("`", "\\`", escaped, fixed = TRUE)
+  paste0("`", escaped, "`")
+}

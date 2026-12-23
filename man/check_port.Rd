@@ -64,7 +64,10 @@ rule, which selects exactly the subgroup's rows), \code{exposure_level} (the
 exposure level examined), \code{n} (the subgroup size), \code{proportion} (its share
 of the sample), \code{prevalence} (the exposure prevalence in the subgroup), and
 \code{low_support} (the logical reading-rule outcome). It also carries the
-\verb{@trees}, \verb{@alpha}, \verb{@beta}, and \verb{@gamma} properties.
+\verb{@trees}, \verb{@alpha}, \verb{@beta}, and \verb{@gamma} properties. A covariate whose
+name is not syntactic R, such as \verb{body mass}, enters the fitted \verb{@trees}
+under the syntactic name \code{\link[=make.names]{make.names()}} gives it, while \code{subgroup} and
+\code{description} name it as the data do.
 
 \code{\link[generics:glance]{generics::glance()}} returns a one-row tibble with \code{n} (the sample size),
 \code{n_subgroups} (how many distinct subgroups were reported, the number of

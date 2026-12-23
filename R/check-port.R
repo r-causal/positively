@@ -116,7 +116,10 @@ port_result <- new_class(
 #'   exposure level examined), `n` (the subgroup size), `proportion` (its share
 #'   of the sample), `prevalence` (the exposure prevalence in the subgroup), and
 #'   `low_support` (the logical reading-rule outcome). It also carries the
-#'   `@trees`, `@alpha`, `@beta`, and `@gamma` properties.
+#'   `@trees`, `@alpha`, `@beta`, and `@gamma` properties. A covariate whose
+#'   name is not syntactic R, such as `body mass`, enters the fitted `@trees`
+#'   under the syntactic name [make.names()] gives it, while `subgroup` and
+#'   `description` name it as the data do.
 #'
 #'   [generics::glance()] returns a one-row tibble with `n` (the sample size),
 #'   `n_subgroups` (how many distinct subgroups were reported, the number of
@@ -627,19 +630,40 @@ port_search <- function(
 #' @keywords internal
 #' @noRd
 fit_port_tree <- function(response, covariate_data, control) {
+  # The formula is built from text, so a covariate name that is not syntactic R
+  # would be parsed rather than read: `body mass` fails to parse, and `log(x)`
+  # is evaluated as the log of whatever `x` is in scope. The tree is fitted on
+  # syntactic stand-ins instead, which port_tree_splits() maps back.
+  fitted_names <- port_fitted_names(names(covariate_data))
   # The response column name must not collide with a covariate: rpart segfaults
   # on a formula whose response term also appears as a predictor.
   response_name <- make.unique(
-    c(names(covariate_data), ".port_response")
-  )[[ncol(covariate_data) + 1L]]
+    c(fitted_names, ".port_response")
+  )[[length(fitted_names) + 1L]]
   tree_data <- covariate_data
+  names(tree_data) <- fitted_names
   tree_data[[response_name]] <- response
   rpart::rpart(
-    stats::reformulate(names(covariate_data), response = response_name),
+    stats::reformulate(fitted_names, response = response_name),
     data = tree_data,
     method = "anova",
     control = control
   )
+}
+
+#' The syntactic names a PoRT tree is fitted on
+#'
+#' A syntactic, distinct set of names is returned unchanged, so the fitted trees
+#' name the covariates as the data do whenever they can.
+#'
+#' @param covariate_names The covariate column names.
+#'
+#' @return A character vector of syntactic, distinct names, parallel to
+#'   `covariate_names`.
+#' @keywords internal
+#' @noRd
+port_fitted_names <- function(covariate_names) {
+  make.names(covariate_names, unique = TRUE)
 }
 
 # ---- Reading the tree -----------------------------------------------------
@@ -740,7 +764,7 @@ port_tree_rows <- function(
   if (length(nodes) == 0) {
     return(empty_port_tibble(sequential = FALSE))
   }
-  splits <- port_tree_splits(tree)
+  splits <- port_tree_splits(tree, names(covariate_data))
   described <- lapply(nodes, function(node) {
     idx <- match(node, node_ids)
     conditions <- port_node_conditions(node, node_ids, splits)
@@ -765,6 +789,8 @@ port_tree_rows <- function(
 #' other rows than the node holds.
 #'
 #' @param tree A fitted `rpart` object.
+#' @param covariate_names The names of the covariates the tree was fitted on,
+#'   as the data name them, which replace the syntactic stand-ins the fit used.
 #'
 #' @return A list parallel to the rows of `tree$frame`. A leaf's entry is
 #'   `NULL`. An internal node's entry holds `variable` and `numeric`; a numeric
@@ -773,7 +799,11 @@ port_tree_rows <- function(
 #'   `right_levels`, the levels each child keeps.
 #' @keywords internal
 #' @noRd
-port_tree_splits <- function(tree) {
+port_tree_splits <- function(tree, covariate_names) {
+  original_names <- rlang::set_names(
+    covariate_names,
+    port_fitted_names(covariate_names)
+  )
   frame <- tree$frame
   is_leaf <- frame$var == "<leaf>"
   # tree$splits holds, node by node, each internal node's primary split followed
@@ -785,7 +815,8 @@ port_tree_splits <- function(tree) {
     if (is_leaf[[i]]) {
       return(NULL)
     }
-    variable <- as.character(frame$var[[i]])
+    fitted_name <- as.character(frame$var[[i]])
+    variable <- original_names[[fitted_name]]
     ncat <- tree$splits[split_row[[i]], "ncat"]
     index <- tree$splits[split_row[[i]], "index"]
     if (ncat < 2) {
@@ -797,7 +828,7 @@ port_tree_splits <- function(tree) {
       ))
     }
     direction <- tree$csplit[index, ]
-    levels <- xlevels[[variable]]
+    levels <- xlevels[[fitted_name]]
     list(
       variable = variable,
       numeric = FALSE,
