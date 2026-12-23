@@ -18,13 +18,20 @@ knitr::opts_chunk$set(
 <!-- badges: start -->
 [![Lifecycle: experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
 [![R-CMD-check](https://github.com/r-causal/positively/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/r-causal/positively/actions/workflows/R-CMD-check.yaml)
+[![CRAN status](https://www.r-pkg.org/badges/version/positively)](https://CRAN.R-project.org/package=positively)
 <!-- badges: end -->
 
 positively provides diagnostics for positivity violations and extrapolation in causal inference. Causal effect estimates rest on the positivity assumption, which requires that, within each covariate stratum of the target population, the exposure levels under study have positive probability for a discrete exposure or positive conditional density for a continuous exposure. Limited support can produce extreme weights and unstable estimates in inverse probability weighting. With outcome regression, it can require predictions for exposure and covariate combinations that are poorly represented in the data. Both approaches can yield biased estimates.
 
 ## Installation
 
-positively is not yet on CRAN. You can install the development version from [GitHub](https://github.com/r-causal/positively) with:
+You can install positively from CRAN with:
+
+``` r
+install.packages("positively")
+```
+
+You can install the development version from [GitHub](https://github.com/r-causal/positively) with:
 
 ``` r
 # install.packages("pak")
