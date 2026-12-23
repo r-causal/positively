@@ -4254,8 +4254,9 @@ test_that("an outcome formula undefined at every node is a classed error", {
   data <- data.frame(x = stats::rnorm(n))
   data$a <- data$x + stats::rnorm(n)
   data$yy <- data$a + data$x + stats::rnorm(n)
-  # cut() into a count of cells recomputes its breaks from whatever values it
-  # is given, so its levels follow the exposure values the curve is read at.
+  # relevel() of a factor built from the exposure takes its levels from
+  # whatever values it is given, so it fails wherever those values reach only
+  # one of them.
   expect_snapshot_abort(
     withr::with_seed(
       1,
@@ -4266,7 +4267,7 @@ test_that("an outcome formula undefined at every node is a classed error", {
         x,
         estimator = "gcomp",
         exposure_type = "continuous",
-        outcome_formula = yy ~ cut(a, 6) + x,
+        outcome_formula = yy ~ relevel(factor(a > 0), "TRUE") + x,
         n_boot = 2
       )
     ),
@@ -4983,6 +4984,18 @@ test_that("a summary of the exposure taken inside a formula is a classed error",
       "gcomp",
       exposure_type = "continuous",
       msm_formula = ~ cut(a, c(-Inf, stats::quantile(a, 1:2 / 3), Inf)),
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  # cut() into a count of cells takes its breaks from the range of the values
+  # it is given.
+  expect_error(
+    fit_eta(
+      continuous,
+      "gcomp",
+      exposure_type = "continuous",
+      outcome_formula = y ~ cut(a, 6) + x1 + x2,
       n_boot = 2
     ),
     class = "positively_formula_error"

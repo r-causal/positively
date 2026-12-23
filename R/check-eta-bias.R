@@ -283,7 +283,14 @@ eta_bias_result <- new_class(
 #'   constant such as a scalar or the breaks of [cut()] may come from the
 #'   environment, while a term that depends on the order of the rows, such as
 #'   [cumsum()], or that is drawn at random, such as [jitter()] or
-#'   [stats::rnorm()], is an error too. A string is read as a formula, as
+#'   [stats::rnorm()], is an error too. The comparison allows for rounding
+#'   error on the scale over which each variable varies, so a term that
+#'   centers a column far from zero relative to its spread, such as
+#'   `I(x - mean(x))` of values near a billion that vary by a few units, can be
+#'   rejected although it reads only the rows; center such a column before
+#'   passing it. The treatment model is evaluated only at the observed rows, so
+#'   a summary of a column, such as `I(x - mean(x))`, is taken over those rows
+#'   and may appear here. A string is read as a formula, as
 #'   [stats::as.formula()] reads it.
 #' @param outcome_formula An optional model formula for the outcome regression.
 #'   `NULL` (the default) fits a main-effects model of the outcome on the
@@ -307,10 +314,17 @@ eta_bias_result <- new_class(
 #'   the model is undefined. A term whose levels follow the values it is given,
 #'   such as [stats::relevel()] of a factor built from the exposure, fails on a
 #'   set of exposure values that reaches only one level, which is an error;
-#'   give such a term fixed levels. As with `exposure_formula`, the formula
-#'   reads its variables from the exposure, `.covariates`, and the outcome, and
-#'   a dot stands for the exposure and the covariates. A string is read as a
-#'   formula, as [stats::as.formula()] reads it.
+#'   give such a term fixed levels. A term that summarizes the exposure over
+#'   the rows it is evaluated at, such as `I(a - mean(a))` or
+#'   `I(a > median(a))`, is an error, which [stats::predict()] would not raise:
+#'   the counterfactual predictions set every row to one exposure value, where
+#'   the summary would be taken over that value rather than over the observed
+#'   exposure. Compute the summary once, as in `center <- mean(a)` with
+#'   `I(a - center)`, or use a term that holds it fixed, such as `scale(a)`. As
+#'   with `exposure_formula`, the formula reads its variables from the
+#'   exposure, `.covariates`, and the outcome, and a dot stands for the
+#'   exposure and the covariates. A string is read as a formula, as
+#'   [stats::as.formula()] reads it.
 #' @param outcome_type One of `"auto"` (detect from the outcome, the default),
 #'   `"continuous"`, or `"binary"`.
 #' @param truncation An optional length-two numeric vector `c(lower, upper)`
@@ -355,7 +369,12 @@ eta_bias_result <- new_class(
 #'   exposure and held fixed wherever the working model is evaluated. The
 #'   working model reads the exposure alone, and a dot stands for it; a term
 #'   that reads values from anywhere else is an error, checked as it is for
-#'   `exposure_formula`. A formula with a response is an error too, since the
+#'   `exposure_formula`. The working model is evaluated at exposure values the
+#'   data never held, so a term that summarizes the exposure over the values it
+#'   is given, such as `I(a > median(a))`, `rank(a)`, or [cut()] at quantiles
+#'   computed inside the formula, is an error, as it is for `outcome_formula`;
+#'   compute the summary once and pass it as a constant. A formula with a
+#'   response is an error too, since the
 #'   response is the counterfactual mean outcome the diagnostic supplies. A
 #'   string is read as a formula, as [stats::as.formula()] reads it. A discrete
 #'   estimand is a set of contrasts and imposes no working model, so supplying
@@ -1092,6 +1111,7 @@ resolve_eta_formulas <- function(
         "outcome_formula",
         data$outcome,
         outcome_shown,
+        exposure_name = exposure_name,
         call = call
       )
     }
@@ -1183,6 +1203,10 @@ eta_expand_dot <- function(formula, columns) {
 #'   from outside the columns.
 #' @param failed The message of the error raised when the frame cannot be
 #'   built on the columns at all.
+#' @param exposure_name The exposure column name, for a formula the model
+#'   evaluates at exposure values the data never held, which is checked to
+#'   evaluate each row on that row's exposure alone, or `NULL` for one it
+#'   evaluates only at the observed rows.
 #' @param call The calling environment, used to build the error's call.
 #'
 #' @return `formula`, invisibly, when every variable follows the rows.
@@ -1201,6 +1225,7 @@ eta_check_formula_rows <- function(
     "{.arg {arg}} could not be evaluated on the columns the model is fitted on.",
     x = "Evaluating {.code {formula_shown}} on them raised the error below."
   ),
+  exposure_name = NULL,
   call = rlang::caller_env()
 ) {
   n <- NROW(data[[1L]])
@@ -1218,14 +1243,14 @@ eta_check_formula_rows <- function(
   }
   # A frame that cannot be built on the rows in order fails for a reason of
   # its own, which the parent error states. The hint on where a variable
-  # should come from belongs only to a formula that names something other than
-  # the columns.
+  # should come from belongs only to a formula that reads one from outside
+  # the columns that is found nowhere or is not one value per row.
   full <- rlang::try_fetch(
     frame_on(formula, seq_len(n)),
     error = function(cnd) {
-      outside <- setdiff(all.vars(formula), names(data))
+      misplaced <- eta_misplaced_variables(formula, names(data), n)
       abort(
-        c(failed, i = if (length(outside) > 0) hint),
+        c(failed, i = if (length(misplaced) > 0) hint),
         error_class = "positively_formula_error",
         call = call,
         parent = cnd
@@ -1265,6 +1290,16 @@ eta_check_formula_rows <- function(
     logical(1)
   )
   if (all(follows)) {
+    if (!is.null(exposure_name)) {
+      eta_check_formula_points(
+        full,
+        data,
+        exposure_name,
+        arg,
+        formula_shown,
+        call = call
+      )
+    }
     return(invisible(formula))
   }
   read <- names(full)[!follows]
@@ -1287,15 +1322,183 @@ eta_check_formula_rows <- function(
   )
 }
 
-#' Compare a model-frame variable with the same variable on shifted rows
+#' Name the variables a formula reads from outside its columns that cannot be
+#' one value per row
 #'
-#' A numeric variable is compared to rounding error, since a term such as
-#' `I(x - mean(x))` sums its column in another order. That error is measured
-#' against the spread of the variable's values, the scale on which its rows
-#' differ from one another, and not against their size, since values that
-#' differ by a few units on a scale of billions agree to any small relative
-#' tolerance without being the values of the rows. A variable whose values are
-#' all equal has no spread, and is compared to rounding error of its size.
+#' @param formula A model formula.
+#' @param columns The names of the columns the model is fitted on.
+#' @param n The number of rows.
+#'
+#' @return The names of the variables outside `columns` that are found
+#'   nowhere, or that the formula reads as they stand although they do not
+#'   hold one value per row. A constant such as a degree or a set of breaks
+#'   passed to a function is not among them.
+#' @keywords internal
+#' @noRd
+eta_misplaced_variables <- function(formula, columns, n) {
+  outside <- setdiff(all.vars(formula), columns)
+  if (length(outside) == 0L) {
+    return(character(0))
+  }
+  env <- environment(formula) %||% globalenv()
+  bare <- tryCatch(
+    vapply(
+      as.list(attr(stats::terms(formula), "variables"))[-1L],
+      deparse1,
+      character(1)
+    ),
+    error = function(cnd) character(0)
+  )
+  misplaced <- vapply(
+    outside,
+    function(name) {
+      if (!exists(name, envir = env)) {
+        return(TRUE)
+      }
+      name %in% bare && NROW(get(name, envir = env)) != n
+    },
+    logical(1)
+  )
+  outside[misplaced]
+}
+
+#' Require a formula to evaluate each row on that row's exposure alone
+#'
+#' The outcome model and the working model are evaluated at exposure values
+#' the data never held: the outcome model at each level or value the
+#' counterfactual sets every row to, and the working model at the nodes of the
+#' projection rule and at every drawn exposure. A term that summarizes the
+#' exposure over the rows it is given, such as `I(a - mean(a))` or
+#' `I(a > median(a))`, would take that summary over those values rather than
+#' over the observed exposure, and so describe a model other than the one that
+#' was fitted. A term whose summary the fit holds fixed through its predvars,
+#' such as [scale()], [poly()], or [splines::ns()], keeps the observed one.
+#'
+#' The frame is rebuilt with the terms of the observed one, the covariates as
+#' observed, and the exposure changed at some rows and kept at others: every
+#' row set to one observed value, and the first half of the rows kept with the
+#' rest set to the least or the greatest exposure. A row whose own values are
+#' unchanged must come back unchanged. A rebuild that fails is passed over, as
+#' a term whose levels follow the values it is given, such as [relevel()] of a
+#' factor built from the exposure, can fail on a set of values that reaches
+#' only one level, which is an error of its own where the model is evaluated.
+#'
+#' @param full The model frame built on the observed rows.
+#' @param data The named list of columns `full` was built on.
+#' @param exposure_name The exposure column name.
+#' @param arg The name of the formula argument, used in the error.
+#' @param formula_shown The formula as written, for the error to quote.
+#' @param call The calling environment, used to build the error's call.
+#'
+#' @return `NULL`, invisibly, when every row depends on its own values alone.
+#' @keywords internal
+#' @noRd
+eta_check_formula_points <- function(
+  full,
+  data,
+  exposure_name,
+  arg,
+  formula_shown,
+  call = rlang::caller_env()
+) {
+  exposure <- data[[exposure_name]]
+  n <- NROW(exposure)
+  ordered <- order(exposure)
+  # One row per observed value of a discrete exposure, and rows across the
+  # range of a continuous one, so that a summary such as the median is passed
+  # on both sides.
+  distinct <- which(!duplicated(exposure))
+  picks <- if (length(distinct) <= 5L) {
+    distinct
+  } else {
+    ordered[unique(round(seq(1, n, length.out = 5L)))]
+  }
+  kept <- seq_len(n %/% 2L)
+  contexts <- c(
+    lapply(picks, function(row) {
+      list(
+        values = exposure[rep(row, n)],
+        rows = which(exposure == exposure[row])
+      )
+    }),
+    lapply(ordered[c(1L, n)], function(row) {
+      list(
+        values = exposure[c(kept, rep(row, n - length(kept)))],
+        rows = kept
+      )
+    })
+  )
+  terms <- attr(full, "terms")
+  changed <- rep(FALSE, length(full))
+  for (context in contexts) {
+    moved <- data
+    moved[[exposure_name]] <- context$values
+    frame <- tryCatch(
+      suppressWarnings(stats::model.frame(
+        terms,
+        data = moved,
+        na.action = stats::na.pass
+      )),
+      error = function(cnd) NULL
+    )
+    if (is.null(frame)) {
+      next
+    }
+    changed <- changed |
+      !vapply(
+        seq_along(full),
+        function(j) {
+          eta_values_agree(
+            eta_rows(full[[j]], context$rows),
+            eta_rows(frame[[j]], context$rows),
+            reference = full[[j]]
+          )
+        },
+        logical(1)
+      )
+  }
+  if (!any(changed)) {
+    return(invisible(NULL))
+  }
+  read <- names(full)[changed]
+  abort(
+    c(
+      "{.arg {arg}} must evaluate each row on the values of that row.",
+      x = paste(
+        "In {.code {formula_shown}}, {.code {read}} {?changes/change} at a row",
+        "when only the exposure at other rows changes, so {?it summarizes/they",
+        "summarize} the exposure over the rows the model is evaluated at."
+      ),
+      i = paste(
+        "The model is evaluated at exposure values the data never held, where",
+        "a summary such as {.fn mean} or {.fn median} of the exposure would be",
+        "taken over those values rather than over the observed exposure."
+      ),
+      i = paste(
+        "Compute the summary once and use it as a constant, as in",
+        "{.code center <- mean(a)} with {.code I(a - center)}, or use a term",
+        "that holds it fixed, such as {.fn scale}, {.fn poly}, or",
+        "{.fn splines::ns}."
+      )
+    ),
+    error_class = "positively_formula_error",
+    call = call
+  )
+}
+
+#' Take rows of a model-frame variable
+#'
+#' @param x A vector or matrix.
+#' @param rows The rows to take.
+#'
+#' @return The rows of `x`.
+#' @keywords internal
+#' @noRd
+eta_rows <- function(x, rows) {
+  if (is.matrix(x)) x[rows, , drop = FALSE] else x[rows]
+}
+
+#' Compare a model-frame variable with the same variable on shifted rows
 #'
 #' @param full The variable built on the rows in order.
 #' @param shifted The variable built on the rows taken in the order `shift`.
@@ -1305,40 +1508,100 @@ eta_check_formula_rows <- function(
 #' @keywords internal
 #' @noRd
 eta_column_follows <- function(full, shifted, shift) {
-  expected <- if (is.matrix(full)) full[shift, , drop = FALSE] else full[shift]
+  eta_values_agree(eta_rows(full, shift), shifted, reference = full)
+}
+
+#' Compare two builds of a model-frame variable
+#'
+#' A numeric variable is compared to rounding error, since a term such as
+#' `I(x - mean(x))` sums its column in another order. That error is measured
+#' against the spread of the variable's values, the scale on which its rows
+#' differ from one another, and not against their size, since values that
+#' differ by a few units on a scale of billions agree to any small relative
+#' tolerance without being the values of the rows. A variable whose values are
+#' all equal has no spread, and only then is it compared to rounding error of
+#' its size. Each column of a matrix variable, such as a basis or a
+#' [cbind()] of columns, is compared on its own spread, since one column on a
+#' large scale would otherwise set a tolerance that a column beside it on a
+#' small scale could pass unexamined.
+#'
+#' The spread is that of the rows in order, so a term that centers a column
+#' far from zero, such as `I(x - mean(x))` of values near a billion that vary
+#' by a few units, can differ by more than its rounding error allows and be
+#' rejected although it reads only the rows.
+#'
+#' @param expected The variable as it should be.
+#' @param actual The variable as it was built.
+#' @param reference The variable on all of the rows in order, whose spread sets
+#'   the tolerance.
+#'
+#' @return `TRUE` when `actual` is `expected`, to rounding error for a numeric
+#'   variable.
+#' @keywords internal
+#' @noRd
+eta_values_agree <- function(expected, actual, reference = expected) {
   if (
-    !identical(NROW(expected), NROW(shifted)) ||
-      !identical(NCOL(expected), NCOL(shifted))
+    !identical(NROW(expected), NROW(actual)) ||
+      !identical(NCOL(expected), NCOL(actual))
   ) {
     return(FALSE)
   }
-  if (!is.numeric(expected) || !is.numeric(shifted)) {
-    return(identical(as.character(expected), as.character(shifted)))
+  if (is.matrix(expected) && NCOL(expected) > 1L) {
+    return(all(vapply(
+      seq_len(NCOL(expected)),
+      function(k) {
+        eta_values_agree(
+          expected[, k],
+          eta_column(actual, k),
+          reference = eta_column(reference, k)
+        )
+      },
+      logical(1)
+    )))
+  }
+  if (!is.numeric(expected) || !is.numeric(actual)) {
+    return(identical(as.character(expected), as.character(actual)))
   }
   expected <- as.numeric(expected)
-  shifted <- as.numeric(shifted)
-  if (identical(expected, shifted)) {
+  actual <- as.numeric(actual)
+  if (identical(expected, actual)) {
     return(TRUE)
   }
   # Missing and infinite values carry no rounding error, so they must sit at
   # the same rows and agree exactly.
   finite <- is.finite(expected)
   if (
-    !identical(finite, is.finite(shifted)) ||
-      !identical(expected[!finite], shifted[!finite])
+    !identical(finite, is.finite(actual)) ||
+      !identical(expected[!finite], actual[!finite])
   ) {
     return(FALSE)
   }
   expected <- expected[finite]
-  shifted <- shifted[finite]
+  actual <- actual[finite]
   if (length(expected) == 0L) {
     return(TRUE)
   }
-  tolerance <- max(
-    1e-8 * diff(range(expected)),
+  reference <- as.numeric(reference)
+  reference <- reference[is.finite(reference)]
+  spread <- diff(range(reference, expected))
+  tolerance <- if (spread > 0) {
+    1e-8 * spread
+  } else {
     1e-12 * max(abs(expected))
-  )
-  max(abs(expected - shifted)) <= tolerance
+  }
+  max(abs(expected - actual)) <= tolerance
+}
+
+#' Take one column of a variable that may be a matrix
+#'
+#' @param x A vector or matrix.
+#' @param k The column to take.
+#'
+#' @return Column `k` of a matrix, or `x` itself otherwise.
+#' @keywords internal
+#' @noRd
+eta_column <- function(x, k) {
+  if (is.matrix(x)) x[, k] else x
 }
 
 #' Require an outcome-model formula with a response
@@ -1663,6 +1926,7 @@ eta_spec_continuous <- function(
       "{.arg msm_formula} must be a working model of the observed exposure.",
       x = "{.code {formula_shown}} could not be evaluated on it."
     ),
+    exposure_name = exposure_name,
     call = call
   )
 

@@ -471,12 +471,15 @@
 
     Code
       withr::with_seed(1, check_eta_bias(data, a, yy, x, estimator = "gcomp",
-        exposure_type = "continuous", outcome_formula = yy ~ cut(a, 6) + x, n_boot = 2))
+        exposure_type = "continuous", outcome_formula = yy ~ relevel(factor(a > 0),
+        "TRUE") + x, n_boot = 2))
     Condition
       Error in `check_eta_bias()`:
       ! `outcome_formula` must be a model that can be evaluated at any exposure value.
-      x `yy ~ cut(a, 6) + x` could not be evaluated at exposure values away from the observed data.
+      x `yy ~ relevel(factor(a > 0), "TRUE") + x` could not be evaluated at exposure values away from the observed data.
       i A term whose levels follow the values it is given fails where those values reach only one of them; give it fixed levels, as in `factor(a > 0, levels = c(FALSE, TRUE))`.
+      Caused by error in `relevel.factor()`:
+      ! 'ref' must be an existing level
 
 # a rule stopped at its panel cap says so when it leaves no projection
 
@@ -576,6 +579,30 @@
       ! `msm_formula` must be a one-sided formula, or a string that reads as one.
       x Found a character vector of length 2.
       i The working model's response is the counterfactual mean outcome, which the diagnostic supplies, so it is written as `~ terms`.
+
+# a summary of the exposure taken inside a formula is a classed error
+
+    Code
+      fit_eta(binary, "gcomp", outcome_formula = y ~ I(a - mean(a)) + x1 + x2,
+      n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `outcome_formula` must evaluate each row on the values of that row.
+      x In `y ~ I(a - mean(a)) + x1 + x2`, `I(a - mean(a))` changes at a row when only the exposure at other rows changes, so it summarizes the exposure over the rows the model is evaluated at.
+      i The model is evaluated at exposure values the data never held, where a summary such as `mean()` or `median()` of the exposure would be taken over those values rather than over the observed exposure.
+      i Compute the summary once and use it as a constant, as in `center <- mean(a)` with `I(a - center)`, or use a term that holds it fixed, such as `scale()`, `poly()`, or `splines::ns()`.
+
+---
+
+    Code
+      fit_eta(continuous, "gcomp", exposure_type = "continuous", msm_formula = ~ a +
+        I(a > median(a)), n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `msm_formula` must evaluate each row on the values of that row.
+      x In `~a + I(a > median(a))`, `I(a > median(a))` changes at a row when only the exposure at other rows changes, so it summarizes the exposure over the rows the model is evaluated at.
+      i The model is evaluated at exposure values the data never held, where a summary such as `mean()` or `median()` of the exposure would be taken over those values rather than over the observed exposure.
+      i Compute the summary once and use it as a constant, as in `center <- mean(a)` with `I(a - center)`, or use a term that holds it fixed, such as `scale()`, `poly()`, or `splines::ns()`.
 
 # a formula that fails on the columns keeps its own error
 

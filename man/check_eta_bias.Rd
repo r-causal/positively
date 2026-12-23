@@ -103,7 +103,14 @@ variable to shift with them, so a function, an element of a list, or a
 constant such as a scalar or the breaks of \code{\link[=cut]{cut()}} may come from the
 environment, while a term that depends on the order of the rows, such as
 \code{\link[=cumsum]{cumsum()}}, or that is drawn at random, such as \code{\link[=jitter]{jitter()}} or
-\code{\link[stats:rnorm]{stats::rnorm()}}, is an error too. A string is read as a formula, as
+\code{\link[stats:rnorm]{stats::rnorm()}}, is an error too. The comparison allows for rounding
+error on the scale over which each variable varies, so a term that
+centers a column far from zero relative to its spread, such as
+\code{I(x - mean(x))} of values near a billion that vary by a few units, can be
+rejected although it reads only the rows; center such a column before
+passing it. The treatment model is evaluated only at the observed rows, so
+a summary of a column, such as \code{I(x - mean(x))}, is taken over those rows
+and may appear here. A string is read as a formula, as
 \code{\link[stats:as.formula]{stats::as.formula()}} reads it.}
 
 \item{outcome_formula}{An optional model formula for the outcome regression.
@@ -128,10 +135,17 @@ dropped, and an exposure value that reaches one is treated as a value where
 the model is undefined. A term whose levels follow the values it is given,
 such as \code{\link[stats:relevel]{stats::relevel()}} of a factor built from the exposure, fails on a
 set of exposure values that reaches only one level, which is an error;
-give such a term fixed levels. As with \code{exposure_formula}, the formula
-reads its variables from the exposure, \code{.covariates}, and the outcome, and
-a dot stands for the exposure and the covariates. A string is read as a
-formula, as \code{\link[stats:as.formula]{stats::as.formula()}} reads it.}
+give such a term fixed levels. A term that summarizes the exposure over
+the rows it is evaluated at, such as \code{I(a - mean(a))} or
+\code{I(a > median(a))}, is an error, which \code{\link[stats:predict]{stats::predict()}} would not raise:
+the counterfactual predictions set every row to one exposure value, where
+the summary would be taken over that value rather than over the observed
+exposure. Compute the summary once, as in \code{center <- mean(a)} with
+\code{I(a - center)}, or use a term that holds it fixed, such as \code{scale(a)}. As
+with \code{exposure_formula}, the formula reads its variables from the
+exposure, \code{.covariates}, and the outcome, and a dot stands for the
+exposure and the covariates. A string is read as a formula, as
+\code{\link[stats:as.formula]{stats::as.formula()}} reads it.}
 
 \item{outcome_type}{One of \code{"auto"} (detect from the outcome, the default),
 \code{"continuous"}, or \code{"binary"}.}
@@ -184,7 +198,12 @@ as \code{poly()} or \code{scale()} of the exposure is computed once from the obs
 exposure and held fixed wherever the working model is evaluated. The
 working model reads the exposure alone, and a dot stands for it; a term
 that reads values from anywhere else is an error, checked as it is for
-\code{exposure_formula}. A formula with a response is an error too, since the
+\code{exposure_formula}. The working model is evaluated at exposure values the
+data never held, so a term that summarizes the exposure over the values it
+is given, such as \code{I(a > median(a))}, \code{rank(a)}, or \code{\link[=cut]{cut()}} at quantiles
+computed inside the formula, is an error, as it is for \code{outcome_formula};
+compute the summary once and pass it as a constant. A formula with a
+response is an error too, since the
 response is the counterfactual mean outcome the diagnostic supplies. A
 string is read as a formula, as \code{\link[stats:as.formula]{stats::as.formula()}} reads it. A discrete
 estimand is a set of contrasts and imposes no working model, so supplying
