@@ -3507,10 +3507,11 @@ eta_estimate <- function(estimator, a, y, gmat, qmat, spec) {
 #' the truth. The tolerance is the cost of every G-computation draw, since each
 #' evaluates its refit at every node, so it is set where the error stays well
 #' below the Monte Carlo error of a run of a few thousand draws rather than as
-#' tight as the rule could go. Against closed forms the coefficients of smooth
-#' and piecewise-constant working models come out within about `1e-7` of their
-#' exact values, and those with a jump at the edge of a term's domain, such as
-#' `log()` near zero, within a few times that. A rule that reaches its panel
+#' tight as the rule could go. Checked against closed forms where they exist
+#' and against a far tighter run of the same rule where they do not, the
+#' coefficients of smooth and piecewise-constant working models come out within
+#' about `1e-7` of their exact values, and those with a jump at the edge of a
+#' term's domain, such as `log()` near zero, within a few times that. A rule that reaches its panel
 #' limit first, as a working model of a few hundred cells can, says so in a
 #' `positively_quadrature_warning`.
 #'
