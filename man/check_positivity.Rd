@@ -39,9 +39,10 @@ any diagnostic runs.}
 \code{list(port = list(alpha = 0.1))}. Each name must be a diagnostic being run.}
 }
 \value{
-A \link{positivity_check} object holding one \link{positivity_diagnostic} child
-per diagnostic, named for the diagnostic that produced it, alongside the
-exposure, covariates, exposure type, and sample size the call resolved.
+A \link{positivity_check} object holding one \link{positivity_diagnostic}
+object per diagnostic, named for the diagnostic that produced it,
+alongside the exposure, covariates, exposure type, and sample size the
+call resolved.
 }
 \description{
 \code{check_positivity()} runs a set of diagnostics appropriate for the exposure

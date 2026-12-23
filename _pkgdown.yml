@@ -58,7 +58,7 @@ reference:
   - new_hdr_density
 - title: Datasets
   desc: >
-    Example data with planted positivity violations.
+    Example data with known positivity violations.
   contents:
   - pos_violations
   - pos_violations_long

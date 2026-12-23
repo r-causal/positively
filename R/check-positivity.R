@@ -100,9 +100,10 @@ default_diagnostics <- function(exposure_type) {
 #' @param args A named list of per-diagnostic option lists, for example
 #'   `list(port = list(alpha = 0.1))`. Each name must be a diagnostic being run.
 #'
-#' @return A [positivity_check] object holding one [positivity_diagnostic] child
-#'   per diagnostic, named for the diagnostic that produced it, alongside the
-#'   exposure, covariates, exposure type, and sample size the call resolved.
+#' @return A [positivity_check] object holding one [positivity_diagnostic]
+#'   object per diagnostic, named for the diagnostic that produced it,
+#'   alongside the exposure, covariates, exposure type, and sample size the
+#'   call resolved.
 #'
 #' @seealso [check_edp()], [check_port()], [check_hat_values()], [check_hdr()],
 #'   and [check_extrapolation()] for the individual diagnostics, and

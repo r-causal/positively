@@ -95,12 +95,11 @@ density_ratios_result <- new_class(
 #' violation, and the per-time mean at a later time point can fall below one
 #' even when treatment support is adequate. Interpret both statistics in light
 #' of the fitted intervention and censoring process. For a static intervention
-#' fitted with \pkg{lmtp}'s default `mtp = TRUE`, a row whose observed
-#' treatment departs from the intervention carries a very small positive ratio
-#' rather than zero, so `prop_zero` does not count those rows. With
-#' `mtp = FALSE`, those rows carry a ratio of exactly zero and `prop_zero`
-#' counts them.
-#' \pkg{lmtp} also trims the stored ratios at their 0.999 quantile by default
+#' fitted with `mtp = TRUE`, \pkg{lmtp}'s default since version 1.5.2, a row
+#' whose observed treatment departs from the intervention carries a very small
+#' positive ratio rather than zero, so `prop_zero` does not count those rows.
+#' With `mtp = FALSE`, those rows carry a ratio of exactly zero and `prop_zero`
+#' counts them. \pkg{lmtp} also trims the stored ratios at their 0.999 quantile by default
 #' (the `.trim` setting of `lmtp::lmtp_control()`), so `max` and the upper
 #' quantiles describe the trimmed ratios rather than the estimated ones.
 #'

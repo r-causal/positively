@@ -144,17 +144,17 @@ positivity_diagnostic <- new_class(
 #'
 #' res <- check_positivity(df, exposure, x1, diagnostics = "port")
 #'
-#' # The overview across every child.
+#' # The overview across every diagnostic.
 #' summary(res)
 #'
 #' # What the run found, one row per finding.
 #' sniff_violations(res)
 #'
-#' # List the diagnostics and extract one child.
+#' # List the diagnostics and extract one diagnostic.
 #' names(res)
 #' res$port
 #'
-#' # A child carries its own results and its own statistics.
+#' # A diagnostic carries its own results and its own statistics.
 #' tidy(res$port)
 #' glance(res$port)
 #' @order 1

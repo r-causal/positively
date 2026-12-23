@@ -77,11 +77,11 @@ hdr_density <- new_class(
 #'   returning the per-row density cutoff. `NULL` (the default) requests the
 #'   numeric approximation. When it is `NULL`, [check_hdr()] and
 #'   [check_hdr_seq()] approximate the conditional density on an adaptive
-#'   grid. It starts with 1,024 exposure
-#'   values spanning the observed exposure range padded by its own width on
-#'   each side, calling `density` once per grid value with a single `a` and a
-#'   block of at most 512 rows of `newdata`. It then evaluates `density` at the
-#'   midpoint of each grid interval and refines the grid until each interval's
+#'   grid. The grid starts with 1,024 exposure values spanning the observed
+#'   exposure range padded by its own width on each side, and `density` is
+#'   called once per grid value with a single `a` and a block of at most 512
+#'   rows of `newdata`. `density` is then evaluated at the midpoint of each
+#'   grid interval, and the grid is refined until each interval's
 #'   estimated contribution to the approximation error is below \eqn{10^{-5}}
 #'   of every row's probability mass, or until the cap is reached. Each block
 #'   of rows is refined on a grid of its own, capped at 16,384 points, and with
