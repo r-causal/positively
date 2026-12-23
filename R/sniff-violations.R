@@ -39,11 +39,10 @@
 #' statistic aggregates a per-row quantity, the cut applies to that quantity
 #' rather than to the aggregate, so `prop_supported` sits beside a Gower
 #' distance, which is what each unit was measured against, rather than beside a
-#' proportion. The
-#' number is the run's own resolved value rather than a package default, so a
-#' reader can see where a cut came from. It is `NA` only where no number stands
-#' behind the reading at all, as for the convex hull test, which reports
-#' containment rather than a comparison.
+#' proportion. The number is the run's own resolved value rather than a package
+#' default, so a reader can see where a cut came from. It is `NA` only where no
+#' number stands behind the reading at all, as for the convex hull test, which
+#' reports containment rather than a comparison.
 #'
 #' @param x A [positivity_diagnostic] or a [positivity_check].
 #' @param scope The kinds of row to report, any of `"subgroup"`, `"overall"`,

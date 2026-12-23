@@ -62,8 +62,9 @@ a continuous type is categorized into \code{n_bins} quantile bins.}
 }
 \value{
 A \code{port_result} object, an S7 subclass of \link{positivity_diagnostic}.
-Its \verb{@results} tibble has one row per reported subgroup, a subgroup that
-more than one tree reaches being reported once, with columns \code{subgroup}
+Its \verb{@results} tibble has one row per distinct rule: rows that share a
+\code{description} and an \code{exposure_level} are reported once, however many
+trees reach them. The columns are \code{subgroup}
 (the covariates defining the rule), \code{description} (the human-readable
 rule, which selects exactly the subgroup's rows), \code{exposure_level} (the
 exposure level examined), \code{n} (the subgroup size), \code{proportion} (its share
@@ -71,12 +72,16 @@ of the sample), \code{prevalence} (the exposure prevalence in the subgroup), and
 \code{low_support} (the logical reading-rule outcome). It also carries the
 \verb{@trees}, \verb{@alpha}, \verb{@beta}, and \verb{@gamma} properties. A covariate whose
 name is not syntactic R, such as \verb{body mass}, enters the fitted \verb{@trees}
-under the syntactic name \code{\link[=make.names]{make.names()}} gives it, while \code{subgroup} and
-\code{description} name it as the data do.
+under a stand-in that \code{make.names(unique = TRUE)} gives it among the
+covariates of that tree, while \code{subgroup} and \code{description} name it as the
+data do. A stand-in can carry a suffix that keeps it apart from another
+name in the same tree: \verb{a b} fitted beside a covariate named \code{a.b} enters
+as \code{a.b.1}, and as \code{a.b} in a tree without it. The same covariate can
+therefore enter different trees under different stand-ins.
 
 \code{\link[generics:glance]{generics::glance()}} returns a one-row tibble with \code{n} (the sample size),
-\code{n_subgroups} (how many distinct subgroups were reported, the number of
-rows of \verb{@results}), \code{n_low_support} (how many of those the reading rule
+\code{n_subgroups} (how many distinct rules were reported, the number of rows
+of \verb{@results}), \code{n_low_support} (how many of those the reading rule
 marked), and the resolved rule parameters \code{alpha}, \code{beta}, and \code{gamma},
 which the counts cannot be read without.
 }
@@ -106,14 +111,14 @@ states a minimum leaf size of six; \code{rpart}'s own default of
 paper. This affects only the smallest leaves and is immaterial at realistic
 sample sizes, where the \code{alpha} size gate dominates.
 
-The reading rule of Danelian et al. marks a node as low support
-when its exposure prevalence is extreme, at or below \code{beta} or at or above
+The reading rule of Danelian et al. marks a node as low support when its
+exposure prevalence is extreme, at or below \code{beta} or at or above
 \code{1 - beta}, and its size is at least \code{alpha} of the sample. The thresholds are
 inclusive, as in the authors' reference implementation, so at the default
-\code{beta = 0.05} a subgroup with 2 of 40 subjects exposed has low support. Once a node is marked its
-descendants are suppressed, so the reading is reported at the coarsest
-subgroup that isolates the violation. Because the rule is deterministic given
-a tree, only the tree carries stochasticity.
+\code{beta = 0.05} a subgroup with 2 of 40 subjects exposed has low support. Once a
+node is marked its descendants are suppressed, so the reading is reported at
+the coarsest subgroup that isolates the violation. Because the rule is
+deterministic given a tree, only the tree carries stochasticity.
 
 The combination search controls how many covariates may jointly define a
 subgroup, as in Danelian et al. Step one grows one tree per single

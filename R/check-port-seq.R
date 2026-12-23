@@ -16,10 +16,9 @@
 #' treatment this is the subjects not yet initiated, that is, those whose
 #' immediately preceding treatment is the untreated level; every subject with an
 #' observed time-1 exposure is in the risk set at the first time point.
-#' Restricting to these followers is what
-#' reveals a violation that pooling over already-treated subjects would mask,
-#' because the already-treated carry their treatment forward and inflate the
-#' subgroup prevalence. A subject whose time-\eqn{t} exposure is missing is
+#' Restricting to these followers is what reveals a violation that pooling over
+#' already-treated subjects would mask, because the already-treated carry their
+#' treatment forward and inflate the subgroup prevalence. A subject whose time-\eqn{t} exposure is missing is
 #' excluded from the time-\eqn{t} risk set, so \eqn{n_t} is always the size of
 #' the sample the tree is fitted on.
 #'
@@ -46,6 +45,13 @@
 #' non-binary type on a binary exposure only when you intend to drop the regime
 #' restriction.
 #'
+#' For a continuous exposure, `breaks` must span every non-missing exposure
+#' value pooled across all time points, including the values of subjects who
+#' are outside every risk set, such as a subject censored before a value was
+#' recorded. A value outside the outer cut points is therefore an error even
+#' when no tree would ever read it; use `-Inf` and `Inf` as the outer cut points
+#' to accept any value.
+#'
 #' When a risk set at some time point is empty or too small to support the
 #' reading rule, for example a fully treated preceding wave or a single follower
 #' under the Gruber bound, that time point is skipped with a warning, contributes
@@ -63,10 +69,9 @@
 #' subgroup whose censoring prevalence is at or below `beta` or at or above
 #' `1 - beta`. The upper tail flags a subgroup nearly certain to be censored,
 #' just as the exposure trees flag a subgroup nearly certain to be treated; the
-#' lower tail
-#' flags a subgroup nearly certain to remain uncensored, the never-censored
-#' subgroups on which the counterfactual under no censoring rests (Chatton et
-#' al. 2025). Because real censoring is light in most subgroups, the
+#' lower tail flags a subgroup nearly certain to remain uncensored, the
+#' never-censored subgroups on which the counterfactual under no censoring rests
+#' (Chatton et al. 2025). Because real censoring is light in most subgroups, the
 #' lower tail usually accounts for most of the low-support censoring rows. The
 #' censoring tree at time \eqn{t} runs on the subjects uncensored through the
 #' previous time point, the never-censored risk set, which is the full uncensored
@@ -79,9 +84,8 @@
 #' censoring status offers no contrast to split on, so it contributes no
 #' censoring rows while still recording its resolved threshold in
 #' `@censoring_beta`. Censoring rows are marked in the results by a `type` column
-#' with the value
-#' `"censoring"`, against `"exposure"` for the exposure trees, and this column
-#' appears only when `.censoring` is supplied.
+#' with the value `"censoring"`, against `"exposure"` for the exposure trees,
+#' and this column appears only when `.censoring` is supplied.
 #'
 #' Supplying `.censoring` also restricts the exposure risk sets. At time \eqn{t}
 #' the exposure risk set becomes the regime followers who are also uncensored
@@ -109,8 +113,9 @@
 #'   the data, since a subject censored at a time point is dropped from later
 #'   censoring risk sets. An indicator that is `NA` at a time point is read as
 #'   unknown censoring status and drops that subject from that time point's
-#'   censoring risk set and every later one. Supplying `.censoring` also restricts each exposure risk
-#'   set to the followers uncensored so far. Censoring is available under the
+#'   censoring risk set and every later one. Supplying `.censoring` also
+#'   restricts each exposure risk set to the followers uncensored so far.
+#'   Censoring is available under the
 #'   stratified strategy, the only strategy currently implemented. Defaults to
 #'   `NULL`, which runs the exposure trees alone.
 #' @param strategy The sequential strategy. Only `"stratified"` (per-time trees
@@ -120,8 +125,9 @@
 #'   covariates and exposures enter each conditioning set. Defaults to `Inf`,
 #'   the full history.
 #' @param alpha,beta,gamma,n_bins,breaks As in [check_port()]. `beta` is
-#'   resolved per time point when it is `"gruber"`, and `breaks` must span the
-#'   exposure pooled across time points.
+#'   resolved per time point when it is `"gruber"`. `breaks` is checked once,
+#'   against every non-missing exposure value pooled across all time points,
+#'   rather than against each risk set; see Details.
 #' @param exposure_type One of `"auto"` (detect from the data, the default),
 #'   `"binary"`, `"categorical"`, or `"continuous"`, resolved once from the
 #'   exposure pooled across time points. A supplied type is authoritative and

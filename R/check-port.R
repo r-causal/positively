@@ -58,14 +58,14 @@ port_result <- new_class(
 #' paper. This affects only the smallest leaves and is immaterial at realistic
 #' sample sizes, where the `alpha` size gate dominates.
 #'
-#' The reading rule of Danelian et al. marks a node as low support
-#' when its exposure prevalence is extreme, at or below `beta` or at or above
+#' The reading rule of Danelian et al. marks a node as low support when its
+#' exposure prevalence is extreme, at or below `beta` or at or above
 #' `1 - beta`, and its size is at least `alpha` of the sample. The thresholds are
 #' inclusive, as in the authors' reference implementation, so at the default
-#' `beta = 0.05` a subgroup with 2 of 40 subjects exposed has low support. Once a node is marked its
-#' descendants are suppressed, so the reading is reported at the coarsest
-#' subgroup that isolates the violation. Because the rule is deterministic given
-#' a tree, only the tree carries stochasticity.
+#' `beta = 0.05` a subgroup with 2 of 40 subjects exposed has low support. Once a
+#' node is marked its descendants are suppressed, so the reading is reported at
+#' the coarsest subgroup that isolates the violation. Because the rule is
+#' deterministic given a tree, only the tree carries stochasticity.
 #'
 #' The combination search controls how many covariates may jointly define a
 #' subgroup, as in Danelian et al. Step one grows one tree per single
@@ -114,8 +114,9 @@ port_result <- new_class(
 #' @param ... Passed to [rpart::rpart.control()], for example `cp`.
 #'
 #' @return A `port_result` object, an S7 subclass of [positivity_diagnostic].
-#'   Its `@results` tibble has one row per reported subgroup, a subgroup that
-#'   more than one tree reaches being reported once, with columns `subgroup`
+#'   Its `@results` tibble has one row per distinct rule: rows that share a
+#'   `description` and an `exposure_level` are reported once, however many
+#'   trees reach them. The columns are `subgroup`
 #'   (the covariates defining the rule), `description` (the human-readable
 #'   rule, which selects exactly the subgroup's rows), `exposure_level` (the
 #'   exposure level examined), `n` (the subgroup size), `proportion` (its share
@@ -123,12 +124,16 @@ port_result <- new_class(
 #'   `low_support` (the logical reading-rule outcome). It also carries the
 #'   `@trees`, `@alpha`, `@beta`, and `@gamma` properties. A covariate whose
 #'   name is not syntactic R, such as `body mass`, enters the fitted `@trees`
-#'   under the syntactic name [make.names()] gives it, while `subgroup` and
-#'   `description` name it as the data do.
+#'   under a stand-in that `make.names(unique = TRUE)` gives it among the
+#'   covariates of that tree, while `subgroup` and `description` name it as the
+#'   data do. A stand-in can carry a suffix that keeps it apart from another
+#'   name in the same tree: `a b` fitted beside a covariate named `a.b` enters
+#'   as `a.b.1`, and as `a.b` in a tree without it. The same covariate can
+#'   therefore enter different trees under different stand-ins.
 #'
 #'   [generics::glance()] returns a one-row tibble with `n` (the sample size),
-#'   `n_subgroups` (how many distinct subgroups were reported, the number of
-#'   rows of `@results`), `n_low_support` (how many of those the reading rule
+#'   `n_subgroups` (how many distinct rules were reported, the number of rows
+#'   of `@results`), `n_low_support` (how many of those the reading rule
 #'   marked), and the resolved rule parameters `alpha`, `beta`, and `gamma`,
 #'   which the counts cannot be read without.
 #'

@@ -42,8 +42,9 @@ length and every indicator must be binary; monotonicity is not required of
 the data, since a subject censored at a time point is dropped from later
 censoring risk sets. An indicator that is \code{NA} at a time point is read as
 unknown censoring status and drops that subject from that time point's
-censoring risk set and every later one. Supplying \code{.censoring} also restricts each exposure risk
-set to the followers uncensored so far. Censoring is available under the
+censoring risk set and every later one. Supplying \code{.censoring} also
+restricts each exposure risk set to the followers uncensored so far.
+Censoring is available under the
 stratified strategy, the only strategy currently implemented. Defaults to
 \code{NULL}, which runs the exposure trees alone.}
 
@@ -56,8 +57,9 @@ covariates and exposures enter each conditioning set. Defaults to \code{Inf},
 the full history.}
 
 \item{alpha, beta, gamma, n_bins, breaks}{As in \code{\link[=check_port]{check_port()}}. \code{beta} is
-resolved per time point when it is \code{"gruber"}, and \code{breaks} must span the
-exposure pooled across time points.}
+resolved per time point when it is \code{"gruber"}. \code{breaks} is checked once,
+against every non-missing exposure value pooled across all time points,
+rather than against each risk set; see Details.}
 
 \item{exposure_type}{One of \code{"auto"} (detect from the data, the default),
 \code{"binary"}, \code{"categorical"}, or \code{"continuous"}, resolved once from the
@@ -108,10 +110,9 @@ is the set of subjects still following the rule. For a monotone binary
 treatment this is the subjects not yet initiated, that is, those whose
 immediately preceding treatment is the untreated level; every subject with an
 observed time-1 exposure is in the risk set at the first time point.
-Restricting to these followers is what
-reveals a violation that pooling over already-treated subjects would mask,
-because the already-treated carry their treatment forward and inflate the
-subgroup prevalence. A subject whose time-\eqn{t} exposure is missing is
+Restricting to these followers is what reveals a violation that pooling over
+already-treated subjects would mask, because the already-treated carry their
+treatment forward and inflate the subgroup prevalence. A subject whose time-\eqn{t} exposure is missing is
 excluded from the time-\eqn{t} risk set, so \eqn{n_t} is always the size of
 the sample the tree is fitted on.
 
@@ -138,6 +139,13 @@ trivial rule that an earlier exposure predicts the current one. Declare a
 non-binary type on a binary exposure only when you intend to drop the regime
 restriction.
 
+For a continuous exposure, \code{breaks} must span every non-missing exposure
+value pooled across all time points, including the values of subjects who
+are outside every risk set, such as a subject censored before a value was
+recorded. A value outside the outer cut points is therefore an error even
+when no tree would ever read it; use \code{-Inf} and \code{Inf} as the outer cut points
+to accept any value.
+
 When a risk set at some time point is empty or too small to support the
 reading rule, for example a fully treated preceding wave or a single follower
 under the Gruber bound, that time point is skipped with a warning, contributes
@@ -155,10 +163,9 @@ as a binary exposure with the same two-sided reading rule, which flags a
 subgroup whose censoring prevalence is at or below \code{beta} or at or above
 \code{1 - beta}. The upper tail flags a subgroup nearly certain to be censored,
 just as the exposure trees flag a subgroup nearly certain to be treated; the
-lower tail
-flags a subgroup nearly certain to remain uncensored, the never-censored
-subgroups on which the counterfactual under no censoring rests (Chatton et
-al. 2025). Because real censoring is light in most subgroups, the
+lower tail flags a subgroup nearly certain to remain uncensored, the
+never-censored subgroups on which the counterfactual under no censoring rests
+(Chatton et al. 2025). Because real censoring is light in most subgroups, the
 lower tail usually accounts for most of the low-support censoring rows. The
 censoring tree at time \eqn{t} runs on the subjects uncensored through the
 previous time point, the never-censored risk set, which is the full uncensored
@@ -171,9 +178,8 @@ censoring wave in which every subject in its risk set shares the same
 censoring status offers no contrast to split on, so it contributes no
 censoring rows while still recording its resolved threshold in
 \verb{@censoring_beta}. Censoring rows are marked in the results by a \code{type} column
-with the value
-\code{"censoring"}, against \code{"exposure"} for the exposure trees, and this column
-appears only when \code{.censoring} is supplied.
+with the value \code{"censoring"}, against \code{"exposure"} for the exposure trees,
+and this column appears only when \code{.censoring} is supplied.
 
 Supplying \code{.censoring} also restricts the exposure risk sets. At time \eqn{t}
 the exposure risk set becomes the regime followers who are also uncensored

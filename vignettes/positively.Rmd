@@ -115,8 +115,11 @@ summary(check)
 `sniff_violations()` answers the other question: not what every diagnostic
 measured, but what any of them found. It returns one row per finding across the
 whole run, with the number behind each row in the `threshold` column where
-there is one, so a reader can see that a cut came from an argument they passed.
-A convex-hull test has no number behind it, so its row states `NA`. A diagnostic
+there is one. That number is the run's own resolved value rather than a package
+default, and it need not be an argument you passed: a subgroup flagged on the
+upper tail of the PoRT reading rule shows `1 - beta`, derived from `beta`, and
+`phi_hat` sits beside a null quantile computed from the data. A convex-hull
+test has no number behind it, so its row states `NA`. A diagnostic
 that found nothing contributes no rows, so an empty table is an answer rather
 than a failure.
 

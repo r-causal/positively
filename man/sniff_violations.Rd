@@ -59,11 +59,10 @@ on the lower tail and \code{1 - beta} for one flagged on the upper tail. Where t
 statistic aggregates a per-row quantity, the cut applies to that quantity
 rather than to the aggregate, so \code{prop_supported} sits beside a Gower
 distance, which is what each unit was measured against, rather than beside a
-proportion. The
-number is the run's own resolved value rather than a package default, so a
-reader can see where a cut came from. It is \code{NA} only where no number stands
-behind the reading at all, as for the convex hull test, which reports
-containment rather than a comparison.
+proportion. The number is the run's own resolved value rather than a package
+default, so a reader can see where a cut came from. It is \code{NA} only where no
+number stands behind the reading at all, as for the convex hull test, which
+reports containment rather than a comparison.
 }
 \examples{
 set.seed(1)

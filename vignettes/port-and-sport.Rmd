@@ -262,9 +262,9 @@ Chatton et al. (2025), the censoring tree at each time point runs on the
 subjects uncensored through the previous time point, the never-censored risk
 set, and adds the current treatment to its conditioning set. The treatment rule
 plays no role in the censoring process, so this risk set is the full uncensored
-cohort rather than the treatment followers. Supplying `.censoring` also restricts each exposure risk set to the
-followers who are still uncensored, since a subject censored earlier has no
-observed exposure to analyze.
+cohort rather than the treatment followers. Supplying `.censoring` also
+restricts each exposure risk set to the followers who are still uncensored,
+since a subject censored earlier has no observed exposure to analyze.
 
 The longitudinal dataset carries continuous exposures and no censoring columns,
 so the following small seeded example constructs a monotone binary regime with

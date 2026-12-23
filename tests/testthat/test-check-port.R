@@ -1,8 +1,8 @@
 # PoRT reads a fixed rule off a regression tree: a terminal subgroup has low
 # support when its exposure prevalence is at or below beta or at or above
-# 1 - beta AND its size is at least alpha of the sample. The reading rule is deterministic given
-# the tree; only the tree carries stochasticity, so magnitude claims use
-# tolerances while the hand-built anchor uses exact fields. Every assertion about
+# 1 - beta AND its size is at least alpha of the sample. The reading rule is
+# deterministic given the tree; only the tree carries stochasticity, so
+# magnitude claims use tolerances while the hand-built anchor uses exact fields. Every assertion about
 # which subgroups were found is written against the low-support subset of
 # @results, so it holds whether @results reports only the low-support subgroups
 # or every terminal leaf with its status.
