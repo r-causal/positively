@@ -64,40 +64,41 @@ unnamed results must follow the term order. Each draw's result is checked
 on its own, so the two forms may be mixed from one draw to the next, and
 names other than the estimand terms are an error wherever they appear.
 
-The function has to aim at the estimand the run's terms define, which is the
-set of contrasts against \code{reference_level} for a discrete exposure and the
-coefficients of \code{msm_formula} for a continuous one. The truth is the same
-g-computation target whichever estimator is diagnosed, so an estimator aimed
-at anything else reports an estimand mismatch as part of its bias.
+The function has to aim at the estimand the run's terms define, which is
+the set of contrasts against \code{reference_level} for a discrete exposure and
+the coefficients of \code{msm_formula} for a continuous one. The truth is the
+same g-computation target whichever estimator is diagnosed, so an
+estimator aimed at anything else reports an estimand mismatch as part of
+its bias.
 
-\code{truncation} and \code{truncation_grid} bound a fitted nuisance model the function
-never receives, so supplying either alongside one is an error. If the
-function raises an error on a draw, that draw is dropped, as a draw with a
-non-finite estimate is. A draw of a discrete exposure that leaves a level
-empty is dropped from every contrast that level enters. The call fails if
-every draw was dropped. The function is handed the resampled rows of the
-data alone, so a vector of one value per row that it reads from its own
-environment stays in its original order while the rows are resampled, and
-the two no longer line up; such a vector belongs among the columns of
+\code{truncation} and \code{truncation_grid} bound a fitted nuisance model the
+function never receives, so supplying either alongside one is an error. If
+the function raises an error on a draw, that draw is dropped, as a draw
+with a non-finite estimate is. A draw of a discrete exposure that leaves a
+level empty is dropped from every contrast that level enters. The call
+fails if every draw was dropped. The function is handed the resampled rows
+of the data alone, so a vector of one value per row that it reads from its
+own environment stays in its original order while the rows are resampled,
+and the two no longer line up; such a vector belongs among the columns of
 \code{.data}.}
 
-\item{exposure_formula}{An optional model formula for the treatment mechanism.
-\code{NULL} (the default) fits a main-effects model of the exposure on the
-covariates: logistic for a binary exposure, multinomial logistic for a
-categorical one, and normal linear for a continuous one. A supplied formula
-may use the exposure as its response and the selected covariates as
+\item{exposure_formula}{An optional model formula for the treatment
+mechanism. \code{NULL} (the default) fits a main-effects model of the exposure
+on the covariates: logistic for a binary exposure, multinomial logistic for
+a categorical one, and normal linear for a continuous one. A supplied
+formula may use the exposure as its response and the selected covariates as
 predictors, and \code{a ~ .} stands for all of the covariates. Values that vary
 by row must come from those columns, while functions and constants may come
 from the formula's environment. A string is read as a formula, as
 \code{\link[stats:as.formula]{stats::as.formula()}} reads it.
 
 Write the response as the bare exposure column: the treatment model reads
-it in the coding it is fitted on, 0 for the first level and 1 for the second
-for a binary exposure, the level indicators for a categorical one, and the
-exposure itself when continuous. A formula with any other response, or none,
-is an error, as is one with a term undefined at some observed row, such as
-\code{log()} of a covariate that is not positive, since those rows would have no
-mechanism to draw from. The outcome is not among the variables the
+it in the coding it is fitted on, 0 for the first level and 1 for the
+second for a binary exposure, the level indicators for a categorical one,
+and the exposure itself when continuous. A formula with any other response,
+or none, is an error, as is one with a term undefined at some observed row,
+such as \code{log()} of a covariate that is not positive, since those rows would
+have no mechanism to draw from. The outcome is not among the variables the
 treatment model reads, so a formula that names the outcome is an error. A
 term that reads values from anywhere other than the exposure and
 \code{.covariates}, such as a vector of one value per row in the formula's
@@ -153,9 +154,10 @@ it was fitted on, the distinct rows of each resample, so a term that
 summarizes a covariate over the rows, such as \code{I(x - mean(x))}, is an
 error there too; on a discrete exposure it is evaluated on its own rows
 and such a term is read as written. A formula without the exposure, such
-as \code{y ~ 1}, implies no effect. Its truth is zero when the working model
-has an intercept; without one, the projection of a constant curve onto
-the exposure terms is generally not zero. As with \code{exposure_formula}, the
+as \code{y ~ 1}, implies no effect. For a discrete exposure its truth is zero.
+For a continuous exposure its truth is zero when the working model has an
+intercept; without one, the projection of a constant curve onto the
+exposure terms is generally not zero. As with \code{exposure_formula}, the
 formula reads its variables from the exposure, \code{.covariates}, and the
 outcome, and a dot stands for the exposure and the covariates. A string is
 read as a formula, as \code{\link[stats:as.formula]{stats::as.formula()}} reads it.}
@@ -361,8 +363,8 @@ basis evaluated beyond its boundary knots, is reported once in a
 Second, it draws \code{n_boot} bootstrap datasets. Each resamples the covariate
 rows with replacement, draws a bootstrap exposure \eqn{A^*} from the
 untruncated fitted treatment mechanism at the resampled covariates, and draws
-a bootstrap outcome from \eqn{\bar{Q}_n(A^*, W^*)}: for continuous outcomes by
-adding normal or empirical-residual error, and for binary outcomes by a
+a bootstrap outcome from \eqn{\bar{Q}_n(A^*, W^*)}: for continuous outcomes
+by adding normal or empirical-residual error, and for binary outcomes by a
 Bernoulli draw. The exposure draw is
 \eqn{A^* \sim \mathrm{Bernoulli}(g_n(1 \mid W^*))} for a binary exposure, a
 categorical draw over the fitted probabilities \eqn{g_n(a \mid W^*)} for a

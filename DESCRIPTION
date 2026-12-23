@@ -52,7 +52,7 @@ Suggests:
     propensity (>= 0.1.0),
     rmarkdown,
     spelling,
-    testthat (>= 3.0.0),
+    testthat (>= 3.3.0),
     vdiffr,
     withr
 VignetteBuilder:
