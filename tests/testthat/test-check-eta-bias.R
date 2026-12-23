@@ -4526,9 +4526,10 @@ test_that("a span says how many levels have no estimate", {
     "no estimate at 1 of 3 truncation levels",
     fixed = TRUE
   )
+  # The headline counts the levels once and refers back to them.
   expect_match(
     rendered_text(diagnostic_headline(swept)),
-    "no estimate at 1 of 3 truncation levels",
+    "over 3 truncation levels; no estimate at 1 of them",
     fixed = TRUE
   )
 })
@@ -4595,7 +4596,7 @@ test_that("a formula may read elements, functions, and constants from its enviro
   local_quiet()
   data <- sim_eta_good(n = 200)
   cfg <- list(degree = 2, cutpoint = 0.2)
-  breaks <- c(-Inf, sort(data$x1[-1]), Inf)
+  breaks <- sort(data$x1)
   runs <- list(
     function() {
       fit_eta(
@@ -4636,7 +4637,7 @@ test_that("a formula may read elements, functions, and constants from its enviro
       fit_eta(
         data,
         "gcomp",
-        outcome_formula = y ~ a + cut(x1, breaks) + x2,
+        outcome_formula = y ~ a + findInterval(x1, breaks) + x2,
         n_boot = 2
       )
     }

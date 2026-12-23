@@ -75,7 +75,11 @@ never receives, so supplying either alongside one is an error. A draw the
 function raises an error on is dropped exactly as a non-finite estimate is,
 as is a draw of a discrete exposure that leaves a level empty, from every
 contrast that level enters, and a run whose every draw was dropped is an
-error.}
+error. The function is handed the resampled rows of the data alone, so a
+vector of one value per row that it reads from its own environment stays
+in its original order while the rows it is handed are resampled, and the
+two no longer line up; such a vector belongs among the columns of
+\code{.data}.}
 
 \item{exposure_formula}{An optional model formula for the treatment mechanism.
 \code{NULL} (the default) fits a main-effects model of the exposure on the
@@ -89,12 +93,16 @@ term undefined at some observed row, such as \code{log()} of a covariate that
 is not positive, since those rows would have no mechanism to draw from.
 The outcome is not among the variables the treatment model reads, so
 \code{a ~ .} stands for the covariates alone and a formula that names the
-outcome is an error. Every variable the formula reads is a column among
-the exposure and \code{.covariates}: a vector of one value per row that the
-formula finds in its environment instead is an error, since the bootstrap
-resamples the rows of the data and could not resample that vector with
-them. A function, or a constant such as a scalar or the breaks of \code{\link[=cut]{cut()}},
-may come from the environment. A string is read as a formula, as
+outcome is an error. The formula reads its values from the exposure and
+\code{.covariates}: a term that reads values from anywhere else, such as a
+vector of one value per row in the formula's environment, by name or
+through any call, is an error, since the bootstrap resamples the rows of
+the data and could not resample those values with them. That is checked by
+building the model frame on the rows shifted by one and requiring every
+variable to shift with them, so a function, an element of a list, or a
+constant such as a scalar or the breaks of \code{\link[=cut]{cut()}} may come from the
+environment, and a term that depends on the order of the rows, such as
+\code{\link[=cumsum]{cumsum()}}, is an error too. A string is read as a formula, as
 \code{\link[stats:as.formula]{stats::as.formula()}} reads it.}
 
 \item{outcome_formula}{An optional model formula for the outcome regression.
@@ -171,8 +179,10 @@ model a continuous exposure is summarized by, for example \code{~ a + I(a^2)}.
 coefficient is named after the exposure column. A data-dependent basis such
 as \code{poly()} or \code{scale()} of the exposure is computed once from the observed
 exposure and held fixed wherever the working model is evaluated. The
-working model reads the exposure alone, so any other variable it reads,
-other than a function or a constant from its environment, is an error. A
+working model reads the exposure alone, and a dot stands for it; a term
+that reads values from anywhere else is an error, checked as it is for
+\code{exposure_formula}. A formula with a response is an error too, since the
+response is the counterfactual mean outcome the diagnostic supplies. A
 string is read as a formula, as \code{\link[stats:as.formula]{stats::as.formula()}} reads it. A discrete
 estimand is a set of contrasts and imposes no working model, so supplying
 it there is an error.}
@@ -205,7 +215,8 @@ A single-term estimand adds \code{truth}; an estimand of more than one term has
 no single truth, so it reports \code{n_terms} in its place. A one-row result then
 adds \code{bias}, \code{mc_se}, \code{boot_sd}, and \code{bias_to_sd}, while a result of more
 rows replaces those four with \code{n_levels}, \code{bias_min}, and \code{bias_max}, the
-last two taken over the rows that kept a draw. The
+last two taken over the rows that kept a draw and missing when none did.
+The
 row count is what decides this, not the argument used, so a length-one
 \code{truncation_grid} takes the one-row form.
 }

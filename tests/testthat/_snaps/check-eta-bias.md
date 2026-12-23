@@ -379,9 +379,10 @@
     Condition
       Error in `check_eta_bias()`:
       ! `msm_formula` must read its variables from the columns the model is fitted on.
-      x `~a + no_such_variable_anywhere` reads `no_such_variable_anywhere`, which is not a column the model is fitted on.
-      i Each bootstrap draw resamples the rows of the data, and a vector of one value per row from outside them would not be resampled with them.
+      x `~a + no_such_variable_anywhere` could not be evaluated on those columns.
       i The working model is a function of the exposure alone, so it reads no other column.
+      Caused by error:
+      ! object 'no_such_variable_anywhere' not found
 
 # an exposure formula undefined at observed rows is a classed error
 
@@ -508,9 +509,9 @@
     Condition
       Error in `check_eta_bias()`:
       ! `exposure_formula` must read its variables from the columns the model is fitted on.
-      x `a ~ z + x2` reads `z`, which is not a column the model is fitted on.
-      i Each bootstrap draw resamples the rows of the data, and a vector of one value per row from outside them would not be resampled with them.
-      i Add it to `.covariates`.
+      x In `a ~ z + x2`, `z` does not follow the rows of the data, so it reads values from outside those columns or from the order of the rows.
+      i Each bootstrap draw resamples the rows of the data, and values from outside them would not be resampled with them.
+      i Add a vector of one value per row to `.covariates` and refer to it by its column name.
 
 ---
 
@@ -520,8 +521,8 @@
     Condition
       Error in `check_eta_bias()`:
       ! `msm_formula` must read its variables from the columns the model is fitted on.
-      x `~a + w` reads `w`, which is not a column the model is fitted on.
-      i Each bootstrap draw resamples the rows of the data, and a vector of one value per row from outside them would not be resampled with them.
+      x In `~a + w`, `w` does not follow the rows of the data, so it reads values from outside those columns or from the order of the rows.
+      i Each bootstrap draw resamples the rows of the data, and values from outside them would not be resampled with them.
       i The working model is a function of the exposure alone, so it reads no other column.
 
 # an outcome formula must be a two-sided formula
@@ -541,6 +542,40 @@
       Error in `check_eta_bias()`:
       ! `outcome_formula` must be a two-sided formula, or a string that reads as one.
       x Found a character vector of length 2.
+
+# a formula that reads values from outside the data is a classed error however it reads them
+
+    Code
+      fit_eta(data, "ipw", exposure_formula = a ~ head(zl, 200) + x2, n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `exposure_formula` must read its variables from the columns the model is fitted on.
+      x In `a ~ head(zl, 200) + x2`, `head(zl, 200)` does not follow the rows of the data, so it reads values from outside those columns or from the order of the rows.
+      i Each bootstrap draw resamples the rows of the data, and values from outside them would not be resampled with them.
+      i Add a vector of one value per row to `.covariates` and refer to it by its column name.
+
+# a formula that cannot be evaluated on the data is a classed error
+
+    Code
+      fit_eta(data, "ipw", exposure_formula = a ~ short + x2, n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `exposure_formula` must read its variables from the columns the model is fitted on.
+      x `a ~ short + x2` could not be evaluated on those columns.
+      i Add a vector of one value per row to `.covariates` and refer to it by its column name.
+      Caused by error in `model.frame.default()`:
+      ! variable lengths differ (found for 'short')
+
+# a working model must be a one-sided formula
+
+    Code
+      fit_eta(data, "gcomp", exposure_type = "continuous", msm_formula = c("~ a",
+        "~ a"), n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `msm_formula` must be a one-sided formula, or a string that reads as one.
+      x Found a character vector of length 2.
+      i The working model's response is the counterfactual mean outcome, which the diagnostic supplies, so it is written as `~ terms`.
 
 # an outcome formula undefined at observed exposures is a classed error
 
