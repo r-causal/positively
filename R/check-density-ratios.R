@@ -86,7 +86,7 @@ density_ratios_result <- new_class(
 #' point remains relatively large. For a single-column matrix the cumulative
 #' summaries coincide with the per-time summaries. The default thresholds of 10
 #' and 50 are conventional weight-magnitude heuristics rather than values
-#' sanctioned by either source paper.
+#' taken from Petersen and colleagues (2012).
 #'
 #' An \pkg{lmtp} fit stores per-time ratios rather than their cumulative
 #' product, and those ratios can reflect both treatment and censoring. A subject
@@ -133,10 +133,6 @@ density_ratios_result <- new_class(
 #' and responding to violations in the positivity assumption.
 #' *Statistical Methods in Medical Research*, 21(1):31-54.
 #' \doi{10.1177/0962280210386207}
-#'
-#' Ring K, Schomaker M (2026). A Diagnostic to Find and Help Combat Stochastic
-#' Positivity Issues, with a Focus on Continuous Treatments. *Journal of Causal
-#' Inference*, 14(1):20250007. \doi{10.1515/jci-2025-0007}
 #'
 #' @examples
 #' # Point treatment: a numeric vector of density ratios.
