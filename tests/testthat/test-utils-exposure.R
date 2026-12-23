@@ -656,7 +656,6 @@ test_that("classify_exposure_type() consults detection only on the auto path", {
 })
 
 test_that("classify_exposure_type() decides exactly what resolve_exposure_type() raises", {
-  skip_on_cran()
   withr::local_options(positively.quiet = TRUE)
   # The classifier is correct only if its verdict is the abort the resolver
   # would have raised on the same inputs. A caller that reports from the verdict

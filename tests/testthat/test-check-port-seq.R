@@ -606,8 +606,7 @@ test_that("check_port_seq() offers every exposure type it can compute", {
   )
 })
 
-test_that("a declared non-binary type drops the monotone follower restriction", {
-  skip_on_cran()
+test_that("a declared non-binary type drops the restriction to untreated subjects", {
   local_quiet()
   data <- dgp_longitudinal_binary()
   followers <- as.integer(c(
@@ -1076,8 +1075,7 @@ test_that("autoplot builds when every time point is skipped", {
   expect_identical(nrow(built$layout$layout), 1L)
 })
 
-test_that("the untreated level is resolved globally, not per wave", {
-  skip_on_cran()
+test_that("the untreated level is resolved globally, not per time point", {
   local_quiet()
   data <- sim_port_seq(n = 1000, seed = 1)
   # If every survivor at time 1 were treated, a per-wave min() would flip the
