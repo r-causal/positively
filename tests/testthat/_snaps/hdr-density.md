@@ -297,6 +297,7 @@
       Error:
       ! The estimator's conditional density must return one value per row of `newdata`.
       x It returned 3 values for 5 rows.
+      i The numeric-grid cutoff calls the density on blocks of at most 512 rows of `newdata`, so it must return one value for each row of the block it receives.
 
 # new_hdr_density() validation messages are stable
 

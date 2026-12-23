@@ -83,11 +83,14 @@ hdr_density <- new_class(
 #'   rows of `newdata`. `density` is then evaluated at the midpoint of each
 #'   grid interval, and the grid is refined until each interval's
 #'   estimated contribution to the approximation error is below \eqn{10^{-5}}
-#'   of every row's probability mass, or until the cap is reached. Each block
-#'   of rows is refined on a grid of its own, capped at 16,384 points, and with
-#'   more than one block the rows are grouped by where their density lies, so
-#'   memory stays bounded while the number of calls grows with the number of
-#'   blocks. The cutoff is calculated exactly for the piecewise-linear
+#'   of every row's probability mass, or until the cap is reached. The
+#'   tolerance applies to each interval separately and does not bound the
+#'   coverage of the region; the coverage error is estimated, and a warning
+#'   raised, only when the cap stops refinement. Each block of rows is refined
+#'   on a grid of its own, capped at 16,384 points, and with more than one
+#'   block the rows are grouped by where their density lies, so memory stays
+#'   bounded while the number of calls grows with the number of blocks. The
+#'   cutoff is calculated exactly for the piecewise-linear
 #'   approximation to the density, not for the supplied density itself. Narrow
 #'   peaks can be missed, particularly when they fall between the initial
 #'   evaluation points: a peak narrower than about a twentieth of the initial
@@ -622,7 +625,8 @@ abort_hdr_density_length <- function(n_values, n_rows, call) {
   abort(
     c(
       "The estimator's conditional density must return one value per row of {.arg newdata}.",
-      x = "It returned {n_values} value{?s} for {n_rows} row{?s}."
+      x = "It returned {n_values} value{?s} for {n_rows} row{?s}.",
+      i = "The numeric-grid cutoff calls the density on blocks of at most {hdr_grid_block_rows} rows of {.arg newdata}, so it must return one value for each row of the block it receives."
     ),
     error_class = "positively_size_error",
     call = call
