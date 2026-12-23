@@ -473,20 +473,22 @@ test_that("a flat top that differs by one rounding unit keeps the cutoff exact",
 
 test_that("the numeric grid warns when it cannot resolve the conditional density", {
   local_quiet()
-  # The fitted means are carried on the state, so the density costs one dnorm()
-  # call per grid value and the finest grid the budget allows stays cheap.
+  # Two hundred observations, each with its own normal bump a fiftieth of
+  # a default grid step wide. Resolving every bump takes more grid values than
+  # the cap allows. The fitted means are carried on the state, so the density
+  # costs one dnorm() call per grid value.
   est <- new_hdr_density(
     fit = function(formula, data) {
       model <- stats::lm(formula, data = data)
-      list(mu = stats::fitted(model), sigma = 0.01)
+      list(mu = stats::fitted(model), sigma = 0.005)
     },
     density = function(state, a, newdata) {
       stats::dnorm(a, mean = state$mu, sd = state$sigma)
     }
   )
   data <- withr::with_seed(1, {
-    frame <- data.frame(l = seq(0, 100, length.out = 50))
-    frame$exposure <- frame$l + stats::rnorm(50, sd = 0.01)
+    frame <- data.frame(l = seq(0, 100, length.out = 200))
+    frame$exposure <- frame$l + stats::rnorm(200, sd = 0.005)
     frame
   })
 
