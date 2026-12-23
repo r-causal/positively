@@ -285,6 +285,10 @@ hdr_thresholds <- function(
 #' many rows there are while every block keeps the full point cap. With more
 #' than one block, the rows are first ordered by the center of their density on
 #' the first grid, so that the rows of a block need points in the same places.
+#' When every row's first-grid densities fit within `hdr_grid_kept_values`,
+#' they are kept from that pass and reused by the blocks, so the first grid is
+#' evaluated once rather than twice; beyond that bound each block evaluates the
+#' first grid again, so memory stays bounded.
 #'
 #' @inheritParams hdr_thresholds
 #'
@@ -310,7 +314,15 @@ numeric_hdr_thresholds <- function(
   )
   n_rows <- nrow(newdata)
   order_rows <- seq_len(n_rows)
+  first_densities <- NULL
   if (n_rows > hdr_grid_block_rows) {
+    # The pass that orders the rows evaluates every row on the first grid. When
+    # those densities fit within `hdr_grid_kept_values`, they are kept for the
+    # blocks rather than evaluated a second time.
+    keep_first <- n_rows * hdr_grid_points <= hdr_grid_kept_values
+    if (keep_first) {
+      first_densities <- matrix(0, n_rows, hdr_grid_points)
+    }
     centers <- numeric(n_rows)
     n_undefined <- 0L
     for (rows in hdr_grid_blocks(order_rows)) {
@@ -325,6 +337,9 @@ numeric_hdr_thresholds <- function(
       totals <- rowSums(densities)
       n_undefined <- n_undefined + sum(!is.finite(totals) | totals <= 0)
       centers[rows] <- as.double(densities %*% grid) / totals
+      if (keep_first) {
+        first_densities[rows, ] <- densities
+      }
     }
     abort_undefined_hdr_grid(n_undefined, totals = TRUE, call = call)
     # Rows whose centers tie are taken in their original order, so the blocks,
@@ -354,7 +369,12 @@ numeric_hdr_thresholds <- function(
       abort_undefined_hdr_grid(sum(bad), totals = totals, call = call)
       densities
     }
-    refined <- refine_hdr_grid(evaluate, grid, evaluate(grid, totals = TRUE))
+    grid_densities <- if (is.null(first_densities)) {
+      evaluate(grid, totals = TRUE)
+    } else {
+      first_densities[rows, , drop = FALSE]
+    }
+    refined <- refine_hdr_grid(evaluate, grid, grid_densities)
     block_cutoffs <- vapply(
       seq_along(rows),
       function(row) {
@@ -389,13 +409,15 @@ numeric_hdr_thresholds <- function(
 # before it is split; the estimated coverage error above which a cutoff is
 # reported as approximate; the cap on a refined grid's length; the most rows
 # refined together on one grid, which bounds a grid's density values at about
-# 8.4 million; and the width, relative to the first grid's span, below which an
-# interval is not split further.
+# 8.4 million; the most first-grid density values kept from the pass that
+# orders the rows, the same bound; and the width, relative to the first grid's
+# span, below which an interval is not split further.
 hdr_grid_points <- 1024L
 hdr_grid_interval_error <- 1e-5
 hdr_grid_warn_error <- 1e-3
 hdr_grid_max_points <- 16384L
 hdr_grid_block_rows <- 512L
+hdr_grid_kept_values <- 2^23
 hdr_grid_min_width <- 1e-12
 
 #' Split row indices into consecutive blocks of at most `hdr_grid_block_rows`
