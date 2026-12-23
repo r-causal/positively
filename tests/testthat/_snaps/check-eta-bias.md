@@ -638,8 +638,32 @@
       Error in `check_eta_bias()`:
       ! `outcome_formula` must evaluate each row on the values of that row.
       x In `y ~ a * I(x1 - mean(x1)) + x2`, `I(x1 - mean(x1))` changes at a row when only other rows change, so it summarizes a column over the rows the model is evaluated at.
-      i The outcome model of a continuous exposure is evaluated on rows other than those it was fitted on, where a summary such as `mean()` or `median()` of a covariate would be taken over those rows rather than over the rows the fit read.
+      i The outcome model of a continuous exposure is evaluated on the distinct rows of each resample, rows other than those it was fitted on. A summary such as `mean()` or `median()` of a covariate would be taken over those rows rather than over the rows the fit read.
       i Compute the summary once and use it as a constant, as in `center <- mean(x)` with `I(x - center)`, or use a term that holds it fixed, such as `scale()`, `poly()`, or `splines::ns()`.
+
+# a summary of the exposure's count in a working model is a classed error
+
+    Code
+      run(~ I(a / length(a)))
+    Condition
+      Error in `check_eta_bias()`:
+      ! `msm_formula` must evaluate each row on the values of that row.
+      x In `~I(a/length(a))`, `I(a/length(a))` changes at a value when only the number of values changes, so it summarizes the exposure over the values the model is evaluated at.
+      i The working model is evaluated at the nodes of the projection rule and at every drawn exposure, which are not as many values as the observed rows. A summary such as `length()` or `sum()` of the exposure would be taken over those values rather than over the observed exposure.
+      i Compute the summary once and use it as a constant, as in `n_obs <- length(a)` with `I(a / n_obs)`.
+
+# a formula that cannot be evaluated on part of the rows is a classed error
+
+    Code
+      fit_eta(continuous, "gcomp", exposure_type = "continuous", outcome_formula = y ~
+        a + every_row(x1) + x2, n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `outcome_formula` must be a model that can be evaluated on part of the rows.
+      x `y ~ a + every_row(x1) + x2` could not be evaluated on either half of the rows.
+      i The outcome model of a continuous exposure is evaluated on the distinct rows of each resample, rows other than those it was fitted on.
+      Caused by error in `every_row()`:
+      ! needs every one of the 200 rows
 
 # an outcome model with no residual degrees of freedom is a classed error
 
@@ -648,7 +672,7 @@
     Condition
       Error in `check_eta_bias()`:
       ! The outcome model must leave residual degrees of freedom.
-      x `y ~ a + cut(x1, breaks) + x2` has as many free coefficients as the 200 observed rows, so the residual standard deviation the bootstrap outcomes are drawn with is undefined.
+      x `y ~ a + cut(x1, breaks) + x2` has as many free coefficients as the 200 observed rows, so it reproduces every observed outcome and leaves no outcome variation for the bootstrap outcomes to be drawn with.
       i Fit an outcome model with fewer coefficients than rows.
 
 # a formula that fails on the columns keeps its own error

@@ -1220,7 +1220,9 @@ eta_expand_dot <- function(formula, columns) {
 #'   evaluate each row on that row's exposure alone, or `NULL` for one it
 #'   evaluates only at the observed rows.
 #' @param other_rows Whether the model is also evaluated on rows other than
-#'   those it was fitted on, so that a summary of a covariate is an error too.
+#'   those it was fitted on, so that a summary of a covariate is an error too,
+#'   or, for the working model, on a number of exposure values other than the
+#'   number of observed rows, so that a summary of their count is.
 #' @param call The calling environment, used to build the error's call.
 #'
 #' @return `formula`, invisibly, when every variable follows the rows.
@@ -1437,7 +1439,13 @@ eta_formula_names <- function(expr) {
 #' as the outcome model of a continuous exposure is, on the distinct rows of
 #' each resample, the frame is rebuilt on the first and on the second half of
 #' the rows as well, and a term that summarizes a covariate over its rows, such
-#' as `I(x - mean(x))`, is an error too.
+#' as `I(x - mean(x))`, is an error too. The working model is rebuilt on the
+#' halves as well, since the nodes of the projection rule and the drawn
+#' exposures are not as many values as the observed rows, and a term that
+#' reads only the count of the values it is given, such as `I(a / length(a))`,
+#' passes every rebuild above, which keeps that count. A half that fails is
+#' passed over as a failed rebuild above is, and a formula that fails on both
+#' is an error.
 #'
 #' @param full The model frame built on the observed rows.
 #' @param data The named list of columns `full` was built on.
@@ -1445,7 +1453,8 @@ eta_formula_names <- function(expr) {
 #' @param arg The name of the formula argument, used in the error.
 #' @param formula_shown The formula as written, for the error to quote.
 #' @param other_rows Whether the model is also evaluated on rows other than
-#'   those it was fitted on.
+#'   those it was fitted on, or, for the working model, on a number of values
+#'   other than the number of observed rows.
 #' @param call The calling environment, used to build the error's call.
 #'
 #' @return `NULL`, invisibly, when every row depends on its own values alone.
@@ -1581,14 +1590,75 @@ eta_check_formula_points <- function(
   if (!other_rows || n < 2L) {
     return(invisible(NULL))
   }
-  for (rows in list(kept, setdiff(seq_len(n), kept))) {
-    frame <- tryCatch(
-      frame_on(lapply(data, eta_rows, rows)),
-      error = function(cnd) NULL
+  # The working model reads the exposure alone, so its rows are exposure
+  # values, as many as the projection rule or a draw asks for.
+  working_model <- identical(names(data), exposure_name)
+  if (working_model) {
+    where <- paste(
+      "The working model is evaluated at the nodes of the projection rule and",
+      "at every drawn exposure, which are not as many values as the observed",
+      "rows."
     )
-    if (!is.null(frame)) {
-      changed <- changed | !agree_at(frame, rows, seq_along(rows))
+    moves <- paste(
+      "In {.code {formula_shown}}, {.code {read}} {?changes/change} at a",
+      "value when only the number of values changes, so {?it",
+      "summarizes/they summarize} the exposure over the values the model is",
+      "evaluated at."
+    )
+    summary <- paste(
+      "A summary such as {.fn length} or {.fn sum} of the exposure would be",
+      "taken over those values rather than over the observed exposure."
+    )
+    constant <- paste(
+      "Compute the summary once and use it as a constant, as in",
+      "{.code n_obs <- length(a)} with {.code I(a / n_obs)}."
+    )
+  } else {
+    where <- paste(
+      "The outcome model of a continuous exposure is evaluated on the",
+      "distinct rows of each resample, rows other than those it was fitted on."
+    )
+    moves <- paste(
+      "In {.code {formula_shown}}, {.code {read}} {?changes/change} at a row",
+      "when only other rows change, so {?it summarizes/they summarize} a",
+      "column over the rows the model is evaluated at."
+    )
+    summary <- paste(
+      "A summary such as {.fn mean} or {.fn median} of a covariate would be",
+      "taken over those rows rather than over the rows the fit read."
+    )
+    constant <- paste(
+      "Compute the summary once and use it as a constant, as in",
+      "{.code center <- mean(x)} with {.code I(x - center)}, or use a term",
+      "that holds it fixed, such as {.fn scale}, {.fn poly}, or",
+      "{.fn splines::ns}."
+    )
+  }
+  failure <- NULL
+  built <- 0L
+  for (rows in list(kept, setdiff(seq_len(n), kept))) {
+    frame <- tryCatch(frame_on(lapply(data, eta_rows, rows)), error = identity)
+    if (inherits(frame, "error")) {
+      failure <- frame
+      next
     }
+    built <- built + 1L
+    changed <- changed | !agree_at(frame, rows, seq_along(rows))
+  }
+  if (built == 0L) {
+    abort(
+      c(
+        "{.arg {arg}} must be a model that can be evaluated on part of the rows.",
+        x = paste(
+          "{.code {formula_shown}} could not be evaluated on either half of",
+          "the rows."
+        ),
+        i = where
+      ),
+      error_class = "positively_formula_error",
+      call = call,
+      parent = failure
+    )
   }
   if (!any(changed)) {
     return(invisible(NULL))
@@ -1597,23 +1667,9 @@ eta_check_formula_points <- function(
   abort(
     c(
       "{.arg {arg}} must evaluate each row on the values of that row.",
-      x = paste(
-        "In {.code {formula_shown}}, {.code {read}} {?changes/change} at a row",
-        "when only other rows change, so {?it summarizes/they summarize} a",
-        "column over the rows the model is evaluated at."
-      ),
-      i = paste(
-        "The outcome model of a continuous exposure is evaluated on rows",
-        "other than those it was fitted on, where a summary such as",
-        "{.fn mean} or {.fn median} of a covariate would be taken over those",
-        "rows rather than over the rows the fit read."
-      ),
-      i = paste(
-        "Compute the summary once and use it as a constant, as in",
-        "{.code center <- mean(x)} with {.code I(x - center)}, or use a term",
-        "that holds it fixed, such as {.fn scale}, {.fn poly}, or",
-        "{.fn splines::ns}."
-      )
+      x = moves,
+      i = paste(where, summary),
+      i = constant
     ),
     error_class = "positively_formula_error",
     call = call
@@ -2061,6 +2117,7 @@ eta_spec_continuous <- function(
       x = "{.code {formula_shown}} could not be evaluated on it."
     ),
     exposure_name = exposure_name,
+    other_rows = TRUE,
     call = call
   )
 
@@ -3041,22 +3098,22 @@ eta_bias_bootstrap <- function(
   continuous <- spec$type == "continuous"
   observed <- eta_observed_fit(fitters, a, y, formulas, call = call)
   n <- length(a)
-  # A normal outcome draw takes its spread from the residual standard
-  # deviation, which an outcome model with no residual degrees of freedom
-  # leaves undefined, so every draw would hold no outcome at all.
-  if (
-    outcome_type == "continuous" &&
-      error_dist == "normal" &&
-      !is.finite(observed$sigma)
-  ) {
+  # An outcome model with no residual degrees of freedom reproduces every
+  # observed outcome, which leaves the bootstrap no outcome variation to draw
+  # from: the residual standard deviation a normal draw needs is undefined, the
+  # residuals an empirical draw resamples are all zero, and a logistic fit
+  # separates the outcomes at fitted probabilities of zero and one. The
+  # residuals of an observed fit are finite, so the residual standard
+  # deviation is not finite exactly when no degrees of freedom are left.
+  if (!is.finite(observed$sigma)) {
     formula_shown <- formulas$outcome_shown
     abort(
       c(
         "The outcome model must leave residual degrees of freedom.",
         x = paste(
           "{.code {formula_shown}} has as many free coefficients as the {n}",
-          "observed rows, so the residual standard deviation the bootstrap",
-          "outcomes are drawn with is undefined."
+          "observed rows, so it reproduces every observed outcome and leaves",
+          "no outcome variation for the bootstrap outcomes to be drawn with."
         ),
         i = "Fit an outcome model with fewer coefficients than rows."
       ),
@@ -4284,7 +4341,7 @@ eta_fitters_formula <- function(
     function(idx, values) {
       at_values <- lapply(covariates, function(column) column[idx])
       at_values[[exposure_name]] <- exposure_column(values)
-      away_from_data(predict_fit(q_fit, at_values))
+      away_from_data(predict_fit(q_fit, eta_list_frame(at_values, length(idx))))
     }
   }
   outcome_shown <- formulas$outcome_shown
@@ -4326,7 +4383,11 @@ eta_fitters_formula <- function(
     frame_at <- function(rows, exposure) {
       at <- lapply(covariates, function(column) column[rows])
       at[[exposure_name]] <- exposure_column(exposure)
-      stats::model.frame(q_fit$terms, data = at, na.action = stats::na.pass)
+      stats::model.frame(
+        q_fit$terms,
+        data = eta_list_frame(at, length(rows)),
+        na.action = stats::na.pass
+      )
     }
     if (!all(by_value | by_row)) {
       return(predict_frame(
@@ -4441,6 +4502,28 @@ eta_fitters_formula <- function(
   }
 
   list(observed = observed, refit = refit)
+}
+
+#' Mark a list of columns as a data frame of a given number of rows
+#'
+#' A model frame built from a plain list takes its row count from the
+#' variables it reads, so an outcome model that reads none, such as `y ~ 1`,
+#' would be predicted at no rows at all. Marking the list as a data frame of
+#' `n` rows gives the frame that count whatever the model reads. The row names
+#' are the compact automatic form, so no string is built per row.
+#'
+#' @param columns A named list of columns, each of `n` rows.
+#' @param n The number of rows.
+#'
+#' @return `columns` as a data frame of `n` rows.
+#' @keywords internal
+#' @noRd
+eta_list_frame <- function(columns, n) {
+  structure(
+    columns,
+    class = "data.frame",
+    row.names = c(NA_integer_, -as.integer(n))
+  )
 }
 
 #' Summarize a normal treatment mechanism for a continuous exposure
