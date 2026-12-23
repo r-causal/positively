@@ -50,7 +50,7 @@ hdr_density <- new_class(
 #' - `hdr_threshold(state, newdata, mass)` returns the density cutoff
 #'   \eqn{f_\alpha(l_j)} whose HDR captures `mass`, one value per row of
 #'   `newdata`. When it is `NULL`, [check_hdr()] instead evaluates `density`
-#'   on a fine grid of exposure values per row and reads the cutoff off that
+#'   on a grid of exposure values and solves for each row's cutoff on that
 #'   grid, so the minimum contract is two functions.
 #'
 #' Membership of a target `a` in the HDR at row \eqn{j} is the test
@@ -71,10 +71,20 @@ hdr_density <- new_class(
 #' @param hdr_threshold An optional function of `(state, newdata, mass)`
 #'   returning the per-row density cutoff. `NULL` (the default) requests the
 #'   numeric-grid fallback. When it is `NULL`, [check_hdr()] evaluates `density`
-#'   on a fixed grid of 1024 exposure values spanning the observed exposure
-#'   range padded by its own width on each side; estimators whose conditional
-#'   standard deviation is very small relative to that grid step should supply a
-#'   closed-form `hdr_threshold` to keep the cutoff well resolved.
+#'   on a grid of 1,024 exposure values spanning the observed exposure range
+#'   padded by its own width on each side, calling it once per grid value with
+#'   a single `a` and every row of `newdata`. It reads each row's conditional
+#'   standard deviation off that grid, and when the smallest is under 20 grid
+#'   steps it evaluates `density` again on a finer grid with at least 20 points
+#'   per smallest standard deviation, narrowed to ten standard deviations around
+#'   every row's mean and capped at 16,384 points and at about 8.4 million
+#'   density values in all. Each cutoff is then solved exactly for the density
+#'   read as straight lines between grid values, which holds the implied
+#'   coverage to within about 0.0001 of `mass` for a normal density spanning 20
+#'   or more grid steps per standard deviation. When the cap leaves a
+#'   conditional standard deviation under five grid steps, the cutoff is only
+#'   approximate and a warning of class `positively_hdr_resolution_warning`
+#'   says so; supply a closed-form `hdr_threshold` for such estimators.
 #' @param label A single string naming the estimator, stored on the object and
 #'   reported by the [check_hdr()] result. Defaults to `"custom"`.
 #'
@@ -247,11 +257,22 @@ hdr_thresholds <- function(
 
 #' Numeric-grid HDR density cutoffs
 #'
-#' Evaluates the estimator's conditional density on a shared fine grid of
-#' exposure values, then for each row finds the highest-density cutoff whose
-#' region captures probability mass `mass`. The grid spans the observed exposure
-#' range padded by its own width on each side so that the conditional density's
-#' tails are captured for rows whose mean sits near the edge of the range.
+#' Evaluates the estimator's conditional density on a shared grid of exposure
+#' values, then for each row finds the density cutoff whose region captures
+#' probability mass `mass`. The first grid has 1,024 points spanning the
+#' observed exposure range padded by its own width on each side, so that the
+#' conditional density's tails are captured for rows whose mean sits near the
+#' edge of the range.
+#'
+#' The accuracy of a grid cutoff depends on how many grid steps the conditional
+#' density spans, so the grid is sized from the densities themselves. Each row's
+#' conditional standard deviation is read off the first grid, and when the
+#' smallest is under 20 grid steps the densities are evaluated again on a finer
+#' grid, narrowed to ten standard deviations around every row's mean, with at
+#' least 20 points per smallest standard deviation. The finer grid is capped at
+#' 16,384 points and at about 8.4 million density values in all, so its memory
+#' stays bounded; when the cap leaves the smallest standard deviation under five
+#' grid steps, a classed warning says the cutoff is approximate.
 #'
 #' @inheritParams hdr_thresholds
 #'
@@ -266,16 +287,69 @@ numeric_hdr_thresholds <- function(
   exposure,
   call = rlang::caller_env()
 ) {
-  n_grid <- 1024L
   span <- diff(range(exposure))
   if (span == 0) {
     span <- 1
   }
-  grid <- seq(
-    min(exposure) - span,
-    max(exposure) + span,
-    length.out = n_grid
-  )
+  lower <- min(exposure) - span
+  upper <- max(exposure) + span
+  grid <- seq(lower, upper, length.out = hdr_grid_points)
+  grid_densities <- hdr_grid_densities(estimator, state, newdata, grid, call)
+  spread <- hdr_grid_spread(grid_densities, grid)
+
+  step <- grid[[2]] - grid[[1]]
+  if (min(spread$sd) < hdr_grid_target_steps * step) {
+    from <- max(lower, min(spread$mean - 10 * spread$sd))
+    to <- min(upper, max(spread$mean + 10 * spread$sd))
+    budget <- max(hdr_grid_points, floor(hdr_grid_budget / nrow(newdata)))
+    wanted <- if (min(spread$sd) > 0) {
+      ceiling(hdr_grid_target_steps * (to - from) / min(spread$sd)) + 1
+    } else {
+      Inf
+    }
+    n_grid <- max(hdr_grid_points, min(wanted, hdr_grid_max_points, budget))
+    grid <- seq(from, to, length.out = n_grid)
+    grid_densities <- hdr_grid_densities(estimator, state, newdata, grid, call)
+    spread <- hdr_grid_spread(grid_densities, grid)
+    step <- grid[[2]] - grid[[1]]
+  }
+
+  coarse <- spread$sd < hdr_grid_warn_steps * step
+  n_coarse <- sum(coarse)
+  if (n_coarse > 0) {
+    smallest <- signif(min(spread$sd) / step, 2)
+    warn(
+      c(
+        "The numeric-grid HDR cutoff is approximate for {n_coarse} observation{?s}.",
+        x = "The conditional density of {cli::qty(n_coarse)}{?that observation/those observations} spans fewer than {hdr_grid_warn_steps} grid steps per standard deviation, as few as {smallest}.",
+        i = "Supply a closed-form `hdr_threshold` to `new_hdr_density()` to compute the cutoff exactly."
+      ),
+      warning_class = "positively_hdr_resolution_warning",
+      call = call
+    )
+  }
+  apply(grid_densities, 1L, hdr_cutoff_from_grid, mass = mass)
+}
+
+# The first grid, the grid steps per conditional standard deviation a finer grid
+# is sized to, the steps under which the cutoff is reported as approximate, and
+# the caps on a finer grid's length and on its total number of density values.
+hdr_grid_points <- 1024L
+hdr_grid_target_steps <- 20
+hdr_grid_warn_steps <- 5
+hdr_grid_max_points <- 16384L
+hdr_grid_budget <- 2^23
+
+#' Evaluate an estimator's conditional density on an exposure grid
+#'
+#' @inheritParams hdr_thresholds
+#' @param grid The exposure values to evaluate at.
+#'
+#' @return A matrix with one row per row of `newdata` and one column per grid
+#'   value.
+#' @keywords internal
+#' @noRd
+hdr_grid_densities <- function(estimator, state, newdata, grid, call) {
   # grid_densities[j, k] = f_hat(grid[k] | l_j); vapply fills one column per
   # grid value, so each matrix row is a single covariate profile.
   grid_densities <- vapply(
@@ -283,6 +357,9 @@ numeric_hdr_thresholds <- function(
     function(a) estimator@density(state, a, newdata),
     numeric(nrow(newdata))
   )
+  if (!is.matrix(grid_densities)) {
+    grid_densities <- matrix(grid_densities, nrow = nrow(newdata))
+  }
   row_totals <- rowSums(grid_densities)
   bad <- !is.finite(row_totals) | row_totals <= 0
   n_bad <- sum(bad)
@@ -297,14 +374,43 @@ numeric_hdr_thresholds <- function(
       call = call
     )
   }
-  apply(grid_densities, 1L, hdr_cutoff_from_grid, mass = mass)
+  grid_densities
+}
+
+#' The mean and standard deviation of each row's density on a grid
+#'
+#' Reads every row's density as weights on the grid values. The grid is
+#' centered first, so the variance is not lost to cancellation when the
+#' exposure sits far from zero.
+#'
+#' @param grid_densities A matrix of densities, one row per covariate profile.
+#' @param grid The grid values, one per column.
+#'
+#' @return A list of numeric vectors `mean` and `sd`, one value per row.
+#' @keywords internal
+#' @noRd
+hdr_grid_spread <- function(grid_densities, grid) {
+  center <- mean(range(grid))
+  centered <- grid - center
+  weights <- grid_densities / rowSums(grid_densities)
+  first <- as.double(weights %*% centered)
+  second <- as.double(weights %*% centered^2)
+  list(mean = first + center, sd = sqrt(pmax(second - first^2, 0)))
 }
 
 #' The highest-density cutoff capturing a target mass on a density grid
 #'
-#' Sorts grid densities in decreasing order and returns the density value at
-#' which the cumulative captured mass first reaches `mass`. Grid points with
-#' density at or above the returned cutoff form the HDR.
+#' Reads the density between neighboring grid values as the straight line
+#' joining them, and returns the cutoff \eqn{c} at which the region
+#' \eqn{\{a : \hat{f}(a) \ge c\}} of that piecewise-linear density holds
+#' fraction `mass` of its total. Between two consecutive distinct grid
+#' densities, the grid intervals wholly inside the region and those it crosses
+#' are fixed, and the mass of a crossed interval with end values `high` and
+#' `low` is \eqn{(high^2 - c^2) / (2 (high - low))} times the grid step, so the
+#' captured mass is a decreasing quadratic in \eqn{c} and the cutoff is solved
+#' exactly once the bracketing pair is found. Reading the cutoff off the grid
+#' densities alone instead moves the captured mass in steps of one grid value's
+#' share, which is coarse when the density spans few grid steps.
 #'
 #' @param densities A numeric vector of density evaluations on a uniform grid.
 #' @param mass The target probability mass.
@@ -313,7 +419,79 @@ numeric_hdr_thresholds <- function(
 #' @keywords internal
 #' @noRd
 hdr_cutoff_from_grid <- function(densities, mass) {
+  n_grid <- length(densities)
+  left <- densities[-n_grid]
+  right <- densities[-1L]
+  high <- pmax(left, right)
+  low <- pmin(left, right)
+  width <- high - low
+  target <- mass * sum(left + right) / 2
+  levels <- sort(unique(densities), decreasing = TRUE)
+  n_levels <- length(levels)
+
+  # The captured mass at a cutoff equal to levels[j], in units of the grid
+  # step. It grows with j, since a larger j is a lower cutoff.
+  captured <- function(j) {
+    cutoff <- levels[[j]]
+    full <- low >= cutoff
+    partial <- !full & high > cutoff
+    sum(left[full] + right[full]) /
+      2 +
+      sum((high[partial]^2 - cutoff^2) / (2 * width[partial]))
+  }
+  short <- function(j) captured(j) < target
+
+  if (n_levels == 1L || !short(1L)) {
+    return(levels[[1L]])
+  }
+
+  # The cutoff that counts whole grid values is close to the answer, so the
+  # bracket is searched outward from it, doubling the stride, and then halved.
   ordered <- sort(densities, decreasing = TRUE)
-  captured <- cumsum(ordered) / sum(ordered)
-  ordered[which(captured >= mass)[1]]
+  share <- cumsum(ordered) / sum(ordered)
+  guess <- match(ordered[[which(share >= mass)[1L]]], levels)
+  guess <- min(max(guess, 1L), n_levels - 1L)
+  stride <- 1L
+  if (short(guess)) {
+    below <- guess
+    above <- min(guess + stride, n_levels)
+    while (above < n_levels && short(above)) {
+      below <- above
+      stride <- stride * 2L
+      above <- min(below + stride, n_levels)
+    }
+  } else {
+    above <- guess
+    below <- max(guess - stride, 1L)
+    while (below > 1L && !short(below)) {
+      above <- below
+      stride <- stride * 2L
+      below <- max(above - stride, 1L)
+    }
+  }
+  while (above - below > 1L) {
+    middle <- (below + above) %/% 2L
+    if (short(middle)) {
+      below <- middle
+    } else {
+      above <- middle
+    }
+  }
+
+  # The cutoff lies in [levels[above], levels[below]): every interval whose low
+  # end reaches levels[below] is wholly inside, and every interval spanning the
+  # bracket is crossed.
+  upper_level <- levels[[below]]
+  lower_level <- levels[[above]]
+  full <- low >= upper_level
+  partial <- low <= lower_level & high >= upper_level & width > 0
+  if (!any(partial)) {
+    return(lower_level)
+  }
+  inside <- sum(left[full] + right[full]) /
+    2 +
+    sum(high[partial]^2 / (2 * width[partial]))
+  curvature <- sum(1 / (2 * width[partial]))
+  cutoff <- sqrt(max(inside - target, 0) / curvature)
+  min(max(cutoff, lower_level), upper_level)
 }

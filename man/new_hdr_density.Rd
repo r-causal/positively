@@ -15,10 +15,20 @@ density \eqn{\hat{f}(a \mid l)} for target \code{a} over the rows of \code{newda
 \item{hdr_threshold}{An optional function of \verb{(state, newdata, mass)}
 returning the per-row density cutoff. \code{NULL} (the default) requests the
 numeric-grid fallback. When it is \code{NULL}, \code{\link[=check_hdr]{check_hdr()}} evaluates \code{density}
-on a fixed grid of 1024 exposure values spanning the observed exposure
-range padded by its own width on each side; estimators whose conditional
-standard deviation is very small relative to that grid step should supply a
-closed-form \code{hdr_threshold} to keep the cutoff well resolved.}
+on a grid of 1,024 exposure values spanning the observed exposure range
+padded by its own width on each side, calling it once per grid value with
+a single \code{a} and every row of \code{newdata}. It reads each row's conditional
+standard deviation off that grid, and when the smallest is under 20 grid
+steps it evaluates \code{density} again on a finer grid with at least 20 points
+per smallest standard deviation, narrowed to ten standard deviations around
+every row's mean and capped at 16,384 points and at about 8.4 million
+density values in all. Each cutoff is then solved exactly for the density
+read as straight lines between grid values, which holds the implied
+coverage to within about 0.0001 of \code{mass} for a normal density spanning 20
+or more grid steps per standard deviation. When the cap leaves a
+conditional standard deviation under five grid steps, the cutoff is only
+approximate and a warning of class \code{positively_hdr_resolution_warning}
+says so; supply a closed-form \code{hdr_threshold} for such estimators.}
 
 \item{label}{A single string naming the estimator, stored on the object and
 reported by the \code{\link[=check_hdr]{check_hdr()}} result. Defaults to \code{"custom"}.}
@@ -52,7 +62,7 @@ receives the state from \code{fit()}.
 \item \code{hdr_threshold(state, newdata, mass)} returns the density cutoff
 \eqn{f_\alpha(l_j)} whose HDR captures \code{mass}, one value per row of
 \code{newdata}. When it is \code{NULL}, \code{\link[=check_hdr]{check_hdr()}} instead evaluates \code{density}
-on a fine grid of exposure values per row and reads the cutoff off that
+on a grid of exposure values and solves for each row's cutoff on that
 grid, so the minimum contract is two functions.
 }
 
