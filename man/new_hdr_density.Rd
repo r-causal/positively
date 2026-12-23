@@ -27,11 +27,11 @@ while smooth stretches stop at once. Each cutoff is then solved exactly for
 the density read as straight lines between grid values, which holds the
 implied coverage to within a few ten-thousandths of \code{mass} for a resolved
 density. The refined grid is capped at 16,384 points and at about 8.4
-million density values in all; when the cap leaves intervals unsplit that
-could misread more than 0.001 of a row's mass, the cutoff is only
-approximate and a warning of class \code{positively_hdr_resolution_warning} says
-so. A bump so narrow that the first grid reads it as zero everywhere goes
-unseen, so supply a closed-form \code{hdr_threshold} for such estimators.}
+million density values in all; when the cap stops it short of splitting
+intervals that could misread more than 0.001 of a row's mass, the cutoff is
+only approximate and a warning of class \code{positively_hdr_resolution_warning}
+says so. A bump so narrow that the first grid reads it as zero everywhere
+goes unseen, so supply a closed-form \code{hdr_threshold} for such estimators.}
 
 \item{label}{A single string naming the estimator, stored on the object and
 reported by the \code{\link[=check_hdr]{check_hdr()}} result. Defaults to \code{"custom"}.}

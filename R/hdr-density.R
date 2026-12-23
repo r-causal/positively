@@ -83,11 +83,11 @@ hdr_density <- new_class(
 #'   the density read as straight lines between grid values, which holds the
 #'   implied coverage to within a few ten-thousandths of `mass` for a resolved
 #'   density. The refined grid is capped at 16,384 points and at about 8.4
-#'   million density values in all; when the cap leaves intervals unsplit that
-#'   could misread more than 0.001 of a row's mass, the cutoff is only
-#'   approximate and a warning of class `positively_hdr_resolution_warning` says
-#'   so. A bump so narrow that the first grid reads it as zero everywhere goes
-#'   unseen, so supply a closed-form `hdr_threshold` for such estimators.
+#'   million density values in all; when the cap stops it short of splitting
+#'   intervals that could misread more than 0.001 of a row's mass, the cutoff is
+#'   only approximate and a warning of class `positively_hdr_resolution_warning`
+#'   says so. A bump so narrow that the first grid reads it as zero everywhere
+#'   goes unseen, so supply a closed-form `hdr_threshold` for such estimators.
 #' @param label A single string naming the estimator, stored on the object and
 #'   reported by the [check_hdr()] result. Defaults to `"custom"`.
 #'
@@ -356,16 +356,16 @@ hdr_grid_min_width <- 1e-12
 #' density values in all, so its memory stays bounded. When the cap is reached,
 #' the intervals with the largest estimates are split first (before any
 #' midpoint is seen, the estimate comes from second differences on the first
-#' grid), and each row's
-#' estimates on the intervals left unsplit are summed and returned, so the
-#' caller can report a cutoff whose captured mass may be misread.
+#' grid), and each row's estimates on the intervals it could not split are
+#' summed and returned, so the caller can report a cutoff whose captured mass
+#' may be misread.
 #'
 #' @inheritParams hdr_thresholds
 #' @param grid The first grid, in increasing order.
 #' @param grid_densities The densities on `grid`, one row per row of `newdata`.
 #'
 #' @return A list with the refined `grid`, its `densities`, and `unresolved`,
-#'   the estimated share of each row's mass the unsplit intervals misread.
+#'   the estimated share of each row's mass the intervals left whole misread.
 #' @keywords internal
 #' @noRd
 refine_hdr_grid <- function(
