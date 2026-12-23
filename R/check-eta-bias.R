@@ -268,7 +268,12 @@ eta_bias_result <- new_class(
 #'   is not positive, since those rows would have no mechanism to draw from.
 #'   The outcome is not among the variables the treatment model reads, so
 #'   `a ~ .` stands for the covariates alone and a formula that names the
-#'   outcome is an error. A string is read as a formula, as
+#'   outcome is an error. Every variable the formula reads is a column among
+#'   the exposure and `.covariates`: a vector of one value per row that the
+#'   formula finds in its environment instead is an error, since the bootstrap
+#'   resamples the rows of the data and could not resample that vector with
+#'   them. A function, or a constant such as a scalar or the breaks of [cut()],
+#'   may come from the environment. A string is read as a formula, as
 #'   [stats::as.formula()] reads it.
 #' @param outcome_formula An optional model formula for the outcome regression.
 #'   `NULL` (the default) fits a main-effects model of the outcome on the
@@ -290,8 +295,10 @@ eta_bias_result <- new_class(
 #'   the model is undefined. A term whose levels follow the values it is given,
 #'   such as [stats::relevel()] of a factor built from the exposure, fails on a
 #'   set of exposure values that reaches only one level, which is an error;
-#'   give such a term fixed levels. A string is read as a formula, as
-#'   [stats::as.formula()] reads it.
+#'   give such a term fixed levels. As with `exposure_formula`, the formula
+#'   reads its variables from the exposure, `.covariates`, and the outcome, and
+#'   a dot stands for the exposure and the covariates. A string is read as a
+#'   formula, as [stats::as.formula()] reads it.
 #' @param outcome_type One of `"auto"` (detect from the outcome, the default),
 #'   `"continuous"`, or `"binary"`.
 #' @param truncation An optional length-two numeric vector `c(lower, upper)`
@@ -333,7 +340,10 @@ eta_bias_result <- new_class(
 #'   `NULL` (the default) fits a model linear in the exposure, whose one
 #'   coefficient is named after the exposure column. A data-dependent basis such
 #'   as `poly()` or `scale()` of the exposure is computed once from the observed
-#'   exposure and held fixed wherever the working model is evaluated. A discrete
+#'   exposure and held fixed wherever the working model is evaluated. The
+#'   working model reads the exposure alone, so any other variable it reads,
+#'   other than a function or a constant from its environment, is an error. A
+#'   string is read as a formula, as [stats::as.formula()] reads it. A discrete
 #'   estimand is a set of contrasts and imposes no working model, so supplying
 #'   it there is an error.
 #'
@@ -363,7 +373,8 @@ eta_bias_result <- new_class(
 #'   A single-term estimand adds `truth`; an estimand of more than one term has
 #'   no single truth, so it reports `n_terms` in its place. A one-row result then
 #'   adds `bias`, `mc_se`, `boot_sd`, and `bias_to_sd`, while a result of more
-#'   rows replaces those four with `n_levels`, `bias_min`, and `bias_max`. The
+#'   rows replaces those four with `n_levels`, `bias_min`, and `bias_max`, the
+#'   last two taken over the rows that kept a draw. The
 #'   row count is what decides this, not the argument used, so a length-one
 #'   `truncation_grid` takes the one-row form.
 #'
@@ -478,6 +489,24 @@ check_eta_bias <- function(
   }
   validate_finite_columns(.data, exposure_name, ".exposure")
 
+  # A formula written as a string is read in the caller's environment, as a
+  # modelling function reads one.
+  exposure_formula <- eta_read_formula(
+    exposure_formula,
+    "exposure_formula",
+    rlang::caller_env()
+  )
+  outcome_formula <- eta_read_formula(
+    outcome_formula,
+    "outcome_formula",
+    rlang::caller_env()
+  )
+  msm_formula <- eta_read_formula(
+    msm_formula,
+    "msm_formula",
+    rlang::caller_env()
+  )
+
   # The resolved type is checked against the column on both paths, which is what
   # rules out a one-level factor: detection reads it as binary, and eta_spec()
   # would otherwise code its single level to 0, leaving a treatment mechanism
@@ -545,24 +574,13 @@ check_eta_bias <- function(
     )
   }
 
-  # A formula written as a string is read in the caller's environment, as a
-  # modelling function reads one.
-  exposure_formula <- eta_read_formula(
-    exposure_formula,
-    "exposure_formula",
-    rlang::caller_env()
-  )
-  outcome_formula <- eta_read_formula(
-    outcome_formula,
-    "outcome_formula",
-    rlang::caller_env()
-  )
   formulas <- resolve_eta_formulas(
     exposure_formula,
     outcome_formula,
     exposure_name,
     outcome_name,
-    covariate_names
+    covariate_names,
+    n = nrow(.data)
   )
 
   run <- eta_bias_bootstrap(
@@ -991,6 +1009,10 @@ resolve_outcome_type <- function(outcome_type, y) {
 #'
 #' @param call The calling environment, used to build the error's call.
 #'
+#' @param n The number of rows of the data, against which a variable a formula
+#'   reads from its environment is judged row-aligned, or `NULL` to skip that
+#'   check.
+#'
 #' @return A list with the resolved `exposure` and `outcome` formulas, a
 #'   logical `default` flag that is `TRUE` when neither was supplied, and a
 #'   logical `outcome_supplied` flag, which decides how a discrete exposure is
@@ -1003,6 +1025,7 @@ resolve_eta_formulas <- function(
   exposure_name,
   outcome_name,
   covariate_names,
+  n = NULL,
   call = rlang::caller_env()
 ) {
   if (!is.null(exposure_formula)) {
@@ -1013,7 +1036,36 @@ resolve_eta_formulas <- function(
       call = call
     )
   }
+  if (!is.null(outcome_formula)) {
+    validate_eta_outcome_formula(outcome_formula, call = call)
+  }
   default <- is.null(exposure_formula) && is.null(outcome_formula)
+  # A dot stands for the columns each model is fitted on, and is expanded here
+  # against their names rather than against the frame a fit is handed, which
+  # past two levels holds the exposure as a matrix of level indicators whose
+  # columns a dot would otherwise pick up as variables of their own.
+  exposure_columns <- c(covariate_names, exposure_name)
+  outcome_columns <- c(covariate_names, exposure_name, outcome_name)
+  if (!is.null(exposure_formula)) {
+    exposure_formula <- eta_expand_dot(exposure_formula, exposure_columns)
+    eta_check_formula_variables(
+      exposure_formula,
+      "exposure_formula",
+      exposure_columns,
+      n,
+      call = call
+    )
+  }
+  if (!is.null(outcome_formula)) {
+    outcome_formula <- eta_expand_dot(outcome_formula, outcome_columns)
+    eta_check_formula_variables(
+      outcome_formula,
+      "outcome_formula",
+      outcome_columns,
+      n,
+      call = call
+    )
+  }
   # Backquoting keeps non-syntactic names intact through parsing, and escapes a
   # backtick inside a name so it cannot end the quoted name early.
   covariate_terms <- paste(backquote_names(covariate_names), collapse = " + ")
@@ -1038,6 +1090,146 @@ resolve_eta_formulas <- function(
     default = default,
     outcome_supplied = outcome_supplied
   )
+}
+
+#' Expand the dot of a model formula against the columns it is fitted on
+#'
+#' @param formula A model formula.
+#' @param columns The names of the columns the model is fitted on.
+#'
+#' @return `formula` with any `.` replaced by the columns its response does not
+#'   use, in the environment it was written in.
+#' @keywords internal
+#' @noRd
+eta_expand_dot <- function(formula, columns) {
+  if (!"." %in% all.vars(formula)) {
+    return(formula)
+  }
+  template <- structure(
+    rep(list(numeric(0)), length(columns)),
+    names = columns,
+    class = "data.frame",
+    row.names = integer(0)
+  )
+  stats::formula(stats::terms(formula, data = template))
+}
+
+#' Require a model formula to read its variables from the data
+#'
+#' Every model the diagnostic fits is refit on each bootstrap draw, which
+#' resamples the rows of the exposure, the covariates, and the outcome
+#' together. A vector a formula finds in its environment instead, one value per
+#' observed row, is not resampled with them, so each refit would pair the
+#' resampled rows with that vector in its original order and report a bias
+#' that belongs to the mismatch. Such a vector, and a variable found nowhere,
+#' is an error. A function, and a constant whose length is not the number of
+#' rows, such as a scalar or the breaks of [cut()], is part of the model rather
+#' than of the data and may come from the environment.
+#'
+#' @param formula A model formula with any dot already expanded.
+#' @param arg The name of the formula argument, used in the error.
+#' @param columns The names of the columns the model is fitted on.
+#' @param n The number of observed rows, or `NULL` to skip the check.
+#' @param hint The advice the error ends with.
+#' @param call The calling environment, used to build the error's call.
+#'
+#' @return `formula`, invisibly, when every variable it reads is a column or a
+#'   constant.
+#' @keywords internal
+#' @noRd
+eta_check_formula_variables <- function(
+  formula,
+  arg,
+  columns,
+  n,
+  hint = "Add {cli::qty(read)}{?it/them} to {.arg .covariates}.",
+  call = rlang::caller_env()
+) {
+  if (is.null(n)) {
+    return(invisible(formula))
+  }
+  env <- environment(formula) %||% baseenv()
+  outside <- setdiff(all.vars(formula), columns)
+  row_aligned <- vapply(
+    outside,
+    function(name) {
+      if (!exists(name, envir = env, inherits = TRUE)) {
+        return(TRUE)
+      }
+      value <- get(name, envir = env, inherits = TRUE)
+      !is.function(value) && NROW(value) == n
+    },
+    logical(1)
+  )
+  if (!any(row_aligned)) {
+    return(invisible(formula))
+  }
+  read <- outside[row_aligned]
+  formula_shown <- deparse1(formula)
+  abort(
+    c(
+      "{.arg {arg}} must read its variables from the columns the model is fitted on.",
+      x = paste(
+        "{.code {formula_shown}} reads {.var {read}}, which {?is/are} not",
+        "{?a column/columns} the model is fitted on."
+      ),
+      i = paste(
+        "Each bootstrap draw resamples the rows of the data, and a vector of",
+        "one value per row from outside them would not be resampled with them."
+      ),
+      i = hint
+    ),
+    error_class = "positively_formula_error",
+    call = call
+  )
+}
+
+#' Require an outcome-model formula with a response
+#'
+#' @param outcome_formula The supplied outcome-model formula.
+#' @param call The calling environment, used to build the error's call.
+#'
+#' @return `outcome_formula`, invisibly, when it is a two-sided formula.
+#' @keywords internal
+#' @noRd
+validate_eta_outcome_formula <- function(
+  outcome_formula,
+  call = rlang::caller_env()
+) {
+  if (inherits(outcome_formula, "formula") && length(outcome_formula) == 3L) {
+    return(invisible(outcome_formula))
+  }
+  found <- if (inherits(outcome_formula, "formula")) {
+    "{.code {deparse1(outcome_formula)}} has no response."
+  } else {
+    eta_formula_found(outcome_formula)
+  }
+  abort(
+    c(
+      "{.arg outcome_formula} must be a two-sided formula, or a string that reads as one.",
+      x = found
+    ),
+    error_class = "positively_formula_error",
+    call = call
+  )
+}
+
+#' Describe a value supplied where a formula belongs
+#'
+#' @param x The supplied value.
+#'
+#' @return A string for the `x` bullet of an error, to be interpolated by cli
+#'   in the caller's frame.
+#' @keywords internal
+#' @noRd
+eta_formula_found <- function(x) {
+  if (is.character(x) && length(x) == 1L && is.na(x)) {
+    "Found a missing string."
+  } else if (is.character(x)) {
+    cli::format_inline("Found a character vector of length {length(x)}.")
+  } else {
+    cli::format_inline("Found {.cls {class(x)[[1]]}}.")
+  }
 }
 
 #' Read a model formula supplied as a string
@@ -1119,7 +1311,7 @@ validate_eta_exposure_formula <- function(
     return(invisible(exposure_formula))
   }
   found <- if (!inherits(exposure_formula, "formula")) {
-    "Found {.cls {class(exposure_formula)[[1]]}}."
+    eta_formula_found(exposure_formula)
   } else if (!two_sided) {
     "{.code {deparse1(exposure_formula)}} has no response."
   } else {
@@ -1265,6 +1457,19 @@ eta_spec_continuous <- function(
   msm_formula <- msm_formula %||%
     stats::as.formula(paste("~", backquote_names(exposure_name)))
   formula_shown <- deparse1(msm_formula)
+  if (inherits(msm_formula, "formula")) {
+    eta_check_formula_variables(
+      msm_formula,
+      "msm_formula",
+      exposure_name,
+      length(a),
+      hint = paste(
+        "The working model is a function of the exposure alone, so it reads",
+        "no other column."
+      ),
+      call = call
+    )
+  }
 
   # The working model's terms are read once off the observed exposure, so a
   # data-dependent basis such as scale() or poly() is fixed by the observed
@@ -3936,23 +4141,35 @@ eta_no_draw_text <- "no estimate, as every bootstrap draw was dropped"
 #' keeps each ratio a statement about the bias beside it.
 #'
 #' @param rows The results rows the span is taken over.
+#' @param unit What a row of `rows` is, used to count the rows with no
+#'   estimate.
 #'
 #' @return A single string.
 #' @keywords internal
 #' @noRd
-eta_bias_span <- function(rows) {
+eta_bias_span <- function(rows, unit = "truncation level") {
   # which.min() and which.max() pass over a reading with no draw, so the span
-  # is taken over the readings that have one, and a term with none says so.
-  if (!any(is.finite(rows$bias))) {
+  # is taken over the readings that have one, says how many have none, and a
+  # term with none at all says so.
+  estimated <- is.finite(rows$bias)
+  if (!any(estimated)) {
     return(eta_no_draw_text)
   }
   low <- which.min(rows$bias)
   high <- which.max(rows$bias)
   bias <- round(rows$bias[c(low, high)], 3)
   ratio <- round(rows$bias_to_sd[c(low, high)], 2)
-  cli::format_inline(
+  span <- cli::format_inline(
     "{bias[[1]]} ({ratio[[1]]} bootstrap SDs) to {bias[[2]]} ({ratio[[2]]} bootstrap SDs)"
   )
+  missing <- sum(!estimated)
+  if (missing > 0) {
+    total <- length(estimated)
+    span <- cli::format_inline(
+      "{span}; no estimate at {missing} of {total} {unit}{cli::qty(total)}{?s}"
+    )
+  }
+  span
 }
 
 method(glance, eta_bias_result) <- function(x, ...) {
@@ -3987,8 +4204,11 @@ method(glance, eta_bias_result) <- function(x, ...) {
     # A sweep has one bias per truncation level, so no single bias, and no
     # single Monte Carlo error, spread, or ratio beside it, describe the run.
     columns$n_levels <- eta_bias_n_levels(results, n_terms)
-    columns$bias_min <- min(results$bias)
-    columns$bias_max <- max(results$bias)
+    # A reading with no draw has no bias, so the span is over the readings
+    # that have one, and missing when none does.
+    estimated <- results$bias[is.finite(results$bias)]
+    columns$bias_min <- if (length(estimated) > 0) min(estimated) else NA_real_
+    columns$bias_max <- if (length(estimated) > 0) max(estimated) else NA_real_
   }
   tibble::as_tibble(columns)
 }
@@ -4008,7 +4228,18 @@ method(diagnostic_headline, eta_bias_result) <- function(x) {
   } else {
     cli::format_inline("across {n_terms} estimand term{?s}")
   }
-  span <- eta_bias_span(results)
+  # The rows the headline spans are terms over one level, and readings of
+  # terms at levels over several.
+  span <- eta_bias_span(
+    results,
+    unit = if (n_levels == 1) {
+      "term"
+    } else if (n_terms == 1) {
+      "truncation level"
+    } else {
+      "reading"
+    }
+  )
   # The bias belongs to an estimator under a truncation rule rather than to the
   # data, so the estimator is named alongside it.
   if (nrow(results) == 1) {

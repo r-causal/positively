@@ -378,10 +378,10 @@
         no_such_variable_anywhere, n_boot = 2)
     Condition
       Error in `check_eta_bias()`:
-      ! `msm_formula` must be a working model of the observed exposure.
-      x `~a + no_such_variable_anywhere` could not be evaluated on it.
-      Caused by error:
-      ! object 'no_such_variable_anywhere' not found
+      ! `msm_formula` must read its variables from the columns the model is fitted on.
+      x `~a + no_such_variable_anywhere` reads `no_such_variable_anywhere`, which is not a column the model is fitted on.
+      i Each bootstrap draw resamples the rows of the data, and a vector of one value per row from outside them would not be resampled with them.
+      i The working model is a function of the exposure alone, so it reads no other column.
 
 # an exposure formula undefined at observed rows is a classed error
 
@@ -500,6 +500,47 @@
       ! `exposure_formula` must not read the outcome.
       x `a ~ y + x1` reads `y`.
       i The bootstrap draws the exposure from the treatment model before it draws the outcome, so the model is written in the covariates.
+
+# a formula that reads a row-aligned vector from its environment is a classed error
+
+    Code
+      fit_eta(data, "ipw", exposure_formula = a ~ z + x2, n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `exposure_formula` must read its variables from the columns the model is fitted on.
+      x `a ~ z + x2` reads `z`, which is not a column the model is fitted on.
+      i Each bootstrap draw resamples the rows of the data, and a vector of one value per row from outside them would not be resampled with them.
+      i Add it to `.covariates`.
+
+---
+
+    Code
+      fit_eta(continuous, "ipw", exposure_type = "continuous", msm_formula = ~ a + w,
+      n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `msm_formula` must read its variables from the columns the model is fitted on.
+      x `~a + w` reads `w`, which is not a column the model is fitted on.
+      i Each bootstrap draw resamples the rows of the data, and a vector of one value per row from outside them would not be resampled with them.
+      i The working model is a function of the exposure alone, so it reads no other column.
+
+# an outcome formula must be a two-sided formula
+
+    Code
+      fit_eta(data, "gcomp", outcome_formula = NA_character_, n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `outcome_formula` must be a two-sided formula, or a string that reads as one.
+      x Found a missing string.
+
+---
+
+    Code
+      fit_eta(data, "gcomp", outcome_formula = c("y ~ a + x1", "y ~ a"), n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `outcome_formula` must be a two-sided formula, or a string that reads as one.
+      x Found a character vector of length 2.
 
 # an outcome formula undefined at observed exposures is a classed error
 

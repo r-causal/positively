@@ -89,7 +89,12 @@ term undefined at some observed row, such as \code{log()} of a covariate that
 is not positive, since those rows would have no mechanism to draw from.
 The outcome is not among the variables the treatment model reads, so
 \code{a ~ .} stands for the covariates alone and a formula that names the
-outcome is an error. A string is read as a formula, as
+outcome is an error. Every variable the formula reads is a column among
+the exposure and \code{.covariates}: a vector of one value per row that the
+formula finds in its environment instead is an error, since the bootstrap
+resamples the rows of the data and could not resample that vector with
+them. A function, or a constant such as a scalar or the breaks of \code{\link[=cut]{cut()}},
+may come from the environment. A string is read as a formula, as
 \code{\link[stats:as.formula]{stats::as.formula()}} reads it.}
 
 \item{outcome_formula}{An optional model formula for the outcome regression.
@@ -112,8 +117,10 @@ dropped, and an exposure value that reaches one is treated as a value where
 the model is undefined. A term whose levels follow the values it is given,
 such as \code{\link[stats:relevel]{stats::relevel()}} of a factor built from the exposure, fails on a
 set of exposure values that reaches only one level, which is an error;
-give such a term fixed levels. A string is read as a formula, as
-\code{\link[stats:as.formula]{stats::as.formula()}} reads it.}
+give such a term fixed levels. As with \code{exposure_formula}, the formula
+reads its variables from the exposure, \code{.covariates}, and the outcome, and
+a dot stands for the exposure and the covariates. A string is read as a
+formula, as \code{\link[stats:as.formula]{stats::as.formula()}} reads it.}
 
 \item{outcome_type}{One of \code{"auto"} (detect from the outcome, the default),
 \code{"continuous"}, or \code{"binary"}.}
@@ -163,7 +170,10 @@ model a continuous exposure is summarized by, for example \code{~ a + I(a^2)}.
 \code{NULL} (the default) fits a model linear in the exposure, whose one
 coefficient is named after the exposure column. A data-dependent basis such
 as \code{poly()} or \code{scale()} of the exposure is computed once from the observed
-exposure and held fixed wherever the working model is evaluated. A discrete
+exposure and held fixed wherever the working model is evaluated. The
+working model reads the exposure alone, so any other variable it reads,
+other than a function or a constant from its environment, is an error. A
+string is read as a formula, as \code{\link[stats:as.formula]{stats::as.formula()}} reads it. A discrete
 estimand is a set of contrasts and imposes no working model, so supplying
 it there is an error.}
 }
@@ -194,7 +204,8 @@ any reported row was formed from; a run that dropped none omits the column.
 A single-term estimand adds \code{truth}; an estimand of more than one term has
 no single truth, so it reports \code{n_terms} in its place. A one-row result then
 adds \code{bias}, \code{mc_se}, \code{boot_sd}, and \code{bias_to_sd}, while a result of more
-rows replaces those four with \code{n_levels}, \code{bias_min}, and \code{bias_max}. The
+rows replaces those four with \code{n_levels}, \code{bias_min}, and \code{bias_max}, the
+last two taken over the rows that kept a draw. The
 row count is what decides this, not the argument used, so a length-one
 \code{truncation_grid} takes the one-row form.
 }
