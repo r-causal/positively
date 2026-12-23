@@ -1114,6 +1114,59 @@ test_that("the planted censoring subgroup has low support at its time", {
   ))
 })
 
+# One wave over a 40-row subgroup g == "a" beside 360 rows. `treated` and
+# `censored` set how many of the 40 are treated and censored; the other 360 are
+# treated and censored at one half. Censoring is spread evenly over the treated
+# and untreated, so the current treatment, which the censoring trees condition
+# on, carries no information about it.
+port_seq_tie_data <- function(treated = 20, censored = 20) {
+  data <- data.frame(g = factor(rep(c("a", "b"), c(40, 360))))
+  data$a1 <- c(rep(c(1L, 0L), c(treated, 40 - treated)), rep(c(1L, 0L), 180))
+  # Alternates between the first and second halves of the subgroup.
+  censoring_order <- c(rbind(1:20, 21:40))
+  censored_in_subgroup <- integer(40)
+  censored_in_subgroup[censoring_order[seq_len(censored)]] <- 1L
+  data$c1 <- c(censored_in_subgroup, rep(c(0L, 0L, 1L, 1L), 90))
+  data
+}
+
+test_that("an exposure prevalence on either threshold has low support", {
+  local_quiet()
+  for (treated in c(2, 38)) {
+    res <- check_port_seq(
+      port_seq_tie_data(treated = treated),
+      a1,
+      list(g),
+      exposure_type = "binary"
+    )
+    low_support <- low_support_rows(res)
+    expect_identical(nrow(low_support), 1L)
+    expect_identical(low_support$description, "g=a")
+    expect_equal(low_support$prevalence, treated / 40)
+  }
+})
+
+test_that("a censoring prevalence on either threshold has low support", {
+  local_quiet()
+  for (censored in c(2, 38)) {
+    res <- check_port_seq(
+      port_seq_tie_data(censored = censored),
+      a1,
+      list(g),
+      .censoring = c1,
+      exposure_type = "binary"
+    )
+    censoring_low_support <- res@results[
+      res@results$type == "censoring" & res@results$low_support,
+      ,
+      drop = FALSE
+    ]
+    expect_identical(nrow(censoring_low_support), 1L)
+    expect_identical(censoring_low_support$description, "g=a")
+    expect_equal(censoring_low_support$prevalence, censored / 40)
+  }
+})
+
 test_that("the censoring risk set shrinks as prior censoring accrues", {
   local_quiet()
   data <- dgp_longitudinal_binary_censoring()

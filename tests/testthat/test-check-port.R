@@ -1,6 +1,6 @@
 # PoRT reads a fixed rule off a regression tree: a terminal subgroup has low
-# support when its exposure prevalence falls below beta or above 1 - beta AND its
-# size is at least alpha of the sample. The reading rule is deterministic given
+# support when its exposure prevalence is at or below beta or at or above
+# 1 - beta AND its size is at least alpha of the sample. The reading rule is deterministic given
 # the tree; only the tree carries stochasticity, so magnitude claims use
 # tolerances while the hand-built anchor uses exact fields. Every assertion about
 # which subgroups were found is written against the low-support subset of
@@ -506,6 +506,59 @@ test_that("the beta boundary gates the anchor subgroup out", {
   # The anchor subgroup has prevalence 0.01, so beta = 0.005 no longer flags it.
   res <- check_port(data, exposure, g, alpha = 0.05, beta = 0.005)
   expect_identical(nrow(low_support_rows(res)), 0L)
+})
+
+# A 40-row subgroup whose exposure prevalence sits exactly on a threshold, 2 of
+# 40 treated for the lower tail or 38 of 40 for the upper one, beside 360 rows
+# treated at one half. The reference PoRT implementation reads the thresholds
+# as non-strict, so both tails count a prevalence equal to the threshold.
+port_tie_data <- function(treated_in_subgroup) {
+  data <- data.frame(g = factor(rep(c("a", "b"), c(40, 360))))
+  data$exposure <- c(
+    rep(c(1L, 0L), c(treated_in_subgroup, 40 - treated_in_subgroup)),
+    rep(c(1L, 0L), 180)
+  )
+  data
+}
+
+test_that("a prevalence equal to beta has low support", {
+  local_quiet()
+  res <- check_port(port_tie_data(2), exposure, g, exposure_type = "binary")
+  low_support <- low_support_rows(res)
+  expect_identical(nrow(low_support), 1L)
+  expect_identical(low_support$description, "g=a")
+  expect_identical(low_support$n, 40L)
+  expect_identical(low_support$prevalence, 0.05)
+})
+
+test_that("a prevalence equal to 1 - beta has low support", {
+  local_quiet()
+  res <- check_port(port_tie_data(38), exposure, g, exposure_type = "binary")
+  low_support <- low_support_rows(res)
+  expect_identical(nrow(low_support), 1L)
+  expect_identical(low_support$description, "g=a")
+  expect_identical(low_support$n, 40L)
+  expect_equal(low_support$prevalence, 0.95)
+})
+
+test_that("a prevalence one treated subject inside a threshold stays supported", {
+  local_quiet()
+  res_low <- check_port(port_tie_data(3), exposure, g, exposure_type = "binary")
+  res_high <- check_port(
+    port_tie_data(37),
+    exposure,
+    g,
+    exposure_type = "binary"
+  )
+  expect_identical(nrow(low_support_rows(res_low)), 0L)
+  expect_identical(nrow(low_support_rows(res_high)), 0L)
+})
+
+test_that("the reading rule states that the thresholds are inclusive", {
+  expect_identical(
+    port_reading_rule(0.05, 0.05),
+    "Rule: prevalence at or below 0.05 or at or above 0.95 among subgroups of at least 5% of the sample"
+  )
 })
 
 # ---- Structural recovery --------------------------------------------------
