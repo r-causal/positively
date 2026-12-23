@@ -41,11 +41,11 @@ if (requireNamespace("dplyr", quietly = TRUE)) {
 Both examples use `pos_violations`, the simulated dataset described in
 `?pos_violations` and in the getting-started vignette. It contains two known
 problems: a structural violation, where no subject with `region == "b"` and
-`x2 > 1` is ever exposed, and a practical near-violation, where exposure depends
-steeply on `x1`, so the fitted propensity approaches zero in the lower tail of
-`x1` and one in the upper tail while both exposure levels remain observed. Its
-exposure is binary, so the sections on categorical and continuous exposures
-simulate small examples of their own.
+`x2 > 1` is ever exposed, and a practical positivity problem, where exposure
+depends steeply on `x1`, so the fitted propensity approaches zero in the lower
+tail of `x1` and one in the upper tail while both exposure levels remain
+observed. Its exposure is binary, so the sections on categorical and continuous
+exposures simulate small examples of their own.
 
 ## ETA.Bias: the bias an estimator incurs
 
@@ -532,11 +532,11 @@ under the opposite exposure may be particularly sensitive to the outcome model.
 `check_extrapolation()` measures local support with distances and evaluates
 geometric extrapolation with the convex hull.
 
-`check_extrapolation()` implements the extrapolation diagnostics of King and Zeng
-(2006). For every observation it measures how close the opposite exposure group
-comes to that observation in covariate space, using Gower distances that handle
-numeric and categorical covariates together. We pass all three covariates,
-including the factor `region`.
+`check_extrapolation()` implements the extrapolation diagnostics of King and
+Zeng (2006). For every observation it measures how close the opposite exposure
+group comes to that observation in covariate space, using Gower distances that
+handle numeric and categorical covariates together. We pass all three
+covariates, including the factor `region`.
 
 ```{r extrapolation}
 extrapolation <- check_extrapolation(
@@ -568,10 +568,11 @@ The getting-started vignette traces these results to the known problems: the
 observations with the least nearby support are in the tails of `x1`, and the
 structural subgroup has fewer opposite-group neighbors than observations
 elsewhere. The `type = "distribution"` plot shows the distribution of
-`frac_nearby` within each exposure group. Nearly three quarters of observations have between a fifth
-and a half of the opposite group nearby, and a thin left tail has almost none.
-For those observations, the g-computation prediction under the opposite exposure
-rests on few nearby comparisons and depends more on the outcome model.
+`frac_nearby` within each exposure group. Nearly three quarters of observations
+have between a fifth and a half of the opposite group nearby, and a thin left
+tail has almost none. For those observations, the g-computation prediction
+under the opposite exposure rests on few nearby comparisons and depends more on
+the outcome model.
 
 ```{r extrapolation-distribution, fig.alt = "Histograms of the fraction of nearby opposite-group units, faceted by exposure group, each rising from a thin left tail near zero to a peak around four tenths."}
 autoplot(extrapolation, type = "distribution")
