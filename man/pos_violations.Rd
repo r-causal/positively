@@ -9,7 +9,7 @@ A tibble with 1000 rows and 4 columns:
 \describe{
 \item{exposure}{Integer treatment indicator, 0 or 1.}
 \item{x1}{Numeric covariate, standard normal. Its steep effect on the
-propensity drives the practical near-violation.}
+probability of exposure drives the practical positivity problem.}
 \item{x2}{Numeric covariate, standard normal. It defines the structural
 subgroup together with \code{region}.}
 \item{region}{Factor covariate with levels \code{"a"} and \code{"b"}.}
@@ -23,26 +23,26 @@ repository, \url{https://github.com/r-causal/positively}.
 pos_violations
 }
 \description{
-A simulated point-treatment dataset that carries two known positivity
-problems, so examples and tests can compare a diagnostic against ground
-truth. It holds one structural violation (a subgroup that is never exposed)
-and one practical near-violation (a region of covariate space where the
-fitted propensity approaches zero or one while both exposure levels are still
-observed overall). It serves \code{\link[=check_positivity]{check_positivity()}} and the binary-exposure
-diagnostics \code{\link[=check_port]{check_port()}}, \code{\link[=check_edp]{check_edp()}}, and \code{\link[=check_extrapolation]{check_extrapolation()}}.
+The simulated data contain a structural positivity violation and a practical
+positivity problem, so examples and tests can compare a diagnostic against a
+known data-generating mechanism. The structural violation occurs in a
+subgroup where exposure is impossible. The practical problem arises because
+exposure probability changes sharply with \code{x1}, leaving few observations at
+one exposure level in each tail. Use the dataset with \code{\link[=check_positivity]{check_positivity()}}
+and the binary-exposure diagnostics \code{\link[=check_port]{check_port()}}, \code{\link[=check_edp]{check_edp()}}, and
+\code{\link[=check_extrapolation]{check_extrapolation()}}.
 }
 \details{
-The structural violation is exact: no subject with \code{region == "b"} and
-\code{x2 > 1} is exposed, because the true propensity is set to zero in that
-subgroup. Both exposure levels occur everywhere outside it, so the empty cell
-is a property of the subgroup rather than of the sample size.
+The simulation sets the probability of exposure to zero for subjects with
+\code{region == "b"} and \code{x2 > 1}, so no subject in that subgroup is exposed.
+Outside this subgroup, both exposure levels are possible under the
+data-generating mechanism.
 
-The practical near-violation comes from the strong dependence of exposure on
-\code{x1}. Fitting the propensity model
-\code{glm(exposure ~ x1 + x2 + region, family = binomial())} recovers fitted
-values that fall below 0.01 in the lower tail of \code{x1} and rise above 0.99 in
-the upper tail, yet both exposure levels remain observed. This is the
-signature of a practical violation: treatment is near-deterministic in the
-tails without being structurally impossible.
+The practical problem comes from the strong dependence of exposure on \code{x1}.
+For example,
+\code{glm(exposure ~ x1 + x2 + region, data = pos_violations, family = binomial())}
+gives fitted probabilities below 0.01 in the lower tail of \code{x1} and above
+0.99 in the upper tail, yet both exposure levels remain observed. Treatment
+is nearly deterministic in the tails without being structurally impossible.
 }
 \keyword{datasets}

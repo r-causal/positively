@@ -11,7 +11,7 @@ A tibble with 500 rows and 7 columns:
 \item{l0}{Numeric baseline covariate.}
 \item{a1}{Numeric time-1 exposure.}
 \item{l1}{Numeric time-1 covariate.}
-\item{a2}{Numeric time-2 exposure, carrying the support gap.}
+\item{a2}{Numeric time-2 exposure, with the support gap.}
 \item{l2}{Numeric time-2 covariate.}
 \item{a3}{Numeric time-3 exposure.}
 }
@@ -24,20 +24,18 @@ repository, \url{https://github.com/r-causal/positively}.
 pos_violations_long
 }
 \description{
-A simulated wide-format longitudinal dataset with one row per subject over
-three time points. It carries a known support gap in the time-2 exposure, so
-the sequential and continuous-exposure diagnostics can be exercised against
-ground truth. It serves \code{\link[=check_hdr]{check_hdr()}}, \code{\link[=check_hdr_seq]{check_hdr_seq()}}, and
-\code{\link[=check_port_seq]{check_port_seq()}}.
+This simulated wide-format longitudinal dataset contains one row per subject
+and three continuous exposure measurements, with a known gap in the support
+of the time-2 exposure. Use the dataset to examine how \code{\link[=check_hdr]{check_hdr()}},
+\code{\link[=check_hdr_seq]{check_hdr_seq()}}, and \code{\link[=check_port_seq]{check_port_seq()}} respond to that gap.
 }
 \details{
 The exposures \code{a1}, \code{a2}, and \code{a3} are continuous, each taking hundreds of
-distinct values. The planted violation lives at time 2: \code{a2} is drawn on
-\verb{[0, 2]} or \verb{[4, 6]}, so it never falls in the open interval \verb{(2, 4)}. The
-time-1 and time-3 exposures are unconstrained and place values throughout
-that interval, which makes the gap specific to time 2 rather than a feature
-of the exposure distribution as a whole. The covariates and exposures follow
-a simple time-ordered process in which each variable depends on the one
-before it.
+distinct values. At time 2, \code{a2} is drawn from \verb{[0, 2]} or \verb{[4, 6]}, leaving
+no observations in the open interval \verb{(2, 4)}. The exposures at times 1 and 3
+include values in this interval, which makes the gap specific to time 2
+rather than a feature of the exposure distribution as a whole. Apart from
+\code{a2}, which is drawn independently of the history, each variable depends on
+the one before it.
 }
 \keyword{datasets}
