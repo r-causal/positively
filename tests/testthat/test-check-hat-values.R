@@ -452,6 +452,32 @@ test_that("a null that never draws a full-rank design aborts as a rank failure",
   )
 })
 
+test_that("the rank-failure hint points to a null method that cannot fail", {
+  # Wide enough that the hint does not wrap.
+  withr::local_options(cli.width = 200)
+  covariates <- matrix(c(1, 0, 1, 0, 1), ncol = 1)
+  for (method in c("permutation", "bootstrap")) {
+    expect_error(
+      draw_null_gram_inverse(
+        function() rep(1, 5),
+        covariates,
+        null_method = method
+      ),
+      class = "positively_rank_error",
+      regexp = "null_method = \"gaussian\""
+    )
+  }
+  condition <- tryCatch(
+    draw_null_gram_inverse(
+      function() rep(1, 5),
+      covariates,
+      null_method = "gaussian"
+    ),
+    positively_rank_error = function(e) e
+  )
+  expect_false(grepl("null_method = \"", conditionMessage(condition)))
+})
+
 # ---- Declared exposure type ------------------------------------------------
 
 test_that("a declared continuous type runs the diagnostic on a coarse dose", {

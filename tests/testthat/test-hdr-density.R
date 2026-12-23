@@ -334,6 +334,143 @@ test_that("a normal density through the numeric grid reproduces the closed form"
   )
 })
 
+# A residual kernel density estimator: f(a | l) is the mean of normal bumps of
+# width `bandwidth` centred at the fitted mean plus each residual. Its bumps can
+# be far narrower than its overall spread, the case a single spread per row
+# misjudges.
+make_residual_kde <- function(bandwidth) {
+  new_hdr_density(
+    fit = function(formula, data) {
+      model <- stats::lm(formula, data = data)
+      list(model = model, residuals = stats::residuals(model))
+    },
+    density = function(state, a, newdata) {
+      mu <- stats::predict(state$model, newdata = newdata)
+      bumps <- stats::dnorm(
+        outer(a - mu, state$residuals, "-"),
+        sd = bandwidth
+      )
+      rowMeans(bumps)
+    }
+  )
+}
+
+# The coverage a cutoff implies for a density, integrated on a fine grid. The
+# grid step is a small fraction of the narrowest bump, so the Riemann sum is far
+# more accurate than the tolerance it is checked against.
+fine_coverage <- function(f, from, to, cutoffs, n = 2e5) {
+  x <- seq(from, to, length.out = n)
+  y <- f(x)
+  vapply(cutoffs, function(cutoff) sum(y[y >= cutoff]) / sum(y), numeric(1))
+}
+
+test_that("the numeric-grid cutoff keeps its coverage for narrow kernel bumps", {
+  data <- withr::with_seed(1, {
+    frame <- data.frame(l = stats::rnorm(60))
+    frame$exposure <- frame$l + stats::rnorm(60)
+    frame
+  })
+  step <- 3 * diff(range(data$exposure)) / 1023
+  rows <- data[1:5, ]
+
+  for (setting in list(c(0.5, 0.8), c(0.2, 0.95))) {
+    bandwidth <- setting[[1]] * step
+    mass <- setting[[2]]
+    est <- make_residual_kde(bandwidth)
+    state <- est@fit(exposure ~ l, data)
+    cutoff <- hdr_thresholds(est, state, rows, mass, data$exposure)
+
+    # The density is the same shape at every row, shifted by the fitted mean.
+    profile <- function(x) {
+      rowMeans(stats::dnorm(
+        outer(x, state$residuals, "-"),
+        sd = bandwidth
+      ))
+    }
+    reach <- range(state$residuals) + c(-8, 8) * bandwidth
+    coverage <- fine_coverage(profile, reach[[1]], reach[[2]], cutoff)
+    expect_lt(max(abs(coverage - mass)), 0.005)
+  }
+})
+
+test_that("the numeric-grid cutoff keeps its coverage for a mixture of narrow modes", {
+  # Two equal, well-separated normal modes of sd 0.01, a third of a step of the
+  # default grid. Each mode's HDR is its central interval, so the coverage a
+  # cutoff implies has a closed form.
+  sd_mode <- 0.01
+  est <- new_hdr_density(
+    fit = function(formula, data) list(),
+    density = function(state, a, newdata) {
+      rep(
+        0.5 * stats::dnorm(a, 0, sd_mode) + 0.5 * stats::dnorm(a, 10, sd_mode),
+        nrow(newdata)
+      )
+    }
+  )
+  exposure <- withr::with_seed(1, {
+    c(stats::rnorm(100, 0, sd_mode), stats::rnorm(100, 10, sd_mode))
+  })
+
+  for (mass in c(0.8, 0.95)) {
+    cutoff <- expect_no_warning(
+      hdr_thresholds(est, list(), data.frame(l = 1:3), mass, exposure)
+    )
+    z <- sqrt(-2 * log(2 * cutoff * sd_mode * sqrt(2 * pi)))
+    coverage <- 2 * stats::pnorm(z) - 1
+    expect_lt(max(abs(coverage - mass)), 0.005)
+  }
+})
+
+test_that("the numeric-grid cutoff resolves a mode narrower than the grid step", {
+  # One normal mode a fifth of a default grid step wide, centred on a grid
+  # value and between two of them. Its first reading spans one or two grid
+  # values, too few to say how wide it is.
+  grid <- seq(-10, 20, length.out = 1024)
+  step <- grid[[2]] - grid[[1]]
+  sd_mode <- 0.2 * step
+  for (offset in c(0, 0.13, 0.37)) {
+    centre <- grid[[600]] + offset * step
+    est <- new_hdr_density(
+      fit = function(formula, data) list(),
+      density = function(state, a, newdata) {
+        rep(stats::dnorm(a, centre, sd_mode), nrow(newdata))
+      }
+    )
+    cutoff <- expect_no_warning(
+      hdr_thresholds(est, list(), data.frame(l = 1:2), 0.95, c(0, 10))
+    )
+    z <- sqrt(-2 * log(cutoff * sd_mode * sqrt(2 * pi)))
+    expect_lt(max(abs(2 * stats::pnorm(z) - 1 - 0.95)), 0.005)
+  }
+})
+
+test_that("a flat top that differs by one rounding unit keeps the cutoff exact", {
+  # Two equal top values held one unit in the last place apart, as a symmetric
+  # density evaluated on a symmetric grid can be. The interval between them
+  # holds 2 / 7 of the mass, so a smaller mass has its cutoff at the top itself,
+  # and a larger one must not be thrown off by the near-zero difference.
+  top <- 1 + .Machine$double.eps
+  densities <- c(0, 0.25, 0.5, 1, top, 0.5, 0.25, 0)
+  for (mass in c(0.05, 0.2)) {
+    cutoff <- hdr_cutoff_from_grid(densities, mass)
+    expect_gte(cutoff, 1)
+    expect_lte(cutoff, top)
+  }
+  left <- densities[-length(densities)]
+  right <- densities[-1]
+  high <- pmax(left, right)
+  low <- pmin(left, right)
+  for (mass in c(0.6, 0.9)) {
+    cutoff <- hdr_cutoff_from_grid(densities, mass)
+    full <- low >= cutoff
+    partial <- !full & high > cutoff
+    captured <- sum(left[full] + right[full]) /
+      2 +
+      sum((high[partial]^2 - cutoff^2) / (2 * (high[partial] - low[partial])))
+    expect_equal(captured / (sum(left + right) / 2), mass, tolerance = 1e-8)
+  }
+})
+
 test_that("the numeric grid warns when it cannot resolve the conditional density", {
   local_quiet()
   # The fitted means are carried on the state, so the density costs one dnorm()

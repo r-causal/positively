@@ -685,6 +685,24 @@ test_that("a binary numeric covariate takes no half-distance", {
   )
 })
 
+test_that("a constant numeric covariate is a continuous dimension", {
+  # Every pair matches a constant column under either kernel, so the column is
+  # read as continuous: it takes a half-distance, and a supplied bw_covariates
+  # reaches it rather than being reported unused.
+  data <- tibble::tibble(exposure = c(0, 1, 2, 5), x1 = 0)
+  res <- expect_no_warning(check_edp(
+    data,
+    exposure,
+    x1,
+    bw_exposure = 1,
+    bw_covariates = 1,
+    values = 0,
+    exposure_type = "continuous"
+  ))
+
+  expect_identical(names(res@bandwidths$covariates), "x1")
+})
+
 test_that("check_edp() rejects a covariate type the kernels cannot read", {
   data <- sim_edp_gaussian(40)
   data$visit <- as.Date("2020-01-01") + seq_len(40)
