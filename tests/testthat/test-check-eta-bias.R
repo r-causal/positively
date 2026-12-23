@@ -5353,6 +5353,41 @@ test_that("an outcome model without the exposure has no effect on a continuous e
   }
 })
 
+test_that("an outcome model without the exposure still needs an identified working model", {
+  # A working model can be full rank on the observed exposure and still have no
+  # unique projection over the range the truth is integrated over, here an
+  # indicator whose threshold lies beyond every node of the rule. A curve that
+  # does not vary with the exposure is no exception, so both estimators report
+  # the working model rather than a truth of zero or a run with every draw
+  # dropped.
+  local_quiet()
+  withr::local_seed(11)
+  n <- 300
+  x1 <- stats::rnorm(n)
+  x2 <- stats::rnorm(n)
+  a <- exp(0.5 * x1 + stats::rnorm(n, sd = 1.1))
+  data <- tibble::tibble(a = a, y = x1 + x2 + stats::rnorm(n), x1 = x1, x2 = x2)
+  top <- sort(a, decreasing = TRUE)[1:2]
+  cut_at <- mean(top)
+  expect_gt(cut_at, mean(a) + 6 * stats::sd(a))
+  for (estimator in c("gcomp", "ipw")) {
+    for (formula in list(y ~ x1 + x2, y ~ a + x1 + x2)) {
+      expect_error(
+        fit_eta(
+          data,
+          estimator,
+          exposure_type = "continuous",
+          outcome_formula = formula,
+          msm_formula = ~ a + I(a > cut_at),
+          n_boot = 5,
+          seed = 3
+        ),
+        class = "positively_domain_error"
+      )
+    }
+  }
+})
+
 test_that("a formula that fails on one half of the rows is examined on the other", {
   local_quiet()
   continuous <- sim_eta_continuous(n = 200, seed = 1)
@@ -6019,6 +6054,17 @@ test_that("the sweep view refuses a single-level multi-term or continuous run", 
     "more than one level",
     class = "positively_sweep_absent_error"
   )
+  # A continuous grid entry is the upper-tail probability above its cap, so
+  # the refusal asks for several of those rather than for quantile levels.
+  refusal <- function(res) {
+    cnd <- expect_error(
+      ggplot2::autoplot(res, type = "sweep"),
+      class = "positively_sweep_absent_error"
+    )
+    gsub("\\s+", " ", conditionMessage(cnd))
+  }
+  expect_match(refusal(continuous), "multiple upper-tail probabilities")
+  expect_match(refusal(categorical), "multiple lower bounds")
 })
 
 test_that("plot() draws the multi-term and continuous views", {
