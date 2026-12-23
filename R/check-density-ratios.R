@@ -89,13 +89,12 @@ density_ratios_result <- new_class(
 #' analysis with censoring, `prop_zero` therefore counts the censored rows
 #' rather than signaling a violation, and the per-time mean at a later time
 #' point falls below one, roughly to the share of rows still uncensored as that
-#' time point begins.
-#' For a static intervention, a row whose observed treatment departs from the
-#' intervention carries a ratio near `3e-9` rather than zero, so `prop_zero`
-#' does not count those rows. \pkg{lmtp} also trims the stored ratios at their
-#' 0.999 quantile by default (the `.trim` setting of `lmtp::lmtp_control()`),
-#' so `max` and the upper quantiles describe the trimmed ratios rather than the
-#' estimated ones.
+#' time point begins. For a static intervention, a row whose observed treatment
+#' departs from the intervention carries a ratio near `3e-9` rather than zero,
+#' so `prop_zero` does not count those rows. \pkg{lmtp} also trims the stored
+#' ratios at their 0.999 quantile by default (the `.trim` setting of
+#' `lmtp::lmtp_control()`), so `max` and the upper quantiles describe the
+#' trimmed ratios rather than the estimated ones.
 #'
 #' @param ratios The density ratios. A numeric vector for a point treatment (a
 #'   [propensity::psw] object is accepted and read through

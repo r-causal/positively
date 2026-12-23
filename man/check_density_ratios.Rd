@@ -115,13 +115,12 @@ risk there, carries a ratio of exactly zero at that time point. In an
 analysis with censoring, \code{prop_zero} therefore counts the censored rows
 rather than signaling a violation, and the per-time mean at a later time
 point falls below one, roughly to the share of rows still uncensored as that
-time point begins.
-For a static intervention, a row whose observed treatment departs from the
-intervention carries a ratio near \code{3e-9} rather than zero, so \code{prop_zero}
-does not count those rows. \pkg{lmtp} also trims the stored ratios at their
-0.999 quantile by default (the \code{.trim} setting of \code{lmtp::lmtp_control()}),
-so \code{max} and the upper quantiles describe the trimmed ratios rather than the
-estimated ones.
+time point begins. For a static intervention, a row whose observed treatment
+departs from the intervention carries a ratio near \code{3e-9} rather than zero,
+so \code{prop_zero} does not count those rows. \pkg{lmtp} also trims the stored
+ratios at their 0.999 quantile by default (the \code{.trim} setting of
+\code{lmtp::lmtp_control()}), so \code{max} and the upper quantiles describe the
+trimmed ratios rather than the estimated ones.
 }
 \examples{
 # Point treatment: a numeric vector of density ratios.

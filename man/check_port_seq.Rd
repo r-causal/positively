@@ -112,9 +112,9 @@ immediately preceding treatment is the untreated level; every subject with an
 observed time-1 exposure is in the risk set at the first time point.
 Restricting to these followers is what reveals a violation that pooling over
 already-treated subjects would mask, because the already-treated carry their
-treatment forward and inflate the subgroup prevalence. A subject whose time-\eqn{t} exposure is missing is
-excluded from the time-\eqn{t} risk set, so \eqn{n_t} is always the size of
-the sample the tree is fitted on.
+treatment forward and inflate the subgroup prevalence. A subject whose
+time-\eqn{t} exposure is missing is excluded from the time-\eqn{t} risk set,
+so \eqn{n_t} is always the size of the sample the tree is fitted on.
 
 At each time point the diagnostic runs \code{\link[=check_port]{check_port()}} with the time-\eqn{t}
 exposure as the response and a conditioning set of the baseline covariates,

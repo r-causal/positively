@@ -62,9 +62,9 @@ port_result <- new_class(
 #' exposure prevalence is extreme, at or below `beta` or at or above
 #' `1 - beta`, and its size is at least `alpha` of the sample. The thresholds are
 #' inclusive, as in the authors' reference implementation, so at the default
-#' `beta = 0.05` a subgroup with 2 of 40 subjects exposed has low support. Once a
-#' node is marked its descendants are suppressed, so the reading is reported at
-#' the coarsest subgroup that isolates the violation. Because the rule is
+#' `beta = 0.05` a subgroup with 2 of 40 subjects exposed has low support. Once
+#' a node is marked its descendants are suppressed, so the reading is reported
+#' at the coarsest subgroup that isolates the violation. Because the rule is
 #' deterministic given a tree, only the tree carries stochasticity.
 #'
 #' The combination search controls how many covariates may jointly define a

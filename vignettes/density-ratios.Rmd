@@ -113,9 +113,9 @@ For ratios of the treatment laws alone, a mean visibly below one is informative
 in its own right. It can mark a structural violation in which intervention
 probability mass falls outside the observed support, so some ratios are exactly
 zero. Ratios that also encode censoring, as those from lmtp do, read
-differently; the lmtp section below explains how. The following ratios are rescaled to
-mean one and then have a block of values set to zero, mimicking subjects for
-whom the shifted treatment is never observed.
+differently; the lmtp section below explains how. The following ratios are
+rescaled to mean one and then have a block of values set to zero, mimicking
+subjects for whom the shifted treatment is never observed.
 
 ```{r degenerate}
 set.seed(1)
@@ -215,13 +215,13 @@ describes the overlap at the final time point, while the cumulative fraction
 describes the overlap for the full four-step history. A large gap between them
 points to sequential positivity strain that no single time point reveals.
 
-Three features of the ratios lmtp stores shape how the summaries read. The stored
-ratios are per time point, not cumulative, and in an analysis with censoring a
-row censored at or before a time point, or no longer at risk there, has a ratio
-of exactly zero. `prop_zero` then counts censored rows rather than violations,
-and the per-time mean at later time points falls below one, roughly to the
-share of rows still uncensored, while the cumulative summaries remain the ones
-to read. Under a static intervention, rows whose observed treatment departs
+Three features of the ratios lmtp stores shape how the summaries read. The
+stored ratios are per time point, not cumulative, and in an analysis with
+censoring a row censored at or before a time point, or no longer at risk there,
+has a ratio of exactly zero. `prop_zero` then counts censored rows rather than
+violations, and the per-time mean at later time points falls below one, roughly
+to the share of rows still uncensored, while the cumulative summaries remain
+the ones to read. Under a static intervention, rows whose observed treatment departs
 from the intervention carry ratios near `3e-9` rather than zero, so `prop_zero`
 does not count them. Finally, lmtp trims the stored ratios at their 0.999
 quantile by default, so the maximum and the upper quantiles describe the

@@ -46,10 +46,10 @@ eta_bias_result <- new_class(
 #'
 #' @details
 #' The diagnostic treats the fitted data-generating mechanism as a known truth
-#' and asks how a candidate estimator behaves under it. The algorithm has three steps: fit the treatment and outcome mechanisms,
-#' declare the fitted mechanism the truth, then resample from it and refit. The
-#' exposure type changes what each step does, and nothing about the order they
-#' come in.
+#' and asks how a candidate estimator behaves under it. The algorithm has three
+#' steps: fit the treatment and outcome mechanisms, declare the fitted mechanism
+#' the truth, then resample from it and refit. The exposure type changes what
+#' each step does, and nothing about the order they come in.
 #'
 #' First, it fits the treatment mechanism \eqn{g_n} and the outcome regression
 #' \eqn{\bar{Q}_n(A, W)}, a main-effects linear or logistic model of the outcome
@@ -168,11 +168,10 @@ eta_bias_result <- new_class(
 #' end below \eqn{g}: with \eqn{k} levels the realized floor is
 #' \eqn{g / (1 + (k - 1) g)}, which is 0.19 for \eqn{g = 0.3} and three levels.
 #' That floor bounds every weight denominator away from zero, so no upper bound
-#' is applied and none is reported. A continuous
-#' exposure divides by a density rather than by a probability, and \eqn{g} caps
-#' the stabilized weight \eqn{f_n(A) / f_n(A \mid W)} at its \eqn{1 - g}
-#' quantile, read once from the observed fit and held fixed across the bootstrap
-#' draws.
+#' is applied and none is reported. A continuous exposure divides by a density
+#' rather than by a probability, and \eqn{g} caps the stabilized weight
+#' \eqn{f_n(A) / f_n(A \mid W)} at its \eqn{1 - g} quantile, read once from the
+#' observed fit and held fixed across the bootstrap draws.
 #'
 #' A stabilized normal density ratio has a finite variance only while the
 #' marginal variance of the exposure stays below twice its conditional variance,
