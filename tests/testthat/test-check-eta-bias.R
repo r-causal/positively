@@ -2596,10 +2596,10 @@ test_that("the stabilized weights are the ratio of two normal densities", {
   # Both densities carry the maximum-likelihood variance rather than the n - 1
   # estimate, on the numerator's marginal fit as much as the denominator's
   # conditional one.
-  centre <- mean(a)
+  center <- mean(a)
   expect_equal(
     internal,
-    stats::dnorm(a, centre, sqrt(mean((a - centre)^2))) /
+    stats::dnorm(a, center, sqrt(mean((a - center)^2))) /
       stats::dnorm(a, fitted, sigma)
   )
 })
@@ -2735,18 +2735,18 @@ test_that("truth matches the projection computed by numerical integration", {
       numeric(1)
     )
   }
-  centre <- mean(a)
-  spread <- sqrt(mean((a - centre)^2))
+  center <- mean(a)
+  spread <- sqrt(mean((a - center)^2))
   integral <- function(f) {
     stats::integrate(
-      function(value) f(value) * stats::dnorm(value, centre, spread),
+      function(value) f(value) * stats::dnorm(value, center, spread),
       -Inf,
       Inf,
       rel.tol = 1e-10
     )$value
   }
   gram <- matrix(
-    c(1, centre, centre, integral(function(value) value^2)),
+    c(1, center, center, integral(function(value) value^2)),
     nrow = 2
   )
   moments <- c(integral(curve), integral(function(value) value * curve(value)))
@@ -3071,9 +3071,9 @@ test_that("the continuous truth is exact for a curve that jumps", {
   # The curve is c + beta 1{a > 0.7}, so its least-squares slope under the
   # normal marginal is beta phi(z) / tau at z = (0.7 - mu) / tau.
   beta <- stats::coef(stats::lm(formula, data = data))[["I(a > 0.7)TRUE"]]
-  centre <- mean(a)
-  spread <- sqrt(mean((a - centre)^2))
-  expected <- beta * stats::dnorm((0.7 - centre) / spread) / spread
+  center <- mean(a)
+  spread <- sqrt(mean((a - center)^2))
+  expected <- beta * stats::dnorm((0.7 - center) / spread) / spread
 
   expect_equal(unname(ipw@truth), expected, tolerance = 1e-6)
   expect_lt(abs(bias_of(ipw)), 3 * mc_se_of(ipw))
@@ -3105,9 +3105,9 @@ test_that("the continuous truth is exact for a working-model basis that jumps", 
   # The curve is c + beta a, so the coefficient on the indicator is
   # beta Cov(A, 1{A > 0.7}) / Var(1{A > 0.7}) under the normal marginal.
   beta <- stats::coef(stats::lm(y ~ a + w, data = data))[["a"]]
-  centre <- mean(a)
-  spread <- sqrt(mean((a - centre)^2))
-  z <- (0.7 - centre) / spread
+  center <- mean(a)
+  spread <- sqrt(mean((a - center)^2))
+  z <- (0.7 - center) / spread
   above <- stats::pnorm(z, lower.tail = FALSE)
   expected <- beta * spread * stats::dnorm(z) / (above * (1 - above))
 
@@ -3142,11 +3142,11 @@ test_that("a term defined only on positive exposures gives a finite truth", {
   # little of it that no bootstrap draw lands there. The truth is the
   # projection over the region the drawn exposure occupies, checked here
   # against numerical integration over the positive half-line.
-  centre <- mean(a)
-  spread <- sqrt(mean((a - centre)^2))
+  center <- mean(a)
+  spread <- sqrt(mean((a - center)^2))
   integral <- function(f) {
     stats::integrate(
-      function(value) f(value) * stats::dnorm(value, centre, spread),
+      function(value) f(value) * stats::dnorm(value, center, spread),
       0,
       Inf,
       rel.tol = 1e-10
@@ -3197,9 +3197,9 @@ test_that("the truth is restricted to exposures where every term is defined", {
   a <- 2 + 0.2 * w + stats::rnorm(n, sd = 0.4)
   y <- log(a) + w + stats::rnorm(n)
   data <- data.frame(a = a, y = y, w = w)
-  centre <- mean(a)
-  spread <- sqrt(mean((a - centre)^2))
-  expect_lt(centre - 5 * spread, 0)
+  center <- mean(a)
+  spread <- sqrt(mean((a - center)^2))
+  expect_lt(center - 5 * spread, 0)
   res <- withr::with_seed(
     1,
     check_eta_bias(
@@ -3218,7 +3218,7 @@ test_that("the truth is restricted to exposures where every term is defined", {
   # by numerical integration.
   integral <- function(f) {
     stats::integrate(
-      function(value) f(value) * stats::dnorm(value, centre, spread),
+      function(value) f(value) * stats::dnorm(value, center, spread),
       0,
       Inf,
       rel.tol = 1e-10
@@ -3244,7 +3244,7 @@ test_that("the truth is restricted to exposures where every term is defined", {
 test_that("a term undefined at observed exposures is a classed error", {
   local_quiet()
   data <- sim_eta_continuous(n = 200, seed = 1)
-  # The exposure is centred near zero, so log() has no value at many observed
+  # The exposure is centered near zero, so log() has no value at many observed
   # exposures and the working model has no projection to report.
   expect_error(
     fit_eta(
@@ -3316,9 +3316,9 @@ test_that("factor and character working-model terms keep their observed levels",
   # The coefficient on the indicator is beta Cov(A, 1{A > 0.7}) /
   # Var(1{A > 0.7}) under the normal marginal.
   beta <- stats::coef(stats::lm(y ~ a + w, data = data))[["a"]]
-  centre <- mean(a)
-  spread <- sqrt(mean((a - centre)^2))
-  z <- (0.7 - centre) / spread
+  center <- mean(a)
+  spread <- sqrt(mean((a - center)^2))
+  z <- (0.7 - center) / spread
   above <- stats::pnorm(z, lower.tail = FALSE)
   expected <- beta * spread * stats::dnorm(z) / (above * (1 - above))
 
@@ -3411,9 +3411,9 @@ sim_eta_lognormal <- function(n = 2000, seed = 3) {
 test_that("drawn exposures where a term is undefined are left out and reported once", {
   local_quiet()
   data <- sim_eta_lognormal()
-  centre <- mean(data$a)
-  spread <- sqrt(mean((data$a - centre)^2))
-  expect_gt(stats::pnorm(0, centre, spread), 0.01)
+  center <- mean(data$a)
+  spread <- sqrt(mean((data$a - center)^2))
+  expect_gt(stats::pnorm(0, center, spread), 0.01)
   run <- function(estimator, outcome, ...) {
     collect_warnings(withr::with_seed(
       1,
@@ -3440,9 +3440,9 @@ test_that("drawn exposures where a term is undefined are left out and reported o
   # exposure over the positive exposures within six standard deviations.
   integral <- function(f) {
     stats::integrate(
-      function(v) f(v) * stats::dnorm(v, centre, spread),
+      function(v) f(v) * stats::dnorm(v, center, spread),
       0,
-      centre + 6 * spread,
+      center + 6 * spread,
       rel.tol = 1e-12
     )$value
   }
@@ -4835,7 +4835,7 @@ test_that("a formula reads a character exposure or covariate as a factor", {
   )
 })
 
-test_that("a centred or scaled term follows the rows on any scale", {
+test_that("a centered or scaled term follows the rows on any scale", {
   local_quiet()
   data <- sim_eta_good(n = 200)
   data$big <- 1e6 + data$x1
@@ -5018,20 +5018,20 @@ test_that("a summary held fixed by the fit or taken as a constant is evaluated a
     n_boot = 2
   )
   expect_equal(scaled@truth, plain@truth)
-  centred <- fit_eta(
+  centered <- fit_eta(
     binary,
     "gcomp",
     outcome_formula = y ~ a + I(x1 - mean(x1)) + x2,
     n_boot = 2
   )
-  expect_equal(centred@truth, plain@truth)
+  expect_equal(centered@truth, plain@truth)
 
   continuous <- sim_eta_continuous(n = 200, seed = 1)
-  centre <- mean(continuous$a)
+  center <- mean(continuous$a)
   breaks <- stats::quantile(continuous$a, 1:2 / 3)
   formulas <- list(
-    list(outcome_formula = y ~ I(a - centre) + x1 + x2),
-    list(msm_formula = ~ I(a - centre)),
+    list(outcome_formula = y ~ I(a - center) + x1 + x2),
+    list(msm_formula = ~ I(a - center)),
     list(msm_formula = ~ scale(a)),
     list(msm_formula = ~ poly(a, 2)),
     list(msm_formula = ~ splines::ns(a, 3)),
@@ -5057,6 +5057,228 @@ test_that("a summary held fixed by the fit or taken as a constant is evaluated a
     n_boot = 2
   )
   expect_identical(S7::S7_class(res)@name, "eta_bias_result")
+})
+
+test_that("a cut at quantiles of the exposure is a classed error however it is labeled", {
+  local_quiet()
+  continuous <- sim_eta_continuous(n = 200, seed = 1)
+  run <- function(...) {
+    fit_eta(continuous, "gcomp", exposure_type = "continuous", n_boot = 2, ...)
+  }
+  msm_formulas <- list(
+    ~ cut(
+      a,
+      stats::quantile(a, 0:4 / 4),
+      include.lowest = TRUE,
+      labels = FALSE
+    ),
+    ~ cut(
+      a,
+      stats::quantile(a, 0:10 / 10),
+      include.lowest = TRUE,
+      labels = FALSE
+    ),
+    ~ cut(
+      a,
+      stats::quantile(a, 0:3 / 3),
+      include.lowest = TRUE,
+      labels = c("lo", "mid", "hi")
+    ),
+    ~ as.integer(cut(a, stats::quantile(a, 0:4 / 4), include.lowest = TRUE))
+  )
+  for (formula in msm_formulas) {
+    expect_error(run(msm_formula = formula), class = "positively_formula_error")
+  }
+  outcome_formulas <- list(
+    y ~ cut(
+      a,
+      stats::quantile(a, 0:4 / 4),
+      include.lowest = TRUE,
+      labels = FALSE
+    ) +
+      I(a * x1) +
+      x1 +
+      x2,
+    y ~ cut(
+      a,
+      stats::quantile(a, 0:10 / 10),
+      include.lowest = TRUE,
+      labels = FALSE
+    ) +
+      x1 +
+      x2,
+    y ~ cut(
+      a,
+      stats::quantile(a, 0:3 / 3),
+      include.lowest = TRUE,
+      labels = c("lo", "mid", "hi")
+    ) +
+      x1 +
+      x2,
+    y ~ as.integer(cut(a, stats::quantile(a, 0:4 / 4), include.lowest = TRUE)) +
+      x1 +
+      x2
+  )
+  for (formula in outcome_formulas) {
+    expect_error(
+      run(outcome_formula = formula),
+      class = "positively_formula_error"
+    )
+  }
+  # With its default labels the same cut was read as a domain error of the
+  # projection, after the truth had been sought.
+  expect_error(
+    run(
+      msm_formula = ~ cut(a, stats::quantile(a, 0:3 / 3), include.lowest = TRUE)
+    ),
+    "must evaluate each row on the values of that row",
+    class = "positively_formula_error"
+  )
+})
+
+test_that("a formula that fails at every other set of exposure values is a classed error", {
+  local_quiet()
+  continuous <- sim_eta_continuous(n = 200, seed = 1)
+  observed_exposure <- continuous$a
+  only_observed <- function(values) {
+    if (!setequal(values, observed_exposure)) {
+      stop("these are not the observed exposure values")
+    }
+    values
+  }
+  expect_snapshot_abort(
+    fit_eta(
+      continuous,
+      "gcomp",
+      exposure_type = "continuous",
+      msm_formula = ~ only_observed(a),
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+})
+
+test_that("a counterfactual level where the outcome formula fails is a classed error", {
+  skip_if_not_installed("nnet")
+  local_quiet()
+  data <- sim_eta_good(n = 300)
+  withr::with_seed(
+    3,
+    data$a <- sample(c(10, 20, 30), nrow(data), replace = TRUE)
+  )
+  expect_snapshot_abort(
+    fit_eta(
+      data,
+      "gcomp",
+      outcome_formula = y ~ relevel(factor(a > 10), "TRUE") + x1 + x2,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  nine <- sim_eta_good(n = 300)
+  withr::with_seed(3, nine$a <- sample(1:9, nrow(nine), replace = TRUE))
+  expect_error(
+    fit_eta(
+      nine,
+      "gcomp",
+      exposure_type = "categorical",
+      outcome_formula = y ~
+        cut(
+          a,
+          stats::quantile(a, 0:3 / 3),
+          include.lowest = TRUE,
+          labels = FALSE
+        ) +
+        x1 +
+        x2,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+})
+
+test_that("a summary of a covariate is a classed error where the outcome model is read on other rows", {
+  local_quiet()
+  continuous <- sim_eta_continuous(n = 200, seed = 1)
+  run <- function(formula) {
+    fit_eta(
+      continuous,
+      "gcomp",
+      exposure_type = "continuous",
+      outcome_formula = formula,
+      n_boot = 2
+    )
+  }
+  expect_snapshot_abort(
+    run(y ~ a * I(x1 - mean(x1)) + x2),
+    class = "positively_formula_error"
+  )
+  expect_error(
+    run(y ~ a * I(x1 > median(x1)) + x2),
+    class = "positively_formula_error"
+  )
+  expect_error(run(y ~ a + cut(x1, 4) + x2), class = "positively_formula_error")
+  center <- mean(continuous$x1)
+  breaks <- c(-Inf, stats::quantile(continuous$x1, 1:3 / 4), Inf)
+  for (formula in list(
+    y ~ a * I(x1 - center) + x2,
+    y ~ a * scale(x1) + x2,
+    y ~ a * cut(x1, breaks) + x2
+  )) {
+    expect_identical(S7::S7_class(run(formula))@name, "eta_bias_result")
+  }
+})
+
+test_that("an outcome model with no residual degrees of freedom is a classed error", {
+  local_quiet()
+  withr::local_seed(1)
+  n <- 200
+  data <- data.frame(x1 = stats::rnorm(n), x2 = stats::rnorm(n))
+  data$a <- stats::rbinom(n, 1, stats::plogis(data$x1))
+  data$y <- data$a + data$x1 + stats::rnorm(n)
+  breaks <- c(-Inf, sort(data$x1[-1]), Inf)
+  expect_snapshot_abort(
+    fit_eta(
+      data,
+      "gcomp",
+      outcome_formula = y ~ a + cut(x1, breaks) + x2,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+})
+
+test_that("a working model of an exposure far from zero is fitted as one near zero", {
+  local_quiet()
+  continuous <- sim_eta_continuous(n = 200, seed = 1)
+  near <- fit_eta(continuous, "gcomp", exposure_type = "continuous", n_boot = 2)
+  for (offset in c(1e5, 2000)) {
+    far <- continuous
+    far$a <- far$a + offset
+    shifted <- fit_eta(far, "gcomp", exposure_type = "continuous", n_boot = 2)
+    expect_equal(shifted@truth[["a"]], near@truth[["a"]], tolerance = 1e-6)
+  }
+  narrow <- continuous
+  narrow$a <- 2000 + narrow$a / 100
+  expect_no_error(
+    fit_eta(narrow, "gcomp", exposure_type = "continuous", n_boot = 2)
+  )
+})
+
+test_that("a constant read from a list is not told to move to the covariates", {
+  local_quiet()
+  data <- sim_eta_good(n = 200)
+  settings <- list(degree = 400)
+  error <- expect_error(
+    fit_eta(
+      data,
+      "ipw",
+      exposure_formula = a ~ poly(x1, settings$degree) + x2,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  expect_no_match(conditionMessage(error), ".covariates", fixed = TRUE)
 })
 
 test_that("a formula that fails on the columns keeps its own error", {
@@ -5646,7 +5868,7 @@ test_that("predictions at resampled rows keep the observed fit's basis", {
   newdata <- data.frame(a = values, w = data$w[idx])
 
   # Rebuilding any of these bases on the resampled rows would move the knots,
-  # the orthogonalization, or the centring, and apply the observed coefficients
+  # the orthogonalization, or the centering, and apply the observed coefficients
   # to a different basis.
   forms <- list(
     y ~ a * splines::ns(w, 3),
@@ -5707,7 +5929,7 @@ test_that("a data-dependent working-model basis is fixed at the observed exposur
   linear <- fit(~a)
   scaled <- fit(~ scale(a))
 
-  # scale() centres and scales by the observed exposure. Holding that fixed
+  # scale() centers and scales by the observed exposure. Holding that fixed
   # across the quadrature nodes and every bootstrap draw makes the scaled slope
   # the linear one times the standard deviation of the observed exposure,
   # in the truth and in every draw alike.
@@ -5733,14 +5955,14 @@ test_that("a user outcome formula reads a discrete exposure as supplied", {
 
   # A character exposure is read by its labels.
   data$a <- ifelse(data$a == 2, "treated", "control")
-  labelled <- fit_eta(
+  labeled <- fit_eta(
     data,
     "gcomp",
     outcome_formula = y ~ I(a == "treated") + x1 + x2,
     n_boot = 10
   )
-  expect_equal(unname(labelled@truth), expected)
-  expect_identical(labelled@results$term, "treated - control")
+  expect_equal(unname(labeled@truth), expected)
+  expect_identical(labeled@results$term, "treated - control")
 })
 
 test_that("a user outcome formula reads a numeric exposure of three levels linearly", {
@@ -5787,8 +6009,8 @@ replica_continuous_ipw <- function(.data) {
   ps <- stats::lm(a ~ x1 + x2, data = .data)
   fitted <- stats::fitted(ps)
   sigma <- sqrt(mean(stats::residuals(ps)^2))
-  centre <- mean(.data$a)
-  weights <- stats::dnorm(.data$a, centre, sqrt(mean((.data$a - centre)^2))) /
+  center <- mean(.data$a)
+  weights <- stats::dnorm(.data$a, center, sqrt(mean((.data$a - center)^2))) /
     stats::dnorm(.data$a, fitted, sigma)
   design <- cbind(1, .data$a)
   stats::lm.wfit(design, .data$y, weights)$coefficients[[2]]
