@@ -18,8 +18,10 @@ and \code{"unit"}. Defaults to the first two.}
 \value{
 A \link[tibble:tibble]{tibble} with one row per finding and the columns
 \code{diagnostic}, \code{scope}, \code{label}, \code{n}, \code{statistic}, \code{value}, and \code{threshold}.
-\code{value} and \code{threshold} are numeric. \code{n} gives the number of result rows
-represented by the finding, or \code{NA} when no such count applies.
+\code{value} and \code{threshold} are numeric. \code{n} gives the number of observations
+the finding covers (the subgroup size for a PoRT subgroup, the number of
+flagged observations for an extrapolation finding), or \code{NA} when no such
+count applies.
 }
 \description{
 \code{sniff_violations()} returns one row per reported finding across the

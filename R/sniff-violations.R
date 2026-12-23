@@ -41,8 +41,10 @@
 #'
 #' @return A [tibble][tibble::tibble] with one row per finding and the columns
 #'   `diagnostic`, `scope`, `label`, `n`, `statistic`, `value`, and `threshold`.
-#'   `value` and `threshold` are numeric. `n` gives the number of result rows
-#'   represented by the finding, or `NA` when no such count applies.
+#'   `value` and `threshold` are numeric. `n` gives the number of observations
+#'   the finding covers (the subgroup size for a PoRT subgroup, the number of
+#'   flagged observations for an extrapolation finding), or `NA` when no such
+#'   count applies.
 #'
 #' @examples
 #' set.seed(1)
@@ -107,8 +109,8 @@ resolve_scope <- function(scope, call = rlang::caller_env()) {
 #' @param diagnostic The diagnostic the row came from.
 #' @param scope The kind of thing the row is about.
 #' @param label What the row names, in the diagnostic's own terms.
-#' @param n How many rows of `@results` the finding covers, or `NA` where the
-#'   row is not about a set of rows.
+#' @param n The number of observations the finding covers, or `NA` when no
+#'   such count applies.
 #' @param statistic The statistic the row reports.
 #' @param value The statistic's value.
 #' @param threshold The numeric cutoff used to identify the finding, or `NA`
