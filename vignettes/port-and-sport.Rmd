@@ -105,10 +105,12 @@ qualify for a low-support flag. In this sample of 1,000 subjects,
 `alpha = 0.05` requires at least 50 subjects, and `alpha = 0.10` requires at
 least 100. At the higher setting, the upper `x1` subgroup (53 subjects) and the
 structural subgroup (69 subjects) are too small, so only the lower `x1` tail
-receives a low-support flag. A node that no longer qualifies is not reported
-itself. The report descends to the nodes beneath it instead, so here the upper
-`x1` subgroup and the structural subgroup are replaced by the terminal nodes
-beneath them, which are reported without a flag.
+receives a low-support flag. A node that fails the low-support rule is reported
+only when it is terminal; otherwise the report descends to the nodes beneath
+it. The structural subgroup is a terminal node, so it is still reported, now
+with `low_support` set to `FALSE`. The upper `x1` subgroup is an internal node,
+so it is replaced by the terminal nodes beneath it, which are reported without
+a flag.
 
 ```{r alpha}
 port_alpha <- check_port(pos_violations, exposure, c(x1, x2, region), alpha = 0.10)
