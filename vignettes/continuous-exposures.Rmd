@@ -19,15 +19,15 @@ knitr::opts_chunk$set(
 
 For a binary exposure, a positivity problem has a familiar shape: the fitted
 propensity approaches zero or one, and there are two tails to inspect. A
-continuous exposure has no single propensity to threshold. Positivity becomes a
-question about support: for each candidate dose and each stratum of the
-covariates, is there observed data near that dose? A violation is a region of
-the joint exposure-covariate space that holds little or no data, and that region
-does not reduce to two tails. It can sit in the middle of the exposure range, it
-can depend on the covariates, and it can be invisible in the marginal
-distribution of the exposure. The three continuous-exposure diagnostics in
-positively measure support in three different ways, and each is informative about
-a different geometry of violation.
+continuous exposure has no single propensity to threshold. For a continuous
+exposure, positivity concerns the conditional density of the doses required by
+the intervention. In a finite sample, we investigate whether observations near
+those doses are sufficiently represented across covariate profiles. Gaps need
+not reduce to two tails: they can occur near the center of the dose range or
+within particular covariate strata. This vignette compares three diagnostics
+that evaluate continuous exposures without first categorizing them. Each
+measures support differently, so each is informative about a different pattern
+of limited support.
 
 ## Setup
 
@@ -47,54 +47,47 @@ continuous, taking hundreds of distinct values.
 pos_violations_long
 ```
 
-The planted violation is documented in `?pos_violations_long` and lives in the
-time-2 exposure `a2`. That exposure is drawn on `[0, 2]` or `[4, 6]`, so it never
-falls in the open interval `(2, 4)`. The time-1 and time-3 exposures place values
-throughout that interval, so the gap is specific to `a2` rather than a feature of
-the exposure process as a whole.
+The known gap is documented in `?pos_violations_long`. The simulation creates
+a gap in the marginal distribution of the time-2 exposure `a2`: its values lie in
+`[0, 2]` or `[4, 6]`, leaving the open interval `(2, 4)` empty. The exposures at
+times 1 and 3 include values in that interval, so the gap is specific to `a2`
+rather than a feature of the exposure process as a whole. In the simulation,
+`a2` is drawn independently of the covariates.
 
 ```{r gap}
 range(pos_violations_long$a2)
 any(pos_violations_long$a2 > 2 & pos_violations_long$a2 < 4)
 ```
 
-The sections below run each diagnostic on `a2` with the covariates `l0` and `l1`.
-The gap is a mid-support hole in the marginal distribution of `a2`, so it is a
-useful case for showing which diagnostic detects which kind of violation.
+The sections below use `a2`, `l0`, and `l1` to compare how the three
+diagnostics respond to this gap.
 
 ## Effective data points: support at chosen exposure values
 
-`check_edp()` computes the effective-data-points diagnostic of Ring and Schomaker
-(2026). For each observation moved to a candidate intervention value, it sums a
-product kernel over the sample to measure how much observed data surrounds that
-intervened-on point. The result runs from zero, meaning no observed support, up to
-the sample size.
+`check_edp()` computes the effective data points (EDP) diagnostic of Ring and
+Schomaker (2026). For each observation, it holds the covariates fixed and
+substitutes a candidate exposure value, then sums the similarity weights between
+this hypothetical observation and every observed row. Each weight lies between
+zero and one, so EDP ranges from zero up to the sample size, and a smaller value
+indicates less local support.
 
-For a continuous exposure the default candidate values are the deciles of the
-observed exposure, which follow the observed mass and here all fall outside the
-gap. To probe the suspected hole, supply candidate values that span the range,
-including one inside the gap.
+For a continuous exposure, the default candidate values are the deciles of the
+observed exposure. In this dataset, those targets miss the gap. We therefore
+supply doses `1`, `3`, and `5` to compare support inside and outside it.
 
 ```{r edp}
 edp <- check_edp(pos_violations_long, a2, c(l0, l1), values = c(1, 3, 5))
 edp
 ```
 
-The message reports that the exposure was detected as continuous. Detection runs
-once per call, but only a diagnostic that supports more than one exposure type
-announces what it settled on: `check_edp()` computes a different quantity for
-each type it accepts, so which one it read is worth saying. A diagnostic that
-supports a single type has nothing to report, so `check_hat_values()` and
-`check_hdr()` below stay silent, as does any call that declares the type.
-Detection is a default and not an override: the section on declaring the
-exposure type shows how to set the type yourself when the heuristic reads a
-continuous exposure as something else.
+The message reports that the exposure was detected as continuous; the section
+on declaring the exposure type explains when this message appears and how to
+override detection.
 
-Effective data points are a relative measure, meaningful when compared across
-candidate values for a fixed covariate set rather than against a universal
-threshold. The candidate value `3` sits in the gap. Summarizing by candidate
-value shows its effective data points are far below those at the supported values
-`1` and `5`.
+EDP is a relative measure. Compare it across candidate values with the same
+covariates and kernel settings; there is no universal cutoff. The candidate
+value `3` sits in the gap. Summarizing by candidate value shows that its mean
+EDP is far below those at the values `1` and `5`.
 
 ```{r edp-summary}
 tidy(edp) |>
@@ -103,26 +96,27 @@ tidy(edp) |>
 ```
 
 The `autoplot()` histogram, faceted by candidate value, shows the same result as
-a distribution. The mass for the gap value `3` is concentrated at low effective
-data points, while the supported values carry a broad distribution of well
-supported observations.
+a distribution. At the gap value `3`, EDP is concentrated at low values, while
+the values `1` and `5` show a broad distribution with many well-supported
+observations.
 
 ```{r edp-plot, fig.alt = "Histograms of effective data points faceted by candidate exposure value one, three, and five. The value three panel concentrates at low effective data points, while values one and five spread toward higher support."}
 autoplot(edp, type = "histogram")
 ```
 
-Effective data points detect the `a2` gap directly, because the kernel measures
-local support in the joint exposure-covariate space without assuming a form for
-the conditional density.
+With the selected targets and default bandwidths, EDP is substantially lower at
+dose `3`. The kernel measures local support in the joint exposure and covariate
+space without assuming a form for the conditional density, but the sensitivity
+of this comparison depends on the targets and bandwidths.
 
 ### Shifting each observation away from the dose it received
 
 A candidate value asks what the support looks like when every observation is
 moved to the same dose. An intervention can instead be a rule applied to the
 dose each observation already received. Passing `values` a list that mixes
-single values with functions of the observed exposure asks both questions in one
-run. Each function needs a name, which labels its intervention; a single value
-labels itself.
+single values with functions of the observed exposure evaluates both kinds of
+intervention in one call. Each function needs a name, which labels its
+intervention; a single value labels itself.
 
 ```{r edp-shift}
 shift <- check_edp(
@@ -137,20 +131,17 @@ tidy(shift) |>
   summarize(edp = round(mean(edp), 1))
 ```
 
-Under `shifted`, each observation is moved to its own `a2 - 1` rather than to a
-common target, so effective data points are read per natural observation: a row
-reports the support surrounding the dose that observation would have received
-under the shift. The `value` column holds that intervened dose, which now varies
-from row to row, and `intervention` is what tells the three apart. The mean under
-the shift falls well below either single value because subtracting one carries
-observations into two thinly supported places: the 126 drawn between four and
-five land in the `(2, 4)` gap, and the 121 drawn below one fall beneath the
-observed range, where support is thinner still.
+The `shifted` intervention subtracts one from each observed dose, so each row
+reports the support at the dose that observation would receive under the shift.
+The `value` column gives the resulting dose for each observation, and
+`intervention` identifies the rule. The shift moves the 126 observations with
+`a2` between four and five into the gap and the 121 observations with `a2` below
+one below the observed range. These changes help explain the lower mean EDP
+under the shift.
 
-The default `autoplot()` view boxes effective data points by intervention. Its
-whiskers reach the fifth and the ninety-fifth percentile, following Ring and
-Schomaker (2026) rather than Tukey's fences, and the values outside them are
-drawn as points.
+The default `autoplot()` view displays a boxplot for each intervention, with
+whiskers at the fifth and ninety-fifth percentiles, following Ring and Schomaker
+(2026) rather than Tukey's fences, and the values outside them drawn as points.
 
 ```{r edp-shift-plot, fig.alt = "Boxplots of effective data points for the interventions one, five, and shifted. The boxes for one and five sit near sixty-five effective data points, while the shifted box is centered near thirty-six and reaches lower, with points beyond the whiskers at both ends of every box."}
 autoplot(shift)
@@ -159,18 +150,19 @@ autoplot(shift)
 ## Hat values: leverage-based extrapolation risk
 
 `check_hat_values()` computes the hat-value diagnostic of Moodie and Schulz
-(2025). It fits the linear design matrix formed from the exposure and the
-covariates, then for each exposure percentile and each observed covariate row it
-measures the leverage that the resulting candidate point would exert on the model.
-A candidate is flagged as high leverage when its hat value exceeds `threshold *
-p / n`. The summary statistic is the proportion of high-leverage candidates,
-calibrated against a null in which the exposure is drawn independently of the
-covariates.
+(2025). It constructs a design matrix from an intercept, the exposure, and the
+encoded covariates. For each requested exposure percentile and observed
+covariate profile, it calculates the leverage of that candidate combination. A
+candidate is flagged as high leverage when its hat value exceeds
+`threshold * p / n`, where `p` is the number of design columns and `n` is the
+sample size. The summary statistic is the proportion of high-leverage
+candidates, calibrated against a null in which the exposure is drawn
+independently of the covariates.
 
 The null distribution is drawn by resampling, so we set a seed in the chunk. We
-use `null_reps = 100` to keep the vignette fast. This is a toy setting; in
-practice keep at least the default of 500 replicates so that the null quantile
-is stable.
+use 100 null replicates for illustration; the default is 500. Increase the
+number of replicates if the estimated null quantile varies appreciably across
+runs.
 
 ```{r hat-values}
 set.seed(1)
@@ -183,32 +175,37 @@ hat_values <- check_hat_values(
 hat_values
 ```
 
-The observed summary statistic does not exceed the null quantile, so the leverage
-profile is not distinguishable from one in which the exposure and covariates are
-independent. Two properties of the diagnostic explain the result. First, the
-candidate exposure values are percentiles of the observed exposure, which fall on
-the two supported modes and never enter the gap. Second, `a2` does not depend
-strongly on `l0` or `l1`, so no exposure-covariate combination is far from the
-observed design in the leverage sense.
+The observed proportion of high-leverage candidates does not exceed the
+selected null quantile, so this analysis gives little evidence of unusually high
+leverage on the chosen grid. It does not establish that the exposure and
+covariates are independent, and it does not rule out individual high-leverage
+candidates. Two features of the example explain the result. First, the
+candidate doses are percentiles of the observed exposure, which here fall
+outside the gap. Second, the simulation draws `a2` independently of `l0` and
+`l1`, so the observed design matches the null closely. The result illustrates
+why a leverage diagnostic can miss a gap in the marginal exposure
+distribution.
 
 ```{r hat-null, fig.alt = "Histogram of the null distribution of the leverage summary statistic, with a dashed line at the null quantile and a solid line at the observed statistic; the observed statistic sits within the null distribution."}
 autoplot(hat_values, type = "null")
 ```
 
 Hat values identify extrapolation risk that arises when specific exposure values
-combine with covariate values in a way that is far from the observed design. That
-risk is present when the exposure is covariate-driven, and it is evaluated at
-plausible exposure percentiles rather than at holes in the exposure's own support.
-The `a2` gap is a marginal mid-support hole, so it falls outside what hat values
-measure.
+combine with covariate values in a way that is far from the observed design.
+That risk is present when the exposure depends on the covariates, and it is
+evaluated at exposure percentiles rather than at gaps in the exposure's own
+support. The `a2` gap lies between the percentiles evaluated here, so it falls
+outside what this analysis measures.
 
 ## Highest density region non-overlap
 
-`check_hdr()` computes the highest-density-region non-overlap ratio of Bao and
-Schomaker (2025). For a common target exposure value, it reports the fraction of
-covariate profiles whose highest-density region excludes that value, that is, the
-share of the population for which the target dose is not supported. The ratio is
-zero when the target is supported everywhere and one when it is supported nowhere.
+`check_hdr()` estimates the highest-density region (HDR) non-overlap ratio of
+Bao and Schomaker (2025). At each target dose, it reports the fraction of
+observed covariate profiles whose fitted conditional HDR excludes that dose. By
+default, each HDR contains 95% of the fitted conditional probability. The ratio
+is zero if every fitted HDR contains the target and one if none does. Exclusion
+indicates relatively low fitted density at the chosen probability mass; it does
+not establish that the true density is zero.
 
 ```{r hdr}
 hdr <- check_hdr(pos_violations_long, a2, c(l0, l1))
@@ -216,17 +213,18 @@ hdr
 ```
 
 The non-overlap ratio is zero at every target, including targets inside the gap.
-The default estimator, `hdr_density_normal()`, fits `lm(a2 ~ l0 + l1)` and treats
-the conditional density as Gaussian around the fitted mean. The `a2` gap is a hole
-between two modes of the conditional density, and the fitted normal fills that
-hole and reports the target as supported. As documented in `?check_hdr`, the
-default estimator detects mean-shift support gaps, where a stratum's supported
-dose moves away from a target, and does not detect multimodal gaps. A flexible
-conditional-density estimator supplied through `new_hdr_density()` is needed to
-detect a multimodal hole.
+The default estimator, `hdr_density_normal()`, fits a normal linear model for
+`a2` given `l0` and `l1`. Its estimated HDR is a single interval, which includes
+doses in the observed gap in this example. Because `a2` does not depend on the
+covariates, its conditional distribution has the same two separated regions as
+its marginal distribution, and a normal model cannot represent them. As
+documented in `?check_hdr`, the default estimator can represent changes in the
+conditional mean but can obscure gaps between modes. A density estimator capable
+of representing separated regions of high density, supplied through
+`new_hdr_density()`, is needed to model such a gap.
 
-To show the ratio when it is informative, consider a mean-shift example in which
-the exposure depends strongly on a covariate.
+To show the ratio when it is informative, consider an example in which the
+conditional mean of the exposure depends strongly on a covariate.
 
 ```{r hdr-meanshift}
 set.seed(2)
@@ -239,49 +237,52 @@ hdr_shift <- check_hdr(shift, dose, l)
 hdr_shift
 ```
 
-Here each covariate stratum supports a narrow band of doses around its own mean,
-so no single common dose is supported across the whole population. The non-overlap
-ratio has a nonzero floor even at the central target, and it rises toward one for
-extreme targets. The `autoplot()` curve shows the ratio against the target value.
+Here each fitted HDR is a narrow band of doses around that profile's own mean.
+At every evaluated dose, at least 70 percent of the fitted HDRs exclude it, so
+even central doses are relatively unusual for many covariate profiles. The
+ratio rises toward one for extreme targets. The `autoplot()` curve shows the
+ratio against the target value.
 
 ```{r hdr-plot, fig.alt = "Non-overlap ratio plotted against target exposure value for the mean-shift example, forming a U shape that is lowest near the center of the exposure range and rises toward one at both extremes."}
 autoplot(hdr_shift)
 ```
 
 The non-overlap ratio measures support for a common target dose across covariate
-strata. It is a population-level quantity: a nonzero floor means that setting the
-whole population to one dose is infeasible, not that the density model fits poorly.
+profiles. A positive minimum indicates limited overlap at the chosen probability
+mass. It can occur even with a well-fitting density model, and it does not
+establish that the dose is impossible for any profile.
 
 ## When each diagnostic is informative
 
-The three diagnostics measure support in different ways, so they detect different
-geometries of violation.
+The diagnostics answer different questions about exposure support.
 
-- Effective data points measure local support in the joint exposure-covariate
-  space at candidate exposure values you choose. They detect sparse support at
-  those values, including a mid-support hole in the exposure's own distribution,
-  as with the `a2` gap.
+- Effective data points measure local support in the joint exposure and
+  covariate space at candidate exposure values you choose. They can reveal
+  sparse support at those values, including a gap in the exposure's own
+  distribution, as with the `a2` gap.
 - Hat values measure leverage-based extrapolation risk for exposure percentiles
-  combined with observed covariate rows. They are informative when the exposure is
-  covariate-driven and extreme dose-covariate combinations sit far from the
-  observed design. They do not target holes in the exposure's marginal support.
+  combined with observed covariate profiles. They are informative when the
+  exposure depends on the covariates and some dose and covariate combinations
+  sit far from the observed design. They do not target gaps in the exposure's
+  marginal support.
 - Highest density region non-overlap measures whether a common target dose falls
-  within the highest-density region of each covariate stratum. With the default
-  normal estimator it detects mean-shift gaps, where a stratum's supported dose
-  moves away from the target, and requires a flexible density estimator to detect
-  multimodal holes.
+  within the fitted HDR of each covariate profile. The default normal estimator
+  can represent shifts in the conditional mean; a gap between modes requires a
+  density estimator that can represent separated regions.
 
-Running all three and reading them together shows both the location of a violation
-and the kind of support it lacks.
+Compare the results in light of the target doses, kernel settings, leverage
+grid, and conditional-density model. A diagnostic can miss a gap that falls
+outside the values or patterns it evaluates.
 
 ## Declaring the exposure type
 
 Every diagnostic infers the exposure type from the data unless you declare it.
-Exactly two distinct values is read as binary; otherwise a numeric exposure is
-read as categorical when fewer than 20 percent of its values are distinct, which
-is a sensible default and the wrong answer for a coarsely measured dose.
-Consider a drug dose recorded at eight milligram levels across 150 subjects,
-with higher doses given to subjects with higher `l`.
+A numeric exposure with exactly two distinct values is classified as binary.
+With more than two values, automatic detection classifies it as categorical
+when the number of distinct values is less than 20 percent of the number of
+non-missing observations. This heuristic can classify a coarsely recorded dose
+as categorical. Consider a drug dose recorded at eight milligram levels across
+150 subjects, with higher doses given to subjects with higher `l`.
 
 ```{r coarse}
 set.seed(3)
@@ -293,42 +294,45 @@ coarse <- data.frame(dose = dose, l = l)
 sort(unique(coarse$dose))
 ```
 
-The dose is continuous in every sense that matters to these diagnostics, but
-eight distinct values over 150 observations fall well under the cutoff, so it is
-detected as categorical.
+Eight distinct values over 150 observations fall well under the cutoff, so the
+dose is detected as categorical.
 
 ```{r coarse-detected}
 check_edp(coarse, dose, l, values = c(10, 40, 70))
 ```
 
-`check_edp()` accepts a categorical exposure, so it runs regardless, treating
-each dose level as a category. `check_hat_values()` and `check_hdr()` do not
-accept one, so under detection alone neither would run here at all. Setting
-`exposure_type` settles the question. A declared type is authoritative:
-detection is not consulted at all, and the declaration is refused only when its
-math cannot run on the column as given, which for `"continuous"` means a column
-that is not numeric and for `"binary"` a column without exactly two distinct
-values.
+Diagnostics that support several exposure types, such as `check_edp()`,
+report the automatically detected type. Single-type diagnostics and calls with
+an explicit `exposure_type` omit this message. `check_edp()` accepts a
+categorical exposure, so it runs regardless, treating each dose level as a
+category. `check_hat_values()` and `check_hdr()` require a continuous exposure,
+so under detection alone neither would run here. A categorical analysis may be
+appropriate for a dose given at a few fixed levels. Here we choose to analyze
+the dose on a continuous scale because the numerical distances between dose
+levels are meaningful for our question, so we set `exposure_type`. An explicit
+type overrides detection. The column must still meet the requirements of that
+type: a continuous exposure must be numeric, and a binary exposure must have
+exactly two distinct values.
 
 ```{r coarse-declared}
 check_hdr(coarse, dose, l, values = c(10, 40, 70), exposure_type = "continuous")
 ```
 
 The non-overlap ratio is lowest at `40`, near the center of the observed doses,
-and highest at the two extremes, which few covariate profiles support.
+and highest at the two extremes, which fall outside most profiles' fitted HDRs.
 
-`check_positivity()` takes the same argument and forwards the resolved type to
-every diagnostic it composes, so one declaration covers the whole set.
+`check_positivity()` takes the same argument and passes the resolved type to
+every diagnostic it runs, so one declaration covers the whole set.
 
 ```{r coarse-composed}
 set.seed(4)
 check_positivity(coarse, dose, l, exposure_type = "continuous")
 ```
 
-Each diagnostic offers only the types it supports, so `"binary"` is not among
-`check_hdr()`'s choices and declaring it there fails on the argument rather than
-on the column. `check_positivity()` takes all three types, so it is where the
-structural rule does the refusing: eight distinct doses are not two.
+`check_hdr()` supports only continuous exposures, so `"binary"` is an invalid
+argument for that function. `check_positivity()` accepts `"binary"` as an
+argument but requires the exposure column to have exactly two distinct values.
+The following call fails because this dose has eight.
 
 ```{r coarse-wrong, error = TRUE}
 check_positivity(coarse, dose, l, exposure_type = "binary")
@@ -336,21 +340,22 @@ check_positivity(coarse, dose, l, exposure_type = "binary")
 
 ## Time-varying exposures
 
-`check_hdr_seq()` applies the non-overlap ratio to a time-varying continuous
-exposure, one time point at a time, fitting the conditional density of each
-exposure on the history that enters its conditioning set. It accepts the same
-wide-format data used above, with an ordered selection of exposure columns and a
-per-time-point list of covariates. The *Identifying violations: PoRT and sPoRT*
-vignette covers the sequential diagnostics in full, including conditioning-set
-construction and the longitudinal support structure of `pos_violations_long`.
+`check_hdr_seq()` estimates HDR non-overlap separately at each time point,
+conditioning each exposure on the available exposure and covariate history. It
+accepts the same wide-format data used above, for example
+`check_hdr_seq(pos_violations_long, c(a1, a2, a3), list(l0, l1, l2))`. See
+`?check_hdr_seq` for the conditioning-set and target-grid definitions. The
+vignette `vignette("port-and-sport")` illustrates a tree-based approach to
+sequential support.
 
 ## Where to go next
 
-The *Getting started with positively* vignette introduces `check_positivity()`
-and reads each diagnostic's output and plot on a binary example. For a
-continuous exposure, `check_positivity()` runs effective data points, positivity
-regression trees with the exposure categorized, hat values, and highest density
-region non-overlap together, with the defaults used above.
+The *Getting started with positively* vignette, `vignette("positively")`,
+introduces `check_positivity()` and interprets each diagnostic's output and plot
+on a binary example. For continuous exposures, `check_positivity()` runs
+`check_edp()`, `check_port()` with a categorized exposure, `check_hat_values()`,
+and `check_hdr()`. Use `args` to reproduce the method-specific settings
+illustrated here.
 
 ## References
 
@@ -360,6 +365,7 @@ Under Positivity Violations. arXiv:2502.14566.
 
 Moodie EEM, Schulz J (2025). A Simple Diagnostic for the Positivity Assumption for
 Continuous Exposures. *Statistics in Medicine*, 44(15-17):e70194.
+[doi:10.1002/sim.70194](https://doi.org/10.1002/sim.70194)
 
 Ring K, Schomaker M (2026). A Diagnostic to Find and Help Combat Stochastic
 Positivity Issues, with a Focus on Continuous Treatments. *Journal of Causal
