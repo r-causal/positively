@@ -77,11 +77,12 @@ available; categorical dimensions always use the match kernel.}
 \item{bw_exposure}{The continuous-exposure half-distance. \code{NULL} (the default)
 uses \code{0.5 * sd(exposure)}. A half-distance of \code{0} counts exact matches.}
 
-\item{bw_covariates}{The numeric-covariate half-distance, applied to every
-numeric covariate. \code{NULL} (the default) uses \code{1 * sd} per covariate.}
+\item{bw_covariates}{The continuous-covariate half-distance, applied to every
+numeric covariate with more than two distinct values. \code{NULL} (the default)
+uses \code{1 * sd} per covariate.}
 
 \item{categorical_similarity}{The kernel value in \verb{[0, 1]} for non-matching
-categories, shared by categorical exposures and factor or character
+categories, shared by categorical exposures and categorical covariates
 covariates. Defaults to \code{0}. A positive value masks categorical violations.}
 
 \item{exposure_type}{One of \code{"auto"} (detect from the data, the default),
@@ -127,9 +128,15 @@ n}. A continuous dimension with half-distance \eqn{h} contributes
 \eqn{0.5^{(\delta / h)^2}}, which equals \code{1} at \eqn{\delta = 0} and exactly
 \code{0.5} at \eqn{|\delta| = h}; this is a reparameterized Gaussian kernel. A
 categorical dimension contributes \code{1} on a match and \code{categorical_similarity}
-otherwise. Numeric covariates and continuous exposures are continuous
-dimensions; factor and character covariates, together with binary and
-categorical exposures, are categorical dimensions.
+otherwise. Continuous exposures and numeric covariates with more than two
+distinct values are continuous dimensions. Binary and categorical exposures
+are categorical dimensions, as are factor, character, and logical covariates
+and numeric covariates with exactly two distinct values. Following Ring and
+Schomaker, who use the match kernel for binary variables, a 0/1 indicator is
+therefore read as a binary variable rather than a continuous one, so its
+numeric, logical, and factor codings give the same EDP. Covariates must be
+numeric, logical, factor, or character columns; convert a date or another
+ordered type to numeric first.
 
 An intervention need not be a single value every observation is moved to. A
 function supplied through \code{values} is a rule \eqn{d} applied to the observed
@@ -145,7 +152,7 @@ observation rather than against a single \eqn{a^*}. A run therefore holds one
 materialized before any summing and held for the duration of the run.
 
 The half-distances follow the paper's rule of thumb: \code{1 * sd} for each
-numeric covariate and \code{0.5 * sd} for a continuous exposure. These are marginal
+continuous covariate and \code{0.5 * sd} for a continuous exposure. These are marginal
 scales, so a mid-support gap in a strongly multimodal exposure can be masked
 by an inflated standard deviation; supply \code{bw_exposure} or \code{bw_covariates}
 directly when a robust scale is preferable. As the half-distances grow without

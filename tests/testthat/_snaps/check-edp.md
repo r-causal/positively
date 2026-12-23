@@ -312,8 +312,8 @@
       res <- check_edp(categorical, exposure, s, bw_covariates = 0.5)
     Condition
       Warning in `check_edp()`:
-      `bw_covariates` was supplied but no covariate is numeric.
-      i The half-distance is ignored when every covariate is categorical.
+      `bw_covariates` was supplied but no covariate is continuous.
+      i The half-distance applies only to numeric covariates with more than two distinct values.
 
 # the data-variant unused estimator-covariate warning is stable
 

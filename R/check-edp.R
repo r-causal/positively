@@ -45,9 +45,15 @@ edp_result <- new_class(
 #' \eqn{0.5^{(\delta / h)^2}}, which equals `1` at \eqn{\delta = 0} and exactly
 #' `0.5` at \eqn{|\delta| = h}; this is a reparameterized Gaussian kernel. A
 #' categorical dimension contributes `1` on a match and `categorical_similarity`
-#' otherwise. Numeric covariates and continuous exposures are continuous
-#' dimensions; factor and character covariates, together with binary and
-#' categorical exposures, are categorical dimensions.
+#' otherwise. Continuous exposures and numeric covariates with more than two
+#' distinct values are continuous dimensions. Binary and categorical exposures
+#' are categorical dimensions, as are factor, character, and logical covariates
+#' and numeric covariates with exactly two distinct values. Following Ring and
+#' Schomaker, who use the match kernel for binary variables, a 0/1 indicator is
+#' therefore read as a binary variable rather than a continuous one, so its
+#' numeric, logical, and factor codings give the same EDP. Covariates must be
+#' numeric, logical, factor, or character columns; convert a date or another
+#' ordered type to numeric first.
 #'
 #' An intervention need not be a single value every observation is moved to. A
 #' function supplied through `values` is a rule \eqn{d} applied to the observed
@@ -63,7 +69,7 @@ edp_result <- new_class(
 #' materialized before any summing and held for the duration of the run.
 #'
 #' The half-distances follow the paper's rule of thumb: `1 * sd` for each
-#' numeric covariate and `0.5 * sd` for a continuous exposure. These are marginal
+#' continuous covariate and `0.5 * sd` for a continuous exposure. These are marginal
 #' scales, so a mid-support gap in a strongly multimodal exposure can be masked
 #' by an inflated standard deviation; supply `bw_exposure` or `bw_covariates`
 #' directly when a robust scale is preferable. As the half-distances grow without
@@ -136,10 +142,11 @@ edp_result <- new_class(
 #'   available; categorical dimensions always use the match kernel.
 #' @param bw_exposure The continuous-exposure half-distance. `NULL` (the default)
 #'   uses `0.5 * sd(exposure)`. A half-distance of `0` counts exact matches.
-#' @param bw_covariates The numeric-covariate half-distance, applied to every
-#'   numeric covariate. `NULL` (the default) uses `1 * sd` per covariate.
+#' @param bw_covariates The continuous-covariate half-distance, applied to every
+#'   numeric covariate with more than two distinct values. `NULL` (the default)
+#'   uses `1 * sd` per covariate.
 #' @param categorical_similarity The kernel value in `[0, 1]` for non-matching
-#'   categories, shared by categorical exposures and factor or character
+#'   categories, shared by categorical exposures and categorical covariates
 #'   covariates. Defaults to `0`. A positive value masks categorical violations.
 #' @param exposure_type One of `"auto"` (detect from the data, the default),
 #'   `"binary"`, `"categorical"`, or `"continuous"`. A supplied type is
@@ -254,9 +261,12 @@ check_edp <- function(
 
   validate_complete_columns(.data, exposure_name, ".exposure")
   validate_finite_columns(.data, exposure_name, ".exposure")
+  validate_encodable_columns(.data, covariate_names, ".covariates")
   validate_complete_columns(.data, covariate_names, ".covariates")
   validate_finite_columns(.data, covariate_names, ".covariates")
   if (variant == "estimator") {
+    validate_encodable_columns(.data, outcome_names, ".outcome_covariates")
+    validate_encodable_columns(.data, treatment_names, ".treatment_covariates")
     validate_complete_columns(.data, outcome_names, ".outcome_covariates")
     validate_finite_columns(.data, outcome_names, ".outcome_covariates")
     validate_complete_columns(.data, treatment_names, ".treatment_covariates")
@@ -846,8 +856,8 @@ validate_discrete_values <- function(
 #'
 #' Raises a classed warning when `bw_exposure` is supplied but the exposure is
 #' not continuous, or when `bw_covariates` is supplied but none of the covariates
-#' that enter the computation is numeric. In either case the half-distance would
-#' be silently discarded.
+#' that enter the computation is a continuous dimension. In either case the
+#' half-distance would be silently discarded.
 #'
 #' @param bw_exposure The user-supplied exposure half-distance, or `NULL`.
 #' @param bw_covariates The user-supplied covariate half-distance, or `NULL`.
@@ -877,16 +887,16 @@ warn_unused_bandwidths <- function(
       call = call
     )
   }
-  has_numeric <- any(vapply(
+  has_continuous <- any(vapply(
     compute_names,
-    function(column) is.numeric(.data[[column]]),
+    function(column) is_continuous_covariate(.data[[column]]),
     logical(1)
   ))
-  if (!is.null(bw_covariates) && !has_numeric) {
+  if (!is.null(bw_covariates) && !has_continuous) {
     warn(
       c(
-        "{.arg bw_covariates} was supplied but no covariate is numeric.",
-        i = "The half-distance is ignored when every covariate is categorical."
+        "{.arg bw_covariates} was supplied but no covariate is continuous.",
+        i = "The half-distance applies only to numeric covariates with more than two distinct values."
       ),
       warning_class = "positively_unused_arg_warning",
       call = call
@@ -1148,6 +1158,23 @@ discrete_matches <- function(x, value) {
   as.character(x) == as.character(value)
 }
 
+#' Whether a covariate is a continuous kernel dimension
+#'
+#' A numeric covariate is continuous unless it takes exactly two distinct
+#' values. Ring and Schomaker read binary variables with the match kernel, so a
+#' 0/1 indicator gives the same EDP whether it is coded as numbers, logicals, or
+#' a factor. A constant numeric covariate stays continuous: its half-distance is
+#' zero and every pair matches, the same factor of `1` the match kernel gives.
+#'
+#' @param values A covariate column.
+#'
+#' @return A single logical.
+#' @keywords internal
+#' @noRd
+is_continuous_covariate <- function(values) {
+  is.numeric(values) && length(unique(values)) != 2
+}
+
 #' Whether a vector compares as numbers
 #'
 #' @param x A vector.
@@ -1160,23 +1187,24 @@ is_number_like <- function(x) {
   is.numeric(x) || is.logical(x)
 }
 
-#' Resolve per-covariate half-distances for the numeric covariates
+#' Resolve per-covariate half-distances for the continuous covariates
 #'
 #' @param .data The data frame.
 #' @param columns The covariate column names.
 #' @param bw_covariates The supplied half-distance, or `NULL` for `1 * sd`.
 #'
-#' @return A named numeric vector of half-distances for the numeric covariates.
+#' @return A named numeric vector of half-distances for the continuous
+#'   covariates.
 #' @keywords internal
 #' @noRd
 resolve_covariate_bandwidths <- function(.data, columns, bw_covariates) {
-  numeric_columns <- columns[vapply(
+  continuous_columns <- columns[vapply(
     columns,
-    function(column) is.numeric(.data[[column]]),
+    function(column) is_continuous_covariate(.data[[column]]),
     logical(1)
   )]
   vapply(
-    numeric_columns,
+    continuous_columns,
     function(column) {
       if (is.null(bw_covariates)) {
         stats::sd(.data[[column]])
@@ -1190,14 +1218,15 @@ resolve_covariate_bandwidths <- function(.data, columns, bw_covariates) {
 
 #' The pairwise covariate similarity matrix
 #'
-#' Multiplies one per-dimension kernel matrix per covariate: numeric covariates
-#' use the reparameterized Gaussian kernel, factor and character covariates use
-#' the match kernel. Entry `[i, j]` is the product-kernel similarity between the
+#' Multiplies one per-dimension kernel matrix per covariate: continuous
+#' covariates use the reparameterized Gaussian kernel, and every other covariate,
+#' a binary numeric one included, uses the match kernel. Entry `[i, j]` is the product-kernel similarity between the
 #' covariates of observations `i` and `j`.
 #'
 #' @param .data The data frame.
 #' @param columns The covariate column names.
-#' @param cov_bw A named numeric vector of half-distances for numeric covariates.
+#' @param cov_bw A named numeric vector of half-distances for continuous
+#'   covariates.
 #' @param categorical_similarity The non-matching kernel value.
 #'
 #' @return An `n` by `n` numeric matrix.
@@ -1213,15 +1242,19 @@ covariate_similarity <- function(
   similarity <- matrix(1, nrow = n, ncol = n)
   for (column in columns) {
     values <- .data[[column]]
-    if (is.numeric(values)) {
+    if (is_continuous_covariate(values)) {
       dimension <- continuous_kernel(
         outer(values, values, "-"),
         cov_bw[[column]]
       )
     } else {
-      characters <- as.character(values)
+      # Numbers are matched as numbers, so two values that differ only past the
+      # fifteenth significant digit are not merged by their text.
+      if (!is_number_like(values)) {
+        values <- as.character(values)
+      }
       dimension <- blend_match(
-        outer(characters, characters, "=="),
+        outer(values, values, "=="),
         categorical_similarity
       )
     }
