@@ -32,8 +32,8 @@
       check_eta_bias(data, a, y, c(x1, x2), truncation_grid = c(0.1, 1.5), n_boot = 10)
     Condition
       Error in `check_eta_bias()`:
-      ! `truncation_grid` quantile levels must lie in `[0, 1)`.
-      i A level of 1 would cap every stabilized weight at the smallest one observed.
+      ! `truncation_grid` upper-tail probabilities must lie in `[0, 1)`.
+      i An upper-tail probability of 1 would cap every stabilized weight at the smallest one observed.
       x Found 1.5.
 
 ---
@@ -42,7 +42,7 @@
       check_eta_bias(data, a, y, c(x1, x2), truncation_grid = numeric(0), n_boot = 10)
     Condition
       Error in `check_eta_bias()`:
-      ! `truncation_grid` must contain at least one quantile level.
+      ! `truncation_grid` must contain at least one upper-tail probability.
 
 # the sweep view aborts on a single-run result
 
@@ -351,13 +351,13 @@
     Condition
       Warning in `check_eta_bias()`:
       151 of 10000 drawn exposure values fell where a term of the working model is undefined.
-      i The outcome model is defined at those values, so they stay in its refits, and G-computation projects each refit over the quadrature nodes where every term is defined, which is the truth reported.
+      i The outcome model is defined at those values, so they stay in its refits, and g-computation projects each refit over the quadrature nodes where every term is defined, which is the truth reported.
     Code
       res <- run(outcome_formula = y ~ log(a) + w)
     Condition
       Warning in `check_eta_bias()`:
       151 of 10000 drawn exposure values fell where a term of the outcome model is undefined.
-      i Those values are left out of the outcome model refits, and G-computation projects each refit over the quadrature nodes where every term is defined, which is the truth reported.
+      i Those values are left out of the outcome model refits, and g-computation projects each refit over the quadrature nodes where every term is defined, which is the truth reported.
 
 # a working model that cannot be evaluated on the observed exposure is a classed error
 
@@ -649,7 +649,7 @@
       Error in `check_eta_bias()`:
       ! `msm_formula` must evaluate each row on the values of that row.
       x In `~I(a/length(a))`, `I(a/length(a))` changes at a value when only the number of values changes, so it summarizes the exposure over the values the model is evaluated at.
-      i The working model is evaluated at the nodes of the projection rule and at every drawn exposure, which are not as many values as the observed rows. A summary such as `length()` or `sum()` of the exposure would be taken over those values rather than over the observed exposure.
+      i The working model is evaluated at the nodes of the projection rule, which are not as many values as the observed rows. A summary such as `length()` or `sum()` of the exposure would be taken over those values rather than over the observed exposure.
       i Compute the summary once and use it as a constant, as in `n_obs <- length(a)` with `I(a / n_obs)`.
 
 # a formula that cannot be evaluated on part of the rows is a classed error

@@ -1633,9 +1633,8 @@ eta_check_formula_points <- function(
   working_model <- identical(names(data), exposure_name)
   if (working_model) {
     where <- paste(
-      "The working model is evaluated at the nodes of the projection rule and",
-      "at every drawn exposure, which are not as many values as the observed",
-      "rows."
+      "The working model is evaluated at the nodes of the projection rule,",
+      "which are not as many values as the observed rows."
     )
     moves <- paste(
       "In {.code {formula_shown}}, {.code {read}} {?changes/change} at a",
@@ -3545,13 +3544,13 @@ eta_draw_warnings <- function(gcomp = FALSE) {
       } else if (state$outcome_undefined) {
         paste(
           "Those values are left out of the outcome model refits, and",
-          "G-computation projects each refit over the quadrature nodes where",
+          "g-computation projects each refit over the quadrature nodes where",
           "every term is defined, which is the truth reported."
         )
       } else {
         paste(
           "The outcome model is defined at those values, so they stay in its",
-          "refits, and G-computation projects each refit over the quadrature",
+          "refits, and g-computation projects each refit over the quadrature",
           "nodes where every term is defined, which is the truth reported."
         )
       }
@@ -4829,12 +4828,21 @@ eta_gcomp_continuous <- function(curve, idx, marginal, rule, spec) {
 #' @keywords internal
 #' @noRd
 eta_project <- function(values, rule, marginal, spec) {
-  estimates <- if (all(is.finite(values))) {
+  intercept <- colnames(rule$design) == "(Intercept)"
+  estimates <- if (!all(is.finite(values))) {
+    rep(NA_real_, length(spec$estimand))
+  } else if (any(intercept) && all(values == values[[1L]])) {
+    # A curve that does not vary with the exposure, as an outcome model that
+    # reads no exposure term gives, lies in the span of the intercept, so its
+    # projection is the intercept alone and every other coefficient is exactly
+    # zero rather than the rounding error of solving for it.
+    coefficients <- rep(0, ncol(rule$design))
+    coefficients[intercept] <- values[[1L]]
+    coefficients[spec$estimand]
+  } else {
     weights <- rule$weights *
       stats::dnorm(rule$nodes, marginal$mean, marginal$sd)
     eta_msm_coefficients(rule$design, values, weights)[spec$estimand]
-  } else {
-    rep(NA_real_, length(spec$estimand))
   }
   names(estimates) <- spec$terms
   estimates

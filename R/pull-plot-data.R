@@ -433,7 +433,7 @@ eta_bias_sweep_frame <- function(x) {
 eta_bias_require_sweep <- function(x, call = rlang::caller_env()) {
   if (eta_bias_n_levels(x@results, length(x@truth)) == 1) {
     entry <- if (x@exposure_type == "continuous") {
-      "quantile levels"
+      "upper-tail probabilities"
     } else {
       "lower bounds"
     }

@@ -106,8 +106,8 @@ eta_bias_levels <- function(object) {
     values <- object@params$truncation_grid %||% 0
     return(list(
       values = values,
-      labels = paste0("tail = ", values),
-      axis = "Tail probability above the weight cap quantile"
+      labels = ifelse(values == 0, "no cap", paste0("upper tail = ", values)),
+      axis = "Upper-tail probability above the weight cap"
     ))
   }
   values <- results$truncation_lower[seq_len(n_levels)]

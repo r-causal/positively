@@ -631,8 +631,8 @@ validate_truncation <- function(
 #' observed. The sweep shares one set of bootstrap
 #' draws across every grid point either way.
 #'
-#' @param grid A candidate grid of lower bounds, or of quantile levels for a
-#'   continuous exposure.
+#' @param grid A candidate grid of lower bounds, or of upper-tail
+#'   probabilities for a continuous exposure.
 #' @param k The number of exposure levels. Ignored for a continuous exposure,
 #'   which has none.
 #' @param exposure_type The resolved exposure type, which decides both the
@@ -651,7 +651,8 @@ validate_truncation_grid <- function(
   call = rlang::caller_env()
 ) {
   continuous <- exposure_type == "continuous"
-  entry <- if (continuous) "quantile level" else "lower bound"
+  entry <- if (continuous) "upper-tail probability" else "lower bound"
+  entries <- if (continuous) "upper-tail probabilities" else "lower bounds"
   if (!is.numeric(grid)) {
     grid_class <- class(grid)[1]
     abort(
@@ -678,14 +679,14 @@ validate_truncation_grid <- function(
   if (any(grid < 0 | grid >= ceiling)) {
     bad <- grid[grid < 0 | grid >= ceiling]
     reason <- if (continuous) {
-      "A level of {.val {1}} would cap every stabilized weight at the smallest
-       one observed."
+      "An upper-tail probability of {.val {1}} would cap every stabilized
+       weight at the smallest one observed."
     } else {
       "The ceiling is {.code 1/k} for an exposure with {k} level{?s}."
     }
     abort(
       c(
-        "{.arg {arg_name}} {entry}s must lie in {.code [0, {signif(ceiling, 3)})}.",
+        "{.arg {arg_name}} {entries} must lie in {.code [0, {signif(ceiling, 3)})}.",
         i = reason,
         x = "Found {.val {bad}}."
       ),
