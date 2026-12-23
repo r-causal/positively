@@ -3812,6 +3812,197 @@ test_that("a global na.action leaves the continuous run unchanged", {
   expect_identical(run()@truth, default@truth)
 })
 
+# A three-level exposure coded 1, 2, and 3 whose third level is held by three
+# of 200 rows, so a bootstrap exposure drawn from the fitted mechanism often
+# misses it.
+sim_eta_rare_exposure_level <- function(n = 200, seed = 3) {
+  withr::local_seed(seed)
+  x <- stats::rnorm(n)
+  a3 <- c(rep(1, 99), rep(2, 98), rep(3, 3))[sample.int(n)]
+  y <- a3 + x + stats::rnorm(n)
+  data.frame(a3 = a3, x = x, y = y)
+}
+
+test_that("a user outcome formula reads a level a draw never took as undefined", {
+  local_quiet()
+  skip_if_not_installed("nnet")
+  data <- sim_eta_rare_exposure_level()
+  result <- collect_warnings(withr::with_seed(
+    1,
+    check_eta_bias(
+      data,
+      a3,
+      y,
+      x,
+      estimator = "gcomp",
+      outcome_formula = y ~ factor(a3) + x,
+      n_boot = 50
+    )
+  ))
+  classes <- vapply(
+    result$warnings,
+    function(w) class(w)[[1]],
+    character(1)
+  )
+  expect_identical(classes, "positively_degenerate_boot_warning")
+  retained <- lengths(result$value@boot_estimates)
+  # Only the contrast against the missing level loses those draws.
+  expect_identical(retained[[1]], 50L)
+  expect_lt(retained[[2]], 50L)
+  expect_true(all(is.finite(result$value@results$bias)))
+})
+
+test_that("an outcome factor level the observed exposure never took is undefined", {
+  local_quiet()
+  withr::local_seed(4)
+  n <- 400
+  w <- stats::rnorm(n)
+  a <- 0.3 * w + stats::rnorm(n)
+  y <- round(a) + w + stats::rnorm(n)
+  data <- data.frame(a = a, y = y, w = w)
+  run <- function(estimator) {
+    collect_warnings(withr::with_seed(
+      1,
+      check_eta_bias(
+        data,
+        a,
+        y,
+        w,
+        estimator = estimator,
+        exposure_type = "continuous",
+        outcome_formula = y ~ factor(round(a)) + w,
+        n_boot = 20
+      )
+    ))
+  }
+  for (estimator in c("ipw", "gcomp")) {
+    result <- run(estimator)
+    expect_true(is.finite(result$value@truth))
+    expect_true(all(is.finite(result$value@results$bias)))
+    classes <- vapply(
+      result$warnings,
+      function(w) class(w)[[1]],
+      character(1)
+    )
+    expect_true("positively_domain_warning" %in% classes)
+  }
+})
+
+test_that("an exposure formula undefined at observed rows is a classed error", {
+  local_quiet()
+  data <- sim_eta_continuous(n = 200, seed = 1)
+  expect_snapshot_abort(
+    fit_eta(
+      data,
+      "ipw",
+      exposure_type = "continuous",
+      exposure_formula = a ~ log(x1) + x2,
+      n_boot = 2
+    ),
+    class = "positively_domain_error"
+  )
+  binary <- sim_eta_good(n = 200)
+  expect_error(
+    fit_eta(binary, "ipw", exposure_formula = a ~ log(x1) + x2, n_boot = 2),
+    class = "positively_domain_error"
+  )
+  skip_if_not_installed("nnet")
+  categorical <- sim_eta_categorical(n = 200)
+  expect_error(
+    fit_eta(
+      categorical,
+      "ipw",
+      exposure_formula = a ~ log(x1) + x2,
+      n_boot = 2
+    ),
+    class = "positively_domain_error"
+  )
+})
+
+test_that("an exposure formula must model the bare exposure", {
+  local_quiet()
+  data <- sim_eta_continuous(n = 200, seed = 1)
+  expect_snapshot_abort(
+    fit_eta(
+      data,
+      "ipw",
+      exposure_type = "continuous",
+      exposure_formula = log(a + 10) ~ x1 + x2,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  expect_snapshot_abort(
+    fit_eta(
+      data,
+      "ipw",
+      exposure_type = "continuous",
+      exposure_formula = ~ x1 + x2,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  binary <- sim_eta_good(n = 200)
+  expect_error(
+    fit_eta(binary, "ipw", exposure_formula = I(1 - a) ~ x1, n_boot = 2),
+    class = "positively_formula_error"
+  )
+})
+
+test_that("a working model whose levels follow the values it is given is a classed error", {
+  local_quiet()
+  data <- sim_eta_continuous(n = 200, seed = 1)
+  # Each term is defined on the observed exposure, which reaches both levels,
+  # but not on a set of exposure values that reaches only one.
+  expect_snapshot_abort(
+    fit_eta(
+      data,
+      "ipw",
+      exposure_type = "continuous",
+      msm_formula = ~ relevel(factor(a > 0.7), "TRUE"),
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  expect_error(
+    fit_eta(
+      data,
+      "gcomp",
+      exposure_type = "continuous",
+      msm_formula = ~ C(factor(a > 0.7), contr.sum),
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  expect_snapshot_abort(
+    fit_eta(
+      data,
+      "gcomp",
+      exposure_type = "continuous",
+      outcome_formula = y ~ relevel(factor(a > 0.7), "TRUE") + x1 + x2,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+})
+
+test_that("an outcome formula infinite at an observed exposure is a classed error", {
+  local_quiet()
+  data <- sim_eta_continuous(n = 200, seed = 1)
+  data$a <- abs(data$a)
+  data$a[[1]] <- 0
+  expect_error(
+    fit_eta(
+      data,
+      "gcomp",
+      exposure_type = "continuous",
+      outcome_formula = y ~ log(a) + x1 + x2,
+      n_boot = 2
+    ),
+    class = "positively_domain_error"
+  )
+})
+
 test_that("an outcome formula undefined at observed exposures is a classed error", {
   local_quiet()
   data <- sim_eta_continuous(n = 200, seed = 1)
