@@ -4533,6 +4533,232 @@ test_that("a span says how many levels have no estimate", {
   )
 })
 
+test_that("a dotted formula expands the way a model would expand it", {
+  local_quiet()
+  skip_if_not_installed("nnet")
+  data <- sim_eta_categorical(n = 300)
+  fit <- function(estimator, ...) {
+    withr::with_seed(
+      1,
+      check_eta_bias(
+        data,
+        a,
+        y,
+        c(x1, x2),
+        estimator = estimator,
+        n_boot = 5,
+        ...
+      )
+    )
+  }
+  same <- function(first, second) {
+    expect_identical(first@results, second@results)
+    expect_identical(first@truth, second@truth)
+  }
+  same(
+    fit("ipw", exposure_formula = a ~ .^2),
+    fit("ipw", exposure_formula = a ~ x1 * x2)
+  )
+  same(
+    fit("ipw", exposure_formula = a ~ . - x2),
+    fit("ipw", exposure_formula = a ~ x1)
+  )
+  # Past two levels a user outcome formula reads the exposure as supplied, so
+  # its dot stands for the factor exposure and the covariates.
+  same(
+    fit("gcomp", outcome_formula = y ~ .),
+    fit("gcomp", outcome_formula = y ~ x1 + x2 + a)
+  )
+})
+
+test_that("a working model with a dot reads the exposure", {
+  local_quiet()
+  data <- sim_eta_continuous(n = 200, seed = 1)
+  dotted <- fit_eta(
+    data,
+    "gcomp",
+    exposure_type = "continuous",
+    msm_formula = ~.,
+    n_boot = 5
+  )
+  named <- fit_eta(
+    data,
+    "gcomp",
+    exposure_type = "continuous",
+    msm_formula = ~a,
+    n_boot = 5
+  )
+  expect_identical(dotted@results, named@results)
+})
+
+test_that("a formula may read elements, functions, and constants from its environment", {
+  local_quiet()
+  data <- sim_eta_good(n = 200)
+  cfg <- list(degree = 2, cutpoint = 0.2)
+  breaks <- c(-Inf, sort(data$x1[-1]), Inf)
+  runs <- list(
+    function() {
+      fit_eta(
+        data,
+        "ipw",
+        exposure_formula = a ~ poly(x1, cfg$degree) + x2,
+        n_boot = 2
+      )
+    },
+    function() {
+      fit_eta(
+        data,
+        "gcomp",
+        outcome_formula = y ~ a + I(x1 > cfg$cutpoint) + x2,
+        n_boot = 2
+      )
+    },
+    function() {
+      fit_eta(
+        data,
+        "ipw",
+        exposure_formula = a ~ sapply(x1, function(v) v^2) + x2,
+        n_boot = 2
+      )
+    },
+    function() {
+      fit_eta(
+        data,
+        "gcomp",
+        outcome_formula = y ~ a +
+          vapply(x1, function(v) max(v, 0), numeric(1)) +
+          x2,
+        n_boot = 2
+      )
+    },
+    # As many breaks as rows is still a constant of the model, not a column.
+    function() {
+      fit_eta(
+        data,
+        "gcomp",
+        outcome_formula = y ~ a + cut(x1, breaks) + x2,
+        n_boot = 2
+      )
+    }
+  )
+  for (run in runs) {
+    expect_identical(S7::S7_class(run())@name, "eta_bias_result")
+  }
+  continuous <- sim_eta_continuous(n = 200, seed = 1)
+  working <- fit_eta(
+    continuous,
+    "gcomp",
+    exposure_type = "continuous",
+    msm_formula = ~ poly(a, cfg$degree),
+    n_boot = 2
+  )
+  expect_identical(S7::S7_class(working)@name, "eta_bias_result")
+})
+
+test_that("a formula that reads values from outside the data is a classed error however it reads them", {
+  local_quiet()
+  data <- sim_eta_good(n = 200)
+  zl <- c(data$x1, data$x1)
+  z <- data$x1
+  half <- data$x2[1:100]
+  read_z <- function(v) v + z
+  formulas <- list(
+    a ~ zl[1:200] + x2,
+    a ~ head(zl, 200) + x2,
+    a ~ get("z") + x2,
+    a ~ read_z(x1) + x2,
+    a ~ I(x1 * half) + x2
+  )
+  for (formula in formulas) {
+    expect_error(
+      fit_eta(data, "ipw", exposure_formula = formula, n_boot = 2),
+      class = "positively_formula_error"
+    )
+  }
+  expect_snapshot_abort(
+    fit_eta(data, "ipw", exposure_formula = a ~ head(zl, 200) + x2, n_boot = 2),
+    class = "positively_formula_error"
+  )
+})
+
+test_that("a formula that cannot be evaluated on the data is a classed error", {
+  local_quiet()
+  data <- sim_eta_good(n = 200)
+  short <- data$x1[1:50]
+  expect_snapshot_abort(
+    fit_eta(data, "ipw", exposure_formula = a ~ short + x2, n_boot = 2),
+    class = "positively_formula_error"
+  )
+  expect_error(
+    fit_eta(
+      data,
+      "ipw",
+      exposure_formula = a ~ not_a_column_anywhere + x2,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  expect_error(
+    fit_eta(
+      data,
+      "gcomp",
+      outcome_formula = y ~ a + not_a_column_anywhere,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+})
+
+test_that("an error quotes a dotted formula as it was written", {
+  local_quiet()
+  data <- sim_eta_good(n = 200)
+  expect_error(
+    fit_eta(data, "ipw", exposure_formula = a ~ . + log(x1), n_boot = 2),
+    "a ~ . + log(x1)",
+    fixed = TRUE,
+    class = "positively_domain_error"
+  )
+})
+
+test_that("a working model must be a one-sided formula", {
+  local_quiet()
+  data <- sim_eta_continuous(n = 200, seed = 1)
+  expect_snapshot_abort(
+    fit_eta(
+      data,
+      "gcomp",
+      exposure_type = "continuous",
+      msm_formula = c("~ a", "~ a"),
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  expect_error(
+    fit_eta(
+      data,
+      "gcomp",
+      exposure_type = "continuous",
+      msm_formula = y ~ a,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+})
+
+test_that("a sweep headline counts its levels with no estimate once", {
+  local_quiet()
+  data <- sim_eta_violation(n = 400, seed = 1)
+  swept <- fit_eta(data, "ipw", truncation_grid = c(0, 0.05, 0.1), n_boot = 20)
+  results <- swept@results
+  results$bias[2:3] <- NaN
+  results$bias_to_sd[2:3] <- NaN
+  swept@results <- results
+  headline <- rendered_text(diagnostic_headline(swept))
+  expect_match(headline, "over 3 truncation levels", fixed = TRUE)
+  expect_no_match(headline, "of 3 truncation levels over", fixed = TRUE)
+  expect_match(headline, "no estimate at 2 of them", fixed = TRUE)
+})
+
 test_that("an outcome formula undefined at observed exposures is a classed error", {
   local_quiet()
   data <- sim_eta_continuous(n = 200, seed = 1)
