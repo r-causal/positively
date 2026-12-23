@@ -2,20 +2,20 @@
 
 #' Plot a PoRT subgroup diagnostic
 #'
-#' Draws the reported subgroups as a horizontal bar chart of exposure
-#' prevalence, with dashed reference lines at `beta` and `1 - beta`. Bar width
-#' is proportional to subgroup size, and low-support subgroups are highlighted.
-#' A sequential result is faceted by time point, and each facet carries its own
-#' resolved thresholds. A censoring run is faceted by both time point and row
-#' type, so the exposure and censoring subgroups are separated, the censoring
-#' facets plot censoring prevalence, and each facet's reference lines are drawn
-#' from the thresholds that family was judged against. [pull_plot_data()]
-#' returns the tibble this view draws.
+#' Draws the reported subgroups as a horizontal bar chart. Bar length
+#' represents exposure prevalence, and bar thickness is proportional to
+#' subgroup size. Dashed lines mark `beta` and `1 - beta`, and low-support
+#' subgroups are highlighted. Sequential plots use a separate panel for each
+#' time point, each with its own resolved thresholds. When `.censoring` was
+#' supplied, panels also separate exposure and censoring results; censoring
+#' panels plot censoring prevalence with the censoring thresholds.
+#' [pull_plot_data()] returns the tibble this view draws.
 #'
 #' A full result can report hundreds of subgroups, which crowds the y axis.
 #' Setting `low_support_only = TRUE` draws only the low-support subgroups and
-#' drops the fill legend, while the facets and reference lines are kept, so a
-#' facet without bars means nothing read as low support at that time point.
+#' drops the fill legend, while the panels and reference lines are kept. A
+#' panel with reference lines but no bars indicates that no reported subgroup
+#' met the low-support criteria.
 #'
 #' @param object A `port_result` from [check_port()] or [check_port_seq()].
 #' @param low_support_only If `TRUE`, draw only the low-support subgroups.
@@ -119,11 +119,10 @@ method(autoplot, port_result) <- function(
 
 #' Assemble the plotting frame for a PoRT result
 #'
-#' Duplicate rows, which arise when the same leaf is reported by more than one
-#' tree in the combination search, are collapsed to one bar so that prevalences
-#' are drawn rather than summed. The duplicates remain in `@results`. Bar width
-#' is set proportional to subgroup size; under `low_support_only` the widths are
-#' computed relative to the largest shown subgroup.
+#' Each distinct reported subgroup is represented by one bar. The plotting data
+#' use subgroup prevalence for bar length and subgroup size for thickness. With
+#' `low_support_only = TRUE`, thickness is scaled relative to the largest
+#' displayed subgroup.
 #'
 #' @param object A `port_result`.
 #' @param low_support_only Draw only the low-support rows when `TRUE`.

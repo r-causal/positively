@@ -31,16 +31,16 @@ port_result <- new_class(
   }
 )
 
-#' Locate positivity-violating subgroups with the PoRT algorithm
+#' Identify subgroups with limited exposure support using PoRT
 #'
-#' `check_port()` runs the Positivity Regression Tree (PoRT) algorithm of
-#' Danelian et al. (2023). It grows regression trees on the covariates with the
-#' exposure as the response, then reads a fixed rule off each tree to flag
-#' subgroups in which one exposure level is rare or absent.
+#' `check_port()` implements the positivity regression tree (PoRT) algorithm of
+#' Danelian et al. (2023). It fits regression trees with the exposure as the
+#' response and applies a subgroup size and prevalence rule to identify regions
+#' where an exposure level is rare or absent.
 #'
 #' @details
-#' PoRT searches for subgroups, defined by covariate splits, in which positivity
-#' is threatened because an exposure level is (near) unobserved. For a binary
+#' PoRT searches for subgroups, defined by covariate splits, in which an
+#' exposure level is rare or absent. For a binary
 #' exposure the response is the indicator of the higher exposure level; for a
 #' categorical exposure the algorithm runs once per level with a one-versus-rest
 #' indicator; for a continuous exposure the exposure is first categorized into
@@ -52,41 +52,42 @@ port_result <- new_class(
 #' The regression trees follow the control values quoted by Danelian et al.: a
 #' minimum of 20 observations to attempt a split, at least six observations in a
 #' leaf, a maximum depth of 30, and no cost-complexity pruning (`cp = 0`), so
-#' that the largest number of divisions is retained. The paper
-#' states a minimum leaf size of six; `rpart`'s own default of
-#' `round(minsplit / 3)` is seven, so the value is pinned to six to match the
-#' paper. This affects only the smallest leaves and is immaterial at realistic
-#' sample sizes, where the `alpha` size gate dominates.
+#' that the largest number of divisions is retained. The minimum leaf size is
+#' set to six to match Danelian et al. The default calculation in `rpart`,
+#' `round(minsplit / 3)`, would give seven. The `alpha` argument separately
+#' controls the minimum subgroup size for a low-support flag.
 #'
-#' The reading rule of Danelian et al. marks a node as low support when its
-#' exposure prevalence is extreme, at or below `beta` or at or above
-#' `1 - beta`, and its size is at least `alpha` of the sample. The thresholds are
-#' inclusive, as in the authors' reference implementation, so at the default
-#' `beta = 0.05` a subgroup with 2 of 40 subjects exposed has low support. Once
-#' a node is marked its descendants are suppressed, so the reading is reported
-#' at the coarsest subgroup that isolates the violation. Because the rule is
-#' deterministic given a tree, only the tree carries stochasticity.
+#' PoRT first searches for candidate subgroups and then applies a low-support
+#' rule. A subgroup qualifies if it contains at least a fraction `alpha` of the
+#' sample and its exposure prevalence is at most `beta` or at least
+#' `1 - beta`. Both thresholds are inclusive, as in the authors' reference
+#' implementation, so at the default `beta = 0.05` a subgroup with 2 of 40
+#' subjects exposed has low support. Once a node meets the low-support
+#' criteria, its descendants are omitted from the report. This retains the
+#' broadest qualifying subgroup along that branch. The classification rule is
+#' deterministic for a given fitted tree.
 #'
-#' The combination search controls how many covariates may jointly define a
-#' subgroup, as in Danelian et al. Step one grows one tree per single
+#' The parameter `gamma` limits the number of covariates considered together in
+#' the search, as in Danelian et al. Step one fits one tree per single
 #' covariate; covariates that produce a low-support subgroup are removed, and
-#' step `k` grows one tree per `k`-covariate combination of the remaining
-#' covariates, up to `gamma`. Raising `gamma` uncovers joint violations that no
-#' single covariate isolates, at the cost of more trees.
+#' step `k` fits one tree per `k`-covariate combination of the remaining
+#' covariates, up to `gamma`. Increasing `gamma` can reveal joint patterns that
+#' no single covariate isolates, at the cost of more trees.
 #'
-#' Setting `beta = "gruber"` resolves the threshold to
-#' \eqn{5 / (\sqrt{n} \, \ln n)}, the sample-size-adaptive bound used by sPoRT
-#' (Chatton et al. 2025). It is tighter than `0.05` for samples larger than
-#' roughly 300 and looser below that, so a small sample is held to a less
-#' stringent prevalence threshold.
+#' Setting `beta = "gruber"` uses the sample-size-dependent threshold
+#' \eqn{5 / (\sqrt{n} \, \ln n)} from the sequential positivity regression tree
+#' (sPoRT) algorithm (Chatton et al. 2025). The threshold decreases as the
+#' sample size increases: it is below `0.05` for samples larger than roughly
+#' 300 and above it for smaller samples. A smaller threshold requires a more
+#' extreme exposure prevalence for a subgroup to qualify.
 #'
 #' @param .data A data frame.
 #' @param .exposure The exposure column, selected with data-masking.
 #' @param .covariates The covariate columns, selected with tidyselect. Numeric
 #'   and factor covariates are both accepted; the trees split them directly.
-#' @param alpha The minimum subgroup size for the reading rule, a fraction of
+#' @param alpha The minimum subgroup size for a low-support flag, a fraction of
 #'   the sample size strictly between 0 and 1. Defaults to `0.05`.
-#' @param beta The prevalence threshold for the reading rule. A single number
+#' @param beta The prevalence threshold for a low-support flag. A single number
 #'   strictly between 0 and 0.5 (`0.05` by default), or the string `"gruber"`
 #'   for the sample-size-adaptive bound \eqn{5 / (\sqrt{n} \, \ln n)}. The upper
 #'   limit is 0.5 because the rule flags a prevalence at or below `beta` or at
@@ -94,9 +95,9 @@ port_result <- new_class(
 #' @param gamma The maximum number of covariates that may jointly define a
 #'   subgroup, a whole number of at least one. Defaults to `2`.
 #' @param n_bins For a continuous exposure, the number of quantile bins into
-#'   which the exposure is categorized. A whole number of at least two, `3` by
-#'   default; a single bin would place every observation at one exposure level
-#'   and flag every subgroup. Ignored for binary and categorical exposures.
+#'   which the exposure is categorized. It must be a whole number of at least
+#'   two and defaults to `3`. A single bin provides no exposure contrast. This
+#'   argument is ignored for binary and categorical exposures.
 #' @param breaks For a continuous exposure, at least three distinct numeric cut
 #'   points that override `n_bins`. `NULL` (the default) uses quantile bins.
 #'   The bins are closed on the right, with the lowest also closed on the left,
@@ -105,12 +106,12 @@ port_result <- new_class(
 #'   observation. Use `-Inf` and `Inf` as the outer cut points to make open-ended
 #'   end bins.
 #' @param exposure_type One of `"auto"` (detect from the data, the default),
-#'   `"binary"`, `"categorical"`, or `"continuous"`. A supplied type is
-#'   authoritative and detection is not consulted, so it is rejected only when
-#'   the exposure column cannot carry it: `"continuous"` needs a numeric column
-#'   and `"binary"` needs exactly two distinct values, while `"categorical"` asks
-#'   nothing of the column. The type also selects how the exposure is read: only
-#'   a continuous type is categorized into `n_bins` quantile bins.
+#'   `"binary"`, `"categorical"`, or `"continuous"`. Automatic detection uses
+#'   the observed exposure values. An explicit type overrides detection. A
+#'   continuous exposure must be numeric, and a binary exposure must have
+#'   exactly two distinct values. PoRT requires at least two distinct exposure
+#'   values for any type. Only continuous exposures are categorized, using
+#'   `n_bins` or `breaks`.
 #' @param ... Passed to [rpart::rpart.control()], for example `cp`.
 #'
 #' @return A `port_result` object, an S7 subclass of [positivity_diagnostic].
@@ -121,21 +122,19 @@ port_result <- new_class(
 #'   rule, which selects exactly the subgroup's rows), `exposure_level` (the
 #'   exposure level examined), `n` (the subgroup size), `proportion` (its share
 #'   of the sample), `prevalence` (the exposure prevalence in the subgroup), and
-#'   `low_support` (the logical reading-rule outcome). It also carries the
-#'   `@trees`, `@alpha`, `@beta`, and `@gamma` properties. A covariate whose
-#'   name is not syntactic R, such as `body mass`, enters the fitted `@trees`
-#'   under a stand-in that `make.names(unique = TRUE)` gives it among the
-#'   covariates of that tree, while `subgroup` and `description` name it as the
-#'   data do. A stand-in can carry a suffix that keeps it apart from another
-#'   name in the same tree: `a b` fitted beside a covariate named `a.b` enters
-#'   as `a.b.1`, and as `a.b` in a tree without it. The same covariate can
-#'   therefore enter different trees under different stand-ins.
+#'   `low_support` (whether the subgroup meets the low-support criteria). The
+#'   properties `@trees`, `@alpha`, `@beta`, and `@gamma` store the fitted
+#'   trees and rule parameters. The `subgroup` and `description` columns retain
+#'   the original covariate names. Fitted trees use unique syntactic names from
+#'   `make.names()`, which can differ across trees when original names
+#'   conflict: `a b` fitted beside a covariate named `a.b` enters as `a.b.1`,
+#'   and as `a.b` in a tree without it.
 #'
 #'   [generics::glance()] returns a one-row tibble with `n` (the sample size),
 #'   `n_subgroups` (how many distinct rules were reported, the number of rows
-#'   of `@results`), `n_low_support` (how many of those the reading rule
-#'   marked), and the resolved rule parameters `alpha`, `beta`, and `gamma`,
-#'   which the counts cannot be read without.
+#'   of `@results`), `n_low_support` (how many of those meet the low-support
+#'   criteria), and the resolved rule parameters `alpha`, `beta`, and `gamma`,
+#'   which are needed to interpret the counts.
 #'
 #' @references
 #' Danelian G, Foucher Y, Léger M, Le Borgne F, Chatton A (2023). Identification
@@ -1093,8 +1092,10 @@ distinct_port_rows <- function(results) {
 
 #' The one prevalence threshold behind a PoRT run, when there is one
 #'
-#' A sequential run resolves `beta` once per time point, and `"gruber"` makes
-#' those values differ, so there is then no single threshold to report.
+#' A sequential run calculates `beta` at each time point. With
+#' `beta = "gruber"`, the threshold can vary when risk-set sizes differ, and
+#' there is then no single threshold to report. Return the common threshold
+#' when all resolved values agree.
 #'
 #' @param beta The resolved `@beta` vector.
 #'

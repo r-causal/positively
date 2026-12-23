@@ -24,29 +24,29 @@ check_port_seq(
 \arguments{
 \item{.data}{A data frame in wide form, one row per subject.}
 
-\item{.exposures}{An ordered tidyselect of exposure columns, one per time
-point.}
+\item{.exposures}{Exposure columns selected with tidyselect in chronological
+order, one per time point.}
 
-\item{.covariates}{A list of tidyselect expressions, one per time point, of
-the time-varying covariates. A length-one list is recycled across time
-points.}
+\item{.covariates}{A list of tidyselect expressions, one for each time point,
+such as \code{list(l0, l1, l2)}, selecting the time-varying covariates. A single
+selection in a length-one list is reused at all time points.}
 
 \item{.baseline}{A tidyselect of baseline covariates always included in every
 conditioning set. Defaults to \code{NULL}.}
 
-\item{.censoring}{An ordered tidyselect of censoring indicators, one per time
-point, each coded \code{1} when the subject is censored and \code{0} otherwise. When
-supplied, each indicator is analyzed as its own binary-exposure tree, in
-addition to the exposure trees. The selection must match \code{.exposures} in
-length and every indicator must be binary; monotonicity is not required of
-the data, since a subject censored at a time point is dropped from later
-censoring risk sets. An indicator that is \code{NA} at a time point is read as
-unknown censoring status and drops that subject from that time point's
-censoring risk set and every later one. Supplying \code{.censoring} also
-restricts each exposure risk set to the followers uncensored so far.
-Censoring is available under the
-stratified strategy, the only strategy currently implemented. Defaults to
-\code{NULL}, which runs the exposure trees alone.}
+\item{.censoring}{Censoring indicators selected with tidyselect in
+chronological order, one per time point, each coded \code{1} when the subject is
+censored and \code{0} otherwise. When supplied, each indicator is analyzed as
+its own binary-exposure tree, in addition to the exposure trees. The
+selection must match \code{.exposures} in length and every indicator must be
+binary; monotonicity is not required of the data, since a subject censored
+at a time point is dropped from later censoring risk sets. An indicator
+that is \code{NA} at a time point is read as unknown censoring status and drops
+that subject from that time point's censoring risk set and every later one.
+Supplying \code{.censoring} also restricts each exposure risk set to subjects
+uncensored so far. Censoring is available under the stratified strategy,
+the only strategy currently implemented. Defaults to \code{NULL}, which runs the
+exposure trees alone.}
 
 \item{strategy}{The sequential strategy. Only \code{"stratified"} (per-time trees
 among the regime followers, the default) is implemented; \code{"pooled"} is
@@ -63,114 +63,103 @@ rather than against each risk set; see Details.}
 
 \item{exposure_type}{One of \code{"auto"} (detect from the data, the default),
 \code{"binary"}, \code{"categorical"}, or \code{"continuous"}, resolved once from the
-exposure pooled across time points. A supplied type is authoritative and
-detection is not consulted, so it is rejected only when the pooled exposure
-cannot carry it: \code{"continuous"} needs a numeric column and \code{"binary"} needs
-exactly two distinct values, while \code{"categorical"} asks nothing of the
-column. The type also decides the risk sets, so declaring a non-binary type
-on a binary exposure changes the analysis rather than only the guardrail;
-see Details.}
+exposure pooled across time points. An explicit type overrides detection.
+A continuous exposure must be numeric, and a binary exposure must have
+exactly two distinct values. The type also determines the risk sets, so
+declaring a non-binary type on a binary exposure changes the analysis; see
+Details.}
 
 \item{...}{Passed to \code{\link[rpart:rpart.control]{rpart::rpart.control()}}.}
 }
 \value{
 A \code{port_result} object, an S7 subclass of \link{positivity_diagnostic}.
-Its \verb{@results} tibble carries the point columns plus a leading \code{time}
-column, and a \code{type} column distinguishing exposure from censoring rows when
-\code{.censoring} is supplied. Censoring rows report \code{exposure_level} \code{"1"}, the
-censored level, so their \code{prevalence} is the subgroup's censoring rate.
-\verb{@beta} holds the per-time exposure thresholds ordered by time point, and
-\verb{@censoring_beta} holds the per-time censoring thresholds when \code{.censoring}
-is supplied.
+Its \verb{@results} tibble contains the columns documented for \code{\link[=check_port]{check_port()}}
+plus a leading \code{time} column. When \code{.censoring} is supplied, a \code{type}
+column distinguishes exposure and censoring rows. Censoring rows report
+\code{exposure_level} \code{"1"}, the censored level, so their \code{prevalence} is the
+subgroup's censoring rate. \verb{@beta} holds the per-time exposure thresholds
+ordered by time point, and \verb{@censoring_beta} holds the per-time censoring
+thresholds when \code{.censoring} is supplied.
 
 \code{\link[generics:glance]{generics::glance()}} returns the columns \code{\link[=check_port]{check_port()}} reports plus
 \code{n_times}, the number of time points. When \code{.censoring} is supplied it also
 reports \code{n_censoring_subgroups} and \code{n_censoring_low_support} beside the
 exposure counts, which then cover the exposure rows alone. The \code{beta}
-column is \code{NA_real_} whenever the per-time thresholds differ, as
-\code{beta = "gruber"} makes them: \code{NA} there means that the threshold varies by
-time point rather than that it is unknown, and the full per-time vector
-stays available on \verb{@beta}. It is \code{NA_real_} in one further case, where the
-threshold genuinely is unknown: no time point resolved a threshold, because
-every one of them was skipped. Reading \verb{@beta} tells the two apart, since
-it holds the differing values in the first case and is entirely \code{NA} in the
-second.
+column is \code{NA_real_} if the resolved thresholds differ across time points,
+as they can with \code{beta = "gruber"}, or if every time point was skipped.
+Inspect \verb{@beta} to distinguish these cases: it holds the differing values
+in the first case and is entirely \code{NA} in the second.
 }
 \description{
-\code{check_port_seq()} applies the PoRT reading rule one time point at a time
-along a treatment regime, the sequential Positivity Regression Tree (sPoRT)
-algorithm of Chatton et al. Under the stratified strategy it fits a tree at
-each time point among the subjects still following the regime, so that a
-violation masked by already-treated subjects is exposed.
+\code{check_port_seq()} implements the sequential positivity regression tree
+(sPoRT) algorithm of Chatton et al. (2025). It applies PoRT separately at
+each time point. For a monotone binary treatment, the diagnostic evaluates
+initiation among subjects who were untreated at the preceding time point.
+This interpretation assumes that treatment continues after initiation.
 }
 \details{
 Data are supplied in wide form, one row per subject with one exposure column
 per time point. Under \code{strategy = "stratified"} the risk set at time \eqn{t}
 is the set of subjects still following the rule. For a monotone binary
-treatment this is the subjects not yet initiated, that is, those whose
-immediately preceding treatment is the untreated level; every subject with an
-observed time-1 exposure is in the risk set at the first time point.
-Restricting to these followers is what reveals a violation that pooling over
-already-treated subjects would mask, because the already-treated carry their
-treatment forward and inflate the subgroup prevalence. A subject whose
+treatment these are the subjects who have not yet initiated treatment, that
+is, those whose immediately preceding treatment is the untreated level; every
+subject with an observed time-1 exposure is in the risk set at the first time
+point. Restricting to these subjects is what reveals a violation that pooling
+over already-treated subjects would mask, because the already-treated carry
+their treatment forward and inflate the subgroup prevalence. A subject whose
 time-\eqn{t} exposure is missing is excluded from the time-\eqn{t} risk set,
 so \eqn{n_t} is always the size of the sample the tree is fitted on.
 
 At each time point the diagnostic runs \code{\link[=check_port]{check_port()}} with the time-\eqn{t}
 exposure as the response and a conditioning set of the baseline covariates,
 the time-varying covariates within the \code{lag} history window, and the earlier
-exposures within that window. The reading rule and the combination search
-behave exactly as in the point diagnostic.
+exposures within that window. The low-support rule and the combination
+search behave exactly as in the point diagnostic.
 
-The exposure type and the untreated level are both resolved once from the
-non-missing pooled exposure across all time points, so the follower set is
-defined against the regime's untreated level rather than whichever levels
-happen to survive at a given wave, and an \code{NA} exposure, for example one a
-censored subject carries after leaving the study, distorts neither. The type
-is detected from the pooled exposure unless you declare it through
-\code{exposure_type}, and a declaration is authoritative.
+The function determines the exposure type from the non-missing values pooled
+across time points unless you supply \code{exposure_type}. For binary exposures,
+it determines the untreated reference level once from the pooled values and
+uses that level throughout the analysis. An \code{NA} exposure, for example one a
+censored subject carries after leaving the study, affects neither.
 
-Only a binary type carries the follower restriction; under any other type
-every subject stays in every risk set. Declaring a non-binary type on a binary
-exposure therefore changes the analysis rather than only the guardrail: the
-already-treated are pooled back in, the diagnostic stops exposing the
-violations that pooling over them masks, and the trees tend to flag the
-trivial rule that an earlier exposure predicts the current one. Declare a
-non-binary type on a binary exposure only when you intend to drop the regime
-restriction.
+Only a binary exposure invokes the restriction to subjects who have not yet
+initiated treatment. For other exposure types, the exposure risk set
+includes all subjects who meet the observation and censoring requirements.
+Declaring a binary treatment as categorical or continuous changes the risk
+set and can obscure limited support for treatment initiation; the trees can
+then flag the trivial rule that an earlier exposure predicts the current
+one. Declare a non-binary type on a binary exposure only when you intend to
+drop the restriction.
 
 For a continuous exposure, \code{breaks} must span every non-missing exposure
-value pooled across all time points, including the values of subjects who
-are outside every risk set, such as a subject censored before a value was
-recorded. A value outside the outer cut points is therefore an error even
-when no tree would ever read it; use \code{-Inf} and \code{Inf} as the outer cut points
-to accept any value.
+value pooled across all time points, including values that no risk set
+reads, such as a value recorded after the subject was censored. A value
+outside the outer cut points is therefore an error even when no tree would
+ever read it; use \code{-Inf} and \code{Inf} as the outer cut points to accept any
+value.
 
-When a risk set at some time point is empty or too small to support the
-reading rule, for example a fully treated preceding wave or a single follower
-under the Gruber bound, that time point is skipped with a warning, contributes
-no rows, and records \code{NA} in \verb{@beta}.
+If a risk set is empty or too small to evaluate the rule, for example after
+a fully treated preceding time point or with a single eligible subject under
+\code{beta = "gruber"}, the function issues a warning, omits results for that
+time point, and records \code{NA} in \verb{@beta}.
 
-When \code{beta = "gruber"} the prevalence threshold is resolved per time point
-from the risk-set size \eqn{n_t}, as \eqn{5 / (\sqrt{n_t} \, \ln n_t)}. Under
-a monotone rule the risk set shrinks over time, so the per-time threshold
-grows: smaller follower sets are held to a looser bound. The resolved
-thresholds are stored in \verb{@beta}, ordered by time point.
+With \code{beta = "gruber"}, the threshold at time \eqn{t} is
+\eqn{5 / (\sqrt{n_t} \, \ln n_t)}, where \eqn{n_t} is the number of
+eligible subjects. Under a monotone rule the risk set shrinks over time, so
+the threshold increases. The resolved thresholds are stored in \verb{@beta},
+ordered by time point.
 
 Supplying \code{.censoring} adds a second family of per-time trees for the
 censoring process (Chatton et al. 2025). Each censoring indicator is analyzed
-as a binary exposure with the same two-sided reading rule, which flags a
+as a binary exposure with the same two-sided prevalence rule, which flags a
 subgroup whose censoring prevalence is at or below \code{beta} or at or above
-\code{1 - beta}. The upper tail flags a subgroup nearly certain to be censored,
-just as the exposure trees flag a subgroup nearly certain to be treated; the
-lower tail flags a subgroup nearly certain to remain uncensored, the
-never-censored subgroups on which the counterfactual under no censoring rests
-(Chatton et al. 2025). Because real censoring is light in most subgroups, the
-lower tail usually accounts for most of the low-support censoring rows. The
-censoring tree at time \eqn{t} runs on the subjects uncensored through the
-previous time point, the never-censored risk set, which is the full uncensored
-cohort rather than the treatment-regime followers, since the treatment rule
-plays no role in the censoring process. Its conditioning set is the same
+\code{1 - beta}. High censoring prevalence can indicate limited support for
+remaining uncensored. Low censoring prevalence indicates that censoring is
+rare in that subgroup at that time point. Interpret the two tails separately
+for a no-censoring intervention. When censoring is rare overall, the lower
+tail can account for most of the flagged censoring rows. The censoring tree
+at time \eqn{t} includes subjects uncensored through the preceding time
+point, regardless of treatment initiation. Its conditioning set is the same
 baseline and \code{lag}-window history the exposure trees use, with the current
 treatment added as a covariate. Its prevalence threshold is resolved from the
 size of the censoring risk set, which shrinks as earlier censoring accrues. A
@@ -181,15 +170,12 @@ censoring rows while still recording its resolved threshold in
 with the value \code{"censoring"}, against \code{"exposure"} for the exposure trees,
 and this column appears only when \code{.censoring} is supplied.
 
-Supplying \code{.censoring} also restricts the exposure risk sets. At time \eqn{t}
-the exposure risk set becomes the regime followers who are also uncensored
-through time \eqn{t - 1}, since a subject censored earlier has no observed
-exposure at time \eqn{t} and cannot follow the regime (Chatton et al.
-2025). The exposure risk sets therefore shrink faster than under the
-follower restriction alone, and the per-time thresholds in \verb{@beta} grow
-accordingly. A censored subject that carries an \code{NA} exposure after it leaves
-the study falls outside the restricted exposure risk sets, so its missing
-exposures never enter a tree.
+When \code{.censoring} is supplied, the exposure risk set at time \eqn{t}
+excludes subjects censored before \eqn{t}, since a subject censored earlier
+has no observed exposure at time \eqn{t} and cannot follow the regime
+(Chatton et al. 2025). This can reduce the risk-set size. With
+\code{beta = "gruber"}, a smaller risk set increases the prevalence threshold.
+Exposure values missing after censoring do not enter later exposure trees.
 }
 \examples{
 set.seed(1)

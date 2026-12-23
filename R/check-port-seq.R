@@ -3,80 +3,75 @@
 
 #' Locate sequential positivity violations with the sPoRT algorithm
 #'
-#' `check_port_seq()` applies the PoRT reading rule one time point at a time
-#' along a treatment regime, the sequential Positivity Regression Tree (sPoRT)
-#' algorithm of Chatton et al. Under the stratified strategy it fits a tree at
-#' each time point among the subjects still following the regime, so that a
-#' violation masked by already-treated subjects is exposed.
+#' `check_port_seq()` implements the sequential positivity regression tree
+#' (sPoRT) algorithm of Chatton et al. (2025). It applies PoRT separately at
+#' each time point. For a monotone binary treatment, the diagnostic evaluates
+#' initiation among subjects who were untreated at the preceding time point.
+#' This interpretation assumes that treatment continues after initiation.
 #'
 #' @details
 #' Data are supplied in wide form, one row per subject with one exposure column
 #' per time point. Under `strategy = "stratified"` the risk set at time \eqn{t}
 #' is the set of subjects still following the rule. For a monotone binary
-#' treatment this is the subjects not yet initiated, that is, those whose
-#' immediately preceding treatment is the untreated level; every subject with an
-#' observed time-1 exposure is in the risk set at the first time point.
-#' Restricting to these followers is what reveals a violation that pooling over
-#' already-treated subjects would mask, because the already-treated carry their
-#' treatment forward and inflate the subgroup prevalence. A subject whose
+#' treatment these are the subjects who have not yet initiated treatment, that
+#' is, those whose immediately preceding treatment is the untreated level; every
+#' subject with an observed time-1 exposure is in the risk set at the first time
+#' point. Restricting to these subjects is what reveals a violation that pooling
+#' over already-treated subjects would mask, because the already-treated carry
+#' their treatment forward and inflate the subgroup prevalence. A subject whose
 #' time-\eqn{t} exposure is missing is excluded from the time-\eqn{t} risk set,
 #' so \eqn{n_t} is always the size of the sample the tree is fitted on.
 #'
 #' At each time point the diagnostic runs [check_port()] with the time-\eqn{t}
 #' exposure as the response and a conditioning set of the baseline covariates,
 #' the time-varying covariates within the `lag` history window, and the earlier
-#' exposures within that window. The reading rule and the combination search
-#' behave exactly as in the point diagnostic.
+#' exposures within that window. The low-support rule and the combination
+#' search behave exactly as in the point diagnostic.
 #'
-#' The exposure type and the untreated level are both resolved once from the
-#' non-missing pooled exposure across all time points, so the follower set is
-#' defined against the regime's untreated level rather than whichever levels
-#' happen to survive at a given wave, and an `NA` exposure, for example one a
-#' censored subject carries after leaving the study, distorts neither. The type
-#' is detected from the pooled exposure unless you declare it through
-#' `exposure_type`, and a declaration is authoritative.
+#' The function determines the exposure type from the non-missing values pooled
+#' across time points unless you supply `exposure_type`. For binary exposures,
+#' it determines the untreated reference level once from the pooled values and
+#' uses that level throughout the analysis. An `NA` exposure, for example one a
+#' censored subject carries after leaving the study, affects neither.
 #'
-#' Only a binary type carries the follower restriction; under any other type
-#' every subject stays in every risk set. Declaring a non-binary type on a binary
-#' exposure therefore changes the analysis rather than only the guardrail: the
-#' already-treated are pooled back in, the diagnostic stops exposing the
-#' violations that pooling over them masks, and the trees tend to flag the
-#' trivial rule that an earlier exposure predicts the current one. Declare a
-#' non-binary type on a binary exposure only when you intend to drop the regime
-#' restriction.
+#' Only a binary exposure invokes the restriction to subjects who have not yet
+#' initiated treatment. For other exposure types, the exposure risk set
+#' includes all subjects who meet the observation and censoring requirements.
+#' Declaring a binary treatment as categorical or continuous changes the risk
+#' set and can obscure limited support for treatment initiation; the trees can
+#' then flag the trivial rule that an earlier exposure predicts the current
+#' one. Declare a non-binary type on a binary exposure only when you intend to
+#' drop the restriction.
 #'
 #' For a continuous exposure, `breaks` must span every non-missing exposure
-#' value pooled across all time points, including the values of subjects who
-#' are outside every risk set, such as a subject censored before a value was
-#' recorded. A value outside the outer cut points is therefore an error even
-#' when no tree would ever read it; use `-Inf` and `Inf` as the outer cut points
-#' to accept any value.
+#' value pooled across all time points, including values that no risk set
+#' reads, such as a value recorded after the subject was censored. A value
+#' outside the outer cut points is therefore an error even when no tree would
+#' ever read it; use `-Inf` and `Inf` as the outer cut points to accept any
+#' value.
 #'
-#' When a risk set at some time point is empty or too small to support the
-#' reading rule, for example a fully treated preceding wave or a single follower
-#' under the Gruber bound, that time point is skipped with a warning, contributes
-#' no rows, and records `NA` in `@beta`.
+#' If a risk set is empty or too small to evaluate the rule, for example after
+#' a fully treated preceding time point or with a single eligible subject under
+#' `beta = "gruber"`, the function issues a warning, omits results for that
+#' time point, and records `NA` in `@beta`.
 #'
-#' When `beta = "gruber"` the prevalence threshold is resolved per time point
-#' from the risk-set size \eqn{n_t}, as \eqn{5 / (\sqrt{n_t} \, \ln n_t)}. Under
-#' a monotone rule the risk set shrinks over time, so the per-time threshold
-#' grows: smaller follower sets are held to a looser bound. The resolved
-#' thresholds are stored in `@beta`, ordered by time point.
+#' With `beta = "gruber"`, the threshold at time \eqn{t} is
+#' \eqn{5 / (\sqrt{n_t} \, \ln n_t)}, where \eqn{n_t} is the number of
+#' eligible subjects. Under a monotone rule the risk set shrinks over time, so
+#' the threshold increases. The resolved thresholds are stored in `@beta`,
+#' ordered by time point.
 #'
 #' Supplying `.censoring` adds a second family of per-time trees for the
 #' censoring process (Chatton et al. 2025). Each censoring indicator is analyzed
-#' as a binary exposure with the same two-sided reading rule, which flags a
+#' as a binary exposure with the same two-sided prevalence rule, which flags a
 #' subgroup whose censoring prevalence is at or below `beta` or at or above
-#' `1 - beta`. The upper tail flags a subgroup nearly certain to be censored,
-#' just as the exposure trees flag a subgroup nearly certain to be treated; the
-#' lower tail flags a subgroup nearly certain to remain uncensored, the
-#' never-censored subgroups on which the counterfactual under no censoring rests
-#' (Chatton et al. 2025). Because real censoring is light in most subgroups, the
-#' lower tail usually accounts for most of the low-support censoring rows. The
-#' censoring tree at time \eqn{t} runs on the subjects uncensored through the
-#' previous time point, the never-censored risk set, which is the full uncensored
-#' cohort rather than the treatment-regime followers, since the treatment rule
-#' plays no role in the censoring process. Its conditioning set is the same
+#' `1 - beta`. High censoring prevalence can indicate limited support for
+#' remaining uncensored. Low censoring prevalence indicates that censoring is
+#' rare in that subgroup at that time point. Interpret the two tails separately
+#' for a no-censoring intervention. When censoring is rare overall, the lower
+#' tail can account for most of the flagged censoring rows. The censoring tree
+#' at time \eqn{t} includes subjects uncensored through the preceding time
+#' point, regardless of treatment initiation. Its conditioning set is the same
 #' baseline and `lag`-window history the exposure trees use, with the current
 #' treatment added as a covariate. Its prevalence threshold is resolved from the
 #' size of the censoring risk set, which shrinks as earlier censoring accrues. A
@@ -87,37 +82,34 @@
 #' with the value `"censoring"`, against `"exposure"` for the exposure trees,
 #' and this column appears only when `.censoring` is supplied.
 #'
-#' Supplying `.censoring` also restricts the exposure risk sets. At time \eqn{t}
-#' the exposure risk set becomes the regime followers who are also uncensored
-#' through time \eqn{t - 1}, since a subject censored earlier has no observed
-#' exposure at time \eqn{t} and cannot follow the regime (Chatton et al.
-#' 2025). The exposure risk sets therefore shrink faster than under the
-#' follower restriction alone, and the per-time thresholds in `@beta` grow
-#' accordingly. A censored subject that carries an `NA` exposure after it leaves
-#' the study falls outside the restricted exposure risk sets, so its missing
-#' exposures never enter a tree.
+#' When `.censoring` is supplied, the exposure risk set at time \eqn{t}
+#' excludes subjects censored before \eqn{t}, since a subject censored earlier
+#' has no observed exposure at time \eqn{t} and cannot follow the regime
+#' (Chatton et al. 2025). This can reduce the risk-set size. With
+#' `beta = "gruber"`, a smaller risk set increases the prevalence threshold.
+#' Exposure values missing after censoring do not enter later exposure trees.
 #'
 #' @param .data A data frame in wide form, one row per subject.
-#' @param .exposures An ordered tidyselect of exposure columns, one per time
-#'   point.
-#' @param .covariates A list of tidyselect expressions, one per time point, of
-#'   the time-varying covariates. A length-one list is recycled across time
-#'   points.
+#' @param .exposures Exposure columns selected with tidyselect in chronological
+#'   order, one per time point.
+#' @param .covariates A list of tidyselect expressions, one for each time point,
+#'   such as `list(l0, l1, l2)`, selecting the time-varying covariates. A single
+#'   selection in a length-one list is reused at all time points.
 #' @param .baseline A tidyselect of baseline covariates always included in every
 #'   conditioning set. Defaults to `NULL`.
-#' @param .censoring An ordered tidyselect of censoring indicators, one per time
-#'   point, each coded `1` when the subject is censored and `0` otherwise. When
-#'   supplied, each indicator is analyzed as its own binary-exposure tree, in
-#'   addition to the exposure trees. The selection must match `.exposures` in
-#'   length and every indicator must be binary; monotonicity is not required of
-#'   the data, since a subject censored at a time point is dropped from later
-#'   censoring risk sets. An indicator that is `NA` at a time point is read as
-#'   unknown censoring status and drops that subject from that time point's
-#'   censoring risk set and every later one. Supplying `.censoring` also
-#'   restricts each exposure risk set to the followers uncensored so far.
-#'   Censoring is available under the
-#'   stratified strategy, the only strategy currently implemented. Defaults to
-#'   `NULL`, which runs the exposure trees alone.
+#' @param .censoring Censoring indicators selected with tidyselect in
+#'   chronological order, one per time point, each coded `1` when the subject is
+#'   censored and `0` otherwise. When supplied, each indicator is analyzed as
+#'   its own binary-exposure tree, in addition to the exposure trees. The
+#'   selection must match `.exposures` in length and every indicator must be
+#'   binary; monotonicity is not required of the data, since a subject censored
+#'   at a time point is dropped from later censoring risk sets. An indicator
+#'   that is `NA` at a time point is read as unknown censoring status and drops
+#'   that subject from that time point's censoring risk set and every later one.
+#'   Supplying `.censoring` also restricts each exposure risk set to subjects
+#'   uncensored so far. Censoring is available under the stratified strategy,
+#'   the only strategy currently implemented. Defaults to `NULL`, which runs the
+#'   exposure trees alone.
 #' @param strategy The sequential strategy. Only `"stratified"` (per-time trees
 #'   among the regime followers, the default) is implemented; `"pooled"` is
 #'   reserved for a later release.
@@ -130,36 +122,30 @@
 #'   rather than against each risk set; see Details.
 #' @param exposure_type One of `"auto"` (detect from the data, the default),
 #'   `"binary"`, `"categorical"`, or `"continuous"`, resolved once from the
-#'   exposure pooled across time points. A supplied type is authoritative and
-#'   detection is not consulted, so it is rejected only when the pooled exposure
-#'   cannot carry it: `"continuous"` needs a numeric column and `"binary"` needs
-#'   exactly two distinct values, while `"categorical"` asks nothing of the
-#'   column. The type also decides the risk sets, so declaring a non-binary type
-#'   on a binary exposure changes the analysis rather than only the guardrail;
-#'   see Details.
+#'   exposure pooled across time points. An explicit type overrides detection.
+#'   A continuous exposure must be numeric, and a binary exposure must have
+#'   exactly two distinct values. The type also determines the risk sets, so
+#'   declaring a non-binary type on a binary exposure changes the analysis; see
+#'   Details.
 #' @param ... Passed to [rpart::rpart.control()].
 #'
 #' @return A `port_result` object, an S7 subclass of [positivity_diagnostic].
-#'   Its `@results` tibble carries the point columns plus a leading `time`
-#'   column, and a `type` column distinguishing exposure from censoring rows when
-#'   `.censoring` is supplied. Censoring rows report `exposure_level` `"1"`, the
-#'   censored level, so their `prevalence` is the subgroup's censoring rate.
-#'   `@beta` holds the per-time exposure thresholds ordered by time point, and
-#'   `@censoring_beta` holds the per-time censoring thresholds when `.censoring`
-#'   is supplied.
+#'   Its `@results` tibble contains the columns documented for [check_port()]
+#'   plus a leading `time` column. When `.censoring` is supplied, a `type`
+#'   column distinguishes exposure and censoring rows. Censoring rows report
+#'   `exposure_level` `"1"`, the censored level, so their `prevalence` is the
+#'   subgroup's censoring rate. `@beta` holds the per-time exposure thresholds
+#'   ordered by time point, and `@censoring_beta` holds the per-time censoring
+#'   thresholds when `.censoring` is supplied.
 #'
 #'   [generics::glance()] returns the columns [check_port()] reports plus
 #'   `n_times`, the number of time points. When `.censoring` is supplied it also
 #'   reports `n_censoring_subgroups` and `n_censoring_low_support` beside the
 #'   exposure counts, which then cover the exposure rows alone. The `beta`
-#'   column is `NA_real_` whenever the per-time thresholds differ, as
-#'   `beta = "gruber"` makes them: `NA` there means that the threshold varies by
-#'   time point rather than that it is unknown, and the full per-time vector
-#'   stays available on `@beta`. It is `NA_real_` in one further case, where the
-#'   threshold genuinely is unknown: no time point resolved a threshold, because
-#'   every one of them was skipped. Reading `@beta` tells the two apart, since
-#'   it holds the differing values in the first case and is entirely `NA` in the
-#'   second.
+#'   column is `NA_real_` if the resolved thresholds differ across time points,
+#'   as they can with `beta = "gruber"`, or if every time point was skipped.
+#'   Inspect `@beta` to distinguish these cases: it holds the differing values
+#'   in the first case and is entirely `NA` in the second.
 #'
 #' @references
 #' Danelian G, Foucher Y, Léger M, Le Borgne F, Chatton A (2023). Identification
@@ -676,12 +662,11 @@ validate_censoring_indicators <- function(
 
 #' Validate that a time point's conditioning columns are complete in its risk set
 #'
-#' Checks the conditioning columns only within the rows of this time point's risk
-#' set, so that a subject censored before this time point may legitimately carry
-#' `NA` in later-wave covariates without aborting the run: such a subject never
-#' enters this risk set. A missing value among the followers, on the other hand,
-#' would be silently dropped or surrogated by `rpart`, so the reported subgroup
-#' sizes would no longer sum to the risk set.
+#' Check for missing conditioning values within the current risk set. Missing
+#' values outside that set are permissible, so a subject censored before this
+#' time point may carry `NA` in later covariates without aborting the run.
+#' Within the risk set, missing values could cause `rpart` to omit observations
+#' or use surrogate splits, complicating interpretation of subgroup membership.
 #'
 #' @param risk_set The time point's risk-set rows.
 #' @param conditioning The conditioning column names for this time point.

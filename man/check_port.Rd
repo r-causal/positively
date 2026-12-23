@@ -2,7 +2,7 @@
 % Please edit documentation in R/check-port.R
 \name{check_port}
 \alias{check_port}
-\title{Locate positivity-violating subgroups with the PoRT algorithm}
+\title{Identify subgroups with limited exposure support using PoRT}
 \usage{
 check_port(
   .data,
@@ -25,10 +25,10 @@ check_port(
 \item{.covariates}{The covariate columns, selected with tidyselect. Numeric
 and factor covariates are both accepted; the trees split them directly.}
 
-\item{alpha}{The minimum subgroup size for the reading rule, a fraction of
+\item{alpha}{The minimum subgroup size for a low-support flag, a fraction of
 the sample size strictly between 0 and 1. Defaults to \code{0.05}.}
 
-\item{beta}{The prevalence threshold for the reading rule. A single number
+\item{beta}{The prevalence threshold for a low-support flag. A single number
 strictly between 0 and 0.5 (\code{0.05} by default), or the string \code{"gruber"}
 for the sample-size-adaptive bound \eqn{5 / (\sqrt{n} \, \ln n)}. The upper
 limit is 0.5 because the rule flags a prevalence at or below \code{beta} or at
@@ -38,9 +38,9 @@ or above \code{1 - beta}.}
 subgroup, a whole number of at least one. Defaults to \code{2}.}
 
 \item{n_bins}{For a continuous exposure, the number of quantile bins into
-which the exposure is categorized. A whole number of at least two, \code{3} by
-default; a single bin would place every observation at one exposure level
-and flag every subgroup. Ignored for binary and categorical exposures.}
+which the exposure is categorized. It must be a whole number of at least
+two and defaults to \code{3}. A single bin provides no exposure contrast. This
+argument is ignored for binary and categorical exposures.}
 
 \item{breaks}{For a continuous exposure, at least three distinct numeric cut
 points that override \code{n_bins}. \code{NULL} (the default) uses quantile bins.
@@ -51,12 +51,12 @@ observation. Use \code{-Inf} and \code{Inf} as the outer cut points to make open
 end bins.}
 
 \item{exposure_type}{One of \code{"auto"} (detect from the data, the default),
-\code{"binary"}, \code{"categorical"}, or \code{"continuous"}. A supplied type is
-authoritative and detection is not consulted, so it is rejected only when
-the exposure column cannot carry it: \code{"continuous"} needs a numeric column
-and \code{"binary"} needs exactly two distinct values, while \code{"categorical"} asks
-nothing of the column. The type also selects how the exposure is read: only
-a continuous type is categorized into \code{n_bins} quantile bins.}
+\code{"binary"}, \code{"categorical"}, or \code{"continuous"}. Automatic detection uses
+the observed exposure values. An explicit type overrides detection. A
+continuous exposure must be numeric, and a binary exposure must have
+exactly two distinct values. PoRT requires at least two distinct exposure
+values for any type. Only continuous exposures are categorized, using
+\code{n_bins} or \code{breaks}.}
 
 \item{...}{Passed to \code{\link[rpart:rpart.control]{rpart::rpart.control()}}, for example \code{cp}.}
 }
@@ -69,31 +69,29 @@ trees reach them. The columns are \code{subgroup}
 rule, which selects exactly the subgroup's rows), \code{exposure_level} (the
 exposure level examined), \code{n} (the subgroup size), \code{proportion} (its share
 of the sample), \code{prevalence} (the exposure prevalence in the subgroup), and
-\code{low_support} (the logical reading-rule outcome). It also carries the
-\verb{@trees}, \verb{@alpha}, \verb{@beta}, and \verb{@gamma} properties. A covariate whose
-name is not syntactic R, such as \verb{body mass}, enters the fitted \verb{@trees}
-under a stand-in that \code{make.names(unique = TRUE)} gives it among the
-covariates of that tree, while \code{subgroup} and \code{description} name it as the
-data do. A stand-in can carry a suffix that keeps it apart from another
-name in the same tree: \verb{a b} fitted beside a covariate named \code{a.b} enters
-as \code{a.b.1}, and as \code{a.b} in a tree without it. The same covariate can
-therefore enter different trees under different stand-ins.
+\code{low_support} (whether the subgroup meets the low-support criteria). The
+properties \verb{@trees}, \verb{@alpha}, \verb{@beta}, and \verb{@gamma} store the fitted
+trees and rule parameters. The \code{subgroup} and \code{description} columns retain
+the original covariate names. Fitted trees use unique syntactic names from
+\code{make.names()}, which can differ across trees when original names
+conflict: \verb{a b} fitted beside a covariate named \code{a.b} enters as \code{a.b.1},
+and as \code{a.b} in a tree without it.
 
 \code{\link[generics:glance]{generics::glance()}} returns a one-row tibble with \code{n} (the sample size),
 \code{n_subgroups} (how many distinct rules were reported, the number of rows
-of \verb{@results}), \code{n_low_support} (how many of those the reading rule
-marked), and the resolved rule parameters \code{alpha}, \code{beta}, and \code{gamma},
-which the counts cannot be read without.
+of \verb{@results}), \code{n_low_support} (how many of those meet the low-support
+criteria), and the resolved rule parameters \code{alpha}, \code{beta}, and \code{gamma},
+which are needed to interpret the counts.
 }
 \description{
-\code{check_port()} runs the Positivity Regression Tree (PoRT) algorithm of
-Danelian et al. (2023). It grows regression trees on the covariates with the
-exposure as the response, then reads a fixed rule off each tree to flag
-subgroups in which one exposure level is rare or absent.
+\code{check_port()} implements the positivity regression tree (PoRT) algorithm of
+Danelian et al. (2023). It fits regression trees with the exposure as the
+response and applies a subgroup size and prevalence rule to identify regions
+where an exposure level is rare or absent.
 }
 \details{
-PoRT searches for subgroups, defined by covariate splits, in which positivity
-is threatened because an exposure level is (near) unobserved. For a binary
+PoRT searches for subgroups, defined by covariate splits, in which an
+exposure level is rare or absent. For a binary
 exposure the response is the indicator of the higher exposure level; for a
 categorical exposure the algorithm runs once per level with a one-versus-rest
 indicator; for a continuous exposure the exposure is first categorized into
@@ -105,33 +103,34 @@ covariate categorization is performed here.
 The regression trees follow the control values quoted by Danelian et al.: a
 minimum of 20 observations to attempt a split, at least six observations in a
 leaf, a maximum depth of 30, and no cost-complexity pruning (\code{cp = 0}), so
-that the largest number of divisions is retained. The paper
-states a minimum leaf size of six; \code{rpart}'s own default of
-\code{round(minsplit / 3)} is seven, so the value is pinned to six to match the
-paper. This affects only the smallest leaves and is immaterial at realistic
-sample sizes, where the \code{alpha} size gate dominates.
+that the largest number of divisions is retained. The minimum leaf size is
+set to six to match Danelian et al. The default calculation in \code{rpart},
+\code{round(minsplit / 3)}, would give seven. The \code{alpha} argument separately
+controls the minimum subgroup size for a low-support flag.
 
-The reading rule of Danelian et al. marks a node as low support when its
-exposure prevalence is extreme, at or below \code{beta} or at or above
-\code{1 - beta}, and its size is at least \code{alpha} of the sample. The thresholds are
-inclusive, as in the authors' reference implementation, so at the default
-\code{beta = 0.05} a subgroup with 2 of 40 subjects exposed has low support. Once
-a node is marked its descendants are suppressed, so the reading is reported
-at the coarsest subgroup that isolates the violation. Because the rule is
-deterministic given a tree, only the tree carries stochasticity.
+PoRT first searches for candidate subgroups and then applies a low-support
+rule. A subgroup qualifies if it contains at least a fraction \code{alpha} of the
+sample and its exposure prevalence is at most \code{beta} or at least
+\code{1 - beta}. Both thresholds are inclusive, as in the authors' reference
+implementation, so at the default \code{beta = 0.05} a subgroup with 2 of 40
+subjects exposed has low support. Once a node meets the low-support
+criteria, its descendants are omitted from the report. This retains the
+broadest qualifying subgroup along that branch. The classification rule is
+deterministic for a given fitted tree.
 
-The combination search controls how many covariates may jointly define a
-subgroup, as in Danelian et al. Step one grows one tree per single
+The parameter \code{gamma} limits the number of covariates considered together in
+the search, as in Danelian et al. Step one fits one tree per single
 covariate; covariates that produce a low-support subgroup are removed, and
-step \code{k} grows one tree per \code{k}-covariate combination of the remaining
-covariates, up to \code{gamma}. Raising \code{gamma} uncovers joint violations that no
-single covariate isolates, at the cost of more trees.
+step \code{k} fits one tree per \code{k}-covariate combination of the remaining
+covariates, up to \code{gamma}. Increasing \code{gamma} can reveal joint patterns that
+no single covariate isolates, at the cost of more trees.
 
-Setting \code{beta = "gruber"} resolves the threshold to
-\eqn{5 / (\sqrt{n} \, \ln n)}, the sample-size-adaptive bound used by sPoRT
-(Chatton et al. 2025). It is tighter than \code{0.05} for samples larger than
-roughly 300 and looser below that, so a small sample is held to a less
-stringent prevalence threshold.
+Setting \code{beta = "gruber"} uses the sample-size-dependent threshold
+\eqn{5 / (\sqrt{n} \, \ln n)} from the sequential positivity regression tree
+(sPoRT) algorithm (Chatton et al. 2025). The threshold decreases as the
+sample size increases: it is below \code{0.05} for samples larger than roughly
+300 and above it for smaller samples. A smaller threshold requires a more
+extreme exposure prevalence for a subgroup to qualify.
 }
 \examples{
 set.seed(1)
