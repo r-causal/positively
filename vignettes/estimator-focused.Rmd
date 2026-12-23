@@ -447,6 +447,41 @@ infusion_gcomp <- check_eta_bias(
 print(tidy(infusion_gcomp), width = Inf)
 ```
 
+The Monte Carlo standard error beside the weighting estimate rests on the
+bootstrap estimates having a finite variance, which a weight with no finite
+variance does not promise. In this regime the uncapped reading settles slowly
+as `n_boot` grows, and its standard error can understate how far it has left
+to move, so it is worth repeating at a larger `n_boot` or another seed before
+reading its second decimal. A gentler mechanism shows the other side of the
+threshold. Here `x1` explains about a quarter of the variance in the dose, the
+marginal variance stays below twice the conditional one, and the only message
+is the type detection.
+
+```{r infusion-moderate}
+set.seed(2026)
+infusion_moderate <- infusion |>
+  mutate(
+    dose = 0.6 * x1 + rnorm(n),
+    y = dose + 2 * x1 + 0.5 * x2 + rnorm(n)
+  )
+
+set.seed(1)
+moderate_ipw <- check_eta_bias(
+  infusion_moderate,
+  dose,
+  y,
+  c(x1, x2),
+  estimator = "ipw",
+  n_boot = 200
+)
+print(tidy(moderate_ipw), width = Inf)
+```
+
+The bias is now about a tenth of the truth and about half a bootstrap standard
+deviation. A weighting estimator still pays a finite-sample price for
+confounding this strong, but the price is a fraction of its own spread rather
+than several multiples of it.
+
 Because the working model defines the estimand rather than approximating one,
 two analyses of these data that set different `msm_formula` values are aimed at
 different targets and will report different biases. That is a property of the

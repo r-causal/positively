@@ -135,12 +135,15 @@ sim_eta_categorical <- function(
 # `conditional_sd` exceeds sqrt(2). A wide setting leaves the ratio near one
 # everywhere; a narrow one makes the mechanism near-deterministic and hands a
 # few observations nearly all the weight, which is the continuous reading of a
-# practical positivity violation. The outcome is linear with effect tau, so the
-# counterfactual surface is exactly linear in the exposure and the default
-# working model's truth is tau.
+# practical positivity violation. The default of 2 puts the marginal variance
+# at one and a half times the conditional one, inside the region where the
+# weights have a finite variance and a bootstrap mean settles, so a test that
+# wants the heavy-tailed regime asks for it with a smaller `conditional_sd`.
+# The outcome is linear with effect tau, so the counterfactual surface is
+# exactly linear in the exposure and the default working model's truth is tau.
 sim_eta_continuous <- function(
   n = 600,
-  conditional_sd = 1,
+  conditional_sd = 2,
   tau = 1,
   seed = 1
 ) {
@@ -2572,7 +2575,7 @@ test_that("the stabilized weights match propensity::wt_ate()", {
   # least squares forms are invariant to scaling the weights, so only this
   # comparison needs the later version.
   skip_if_not_installed("propensity", "0.1.0.9000")
-  data <- sim_eta_continuous(n = 200, seed = 1)
+  data <- sim_eta_continuous(n = 200, conditional_sd = 1, seed = 1)
   a <- data$a
   design <- cbind(1, data$x1, data$x2)
   fitted <- stats::glm.fit(design, a, family = stats::gaussian())$fitted.values

@@ -282,8 +282,8 @@
       Observations: 300
       Estimator: ipw
       Bootstrap draws: 30
-      Truth: 0.945
-      ETA.Bias: 0.213 (MC SE 0.034; 1.13 bootstrap SDs)
+      Truth: 0.973
+      ETA.Bias: 0.037 (MC SE 0.014; 0.49 bootstrap SDs)
 
 # the continuous guard messages are stable
 
@@ -321,7 +321,7 @@
     Condition
       Error in `check_eta_bias()`:
       ! `msm_formula` must be defined at every observed exposure.
-      x `~log(a)` has no finite value at 95 observed exposure values.
+      x `~log(a)` has no finite value at 100 observed exposure values.
 
 # the undefined draw warning is stable
 
@@ -449,7 +449,7 @@
     Condition
       Error in `check_eta_bias()`:
       ! `outcome_formula` must be defined at every observed row.
-      x `y ~ log(a) + x1 + x2` has no finite prediction at 95 observed rows.
+      x `y ~ log(a) + x1 + x2` has no finite prediction at 100 observed rows.
 
 # a working-model term constant over the observed exposure is a classed error
 
