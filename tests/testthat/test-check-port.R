@@ -1284,6 +1284,75 @@ test_that("each description selects exactly the rows it reports", {
   }
 })
 
+# Whether any root-to-leaf path of a fitted tree splits on one variable twice.
+tree_repeats_a_split <- function(tree) {
+  nodes <- as.integer(row.names(tree$frame))
+  variables <- as.character(tree$frame$var)
+  leaves <- nodes[variables == "<leaf>"]
+  any(vapply(
+    leaves,
+    function(node) {
+      path <- character(0)
+      while (node > 1) {
+        node <- node %/% 2
+        path <- c(path, variables[match(node, nodes)])
+      }
+      anyDuplicated(path) > 0
+    },
+    logical(1)
+  ))
+}
+
+test_that("factor-split descriptions select exactly the rows they report", {
+  local_quiet()
+  withr::local_seed(7)
+  n <- 1500
+  data <- data.frame(
+    unordered = factor(sample(letters[1:6], n, replace = TRUE)),
+    ordered = factor(
+      sample(c("lo", "mid", "hi", "top"), n, replace = TRUE),
+      levels = c("lo", "mid", "hi", "top"),
+      ordered = TRUE
+    ),
+    character = sample(c("p", "q", "r", "s"), n, replace = TRUE),
+    stringsAsFactors = FALSE
+  )
+  # Graded prevalence across the six unordered levels makes a tree split that
+  # factor more than once on a path, so a description has to intersect the level
+  # sets of successive splits rather than report the last one.
+  by_level <- c(a = 0.02, b = 0.02, c = 0.3, d = 0.3, e = 0.7, f = 0.95)
+  prevalence <- ifelse(
+    data$ordered %in% c("hi", "top") & data$character %in% c("p", "q"),
+    0.97,
+    by_level[as.character(data$unordered)]
+  )
+  data$exposure <- stats::rbinom(n, 1L, prevalence)
+  res <- check_port(
+    data,
+    exposure,
+    c(unordered, ordered, character),
+    exposure_type = "binary"
+  )
+
+  # The run exercises every factor kind and repeated splits on one path.
+  expect_true(any(vapply(res@trees, tree_repeats_a_split, logical(1))))
+  for (covariate in c("unordered", "ordered", "character")) {
+    expect_true(any(grepl(
+      paste0("(^|& )", covariate, "="),
+      res@results$description
+    )))
+  }
+
+  selected <- vapply(
+    res@results$description,
+    count_description_rows,
+    integer(1),
+    data = data,
+    USE.NAMES = FALSE
+  )
+  expect_identical(selected, res@results$n)
+})
+
 # ---- Reported subgroups are distinct ---------------------------------------
 
 test_that("each subgroup is reported once however many trees reach it", {
