@@ -39,31 +39,27 @@ A \code{positivity_check} object. Its \code{\link[=summary]{summary()}} method r
 \link[tibble:tibble]{tibble} with one row per statistic per diagnostic.
 }
 \description{
-\code{positivity_check} is the S7 container returned by \code{\link[=check_positivity]{check_positivity()}}. It
-holds one \link{positivity_diagnostic} child per diagnostic, named for the
-diagnostic that produced it, together with the exposure, covariates, exposure
-type, sample size, and call the run resolved. Printing it gives a report: the
-exposure, its type, the sample size, and the covariates stated once for the
-run, then one section per diagnostic reading what that diagnostic found.
-Diagnostics with a finding to report come first, and the rest follow in the
-order they were requested. \code{\link[=sniff_violations]{sniff_violations()}} is what those findings are.
+\code{positivity_check} stores the results of \code{\link[=check_positivity]{check_positivity()}}, with one
+named \link{positivity_diagnostic} object per diagnostic, together with the
+exposure, covariates, exposure type, sample size, and call. The printed
+report gives the exposure, exposure type, sample size, and covariates,
+followed by one section per diagnostic. Diagnostics with findings appear
+first, and the rest follow in the order they were requested.
 }
 \details{
-\code{\link[=summary]{summary()}} gives the overview of the run: one row per statistic per child,
-with the columns \code{diagnostic}, \code{statistic}, \code{value}, and \code{threshold}. Each
-child contributes the statistics its \code{\link[generics:glance]{generics::glance()}} computed, so the
-overview reads the same way whichever diagnostics were run.
+\code{\link[=summary]{summary()}} returns selected numeric statistics for all diagnostics, one row
+per statistic, with the columns \code{diagnostic}, \code{statistic}, \code{value}, and
+\code{threshold}. Each diagnostic contributes the numeric \code{\link[generics:glance]{generics::glance()}}
+statistics that the default \code{\link[=summary]{summary()}} method of \link{positivity_diagnostic}
+would report, even when the diagnostic overrides its own \code{\link[=summary]{summary()}}. The
+overview therefore has the same form whichever diagnostics were run.
+\code{\link[=sniff_violations]{sniff_violations()}} returns one row per finding, whereas
+\code{\link[=summary]{summary()}} reports statistics whether or not anything was found.
 
-\code{\link[=sniff_violations]{sniff_violations()}} reports what the run found, one row per finding across
-every child, where \code{\link[=summary]{summary()}} reports a statistic per child whether or not
-anything was found.
-
-Extract a child diagnostic with \code{x$port} or \code{x[["port"]]}, and list the
-diagnostics the container holds with \code{names(x)}. Both extractors reject a
-name the container does not hold rather than returning \code{NULL}. A child
-carries its own \code{\link[generics:tidy]{generics::tidy()}} and \code{\link[generics:glance]{generics::glance()}} methods, which
-are where a diagnostic's full results and its wide, typed statistics are
-read.
+Use \code{names(x)} to list the diagnostics and \code{x$port} or \code{x[["port"]]} to
+extract one. Both extractors require an exact name and return an error for
+an unknown name. Apply \code{\link[generics:tidy]{generics::tidy()}} to the extracted object for its
+full results or \code{\link[generics:glance]{generics::glance()}} for a one-row summary.
 
 \code{\link[=autoplot]{autoplot()}} draws each child's default view as one panel, and
 \code{autoplot(x, "port")} draws a single child.

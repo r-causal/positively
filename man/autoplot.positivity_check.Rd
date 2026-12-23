@@ -8,24 +8,24 @@
 \item{object}{A \link{positivity_check} from \code{\link[=check_positivity]{check_positivity()}}.}
 
 \item{diagnostic}{Optionally, the name of one diagnostic to draw. Defaults to
-\code{NULL}, which panels every child.}
+\code{NULL}, which combines every diagnostic's plot.}
 
-\item{...}{Passed to a child's own \code{\link[=autoplot]{autoplot()}} method. The panel
-passes them to every child, so an argument only one diagnostic accepts
-belongs with a named \code{diagnostic} rather than with the panel.}
+\item{...}{Passed to each selected diagnostic's own \code{\link[=autoplot]{autoplot()}} method.
+Without \code{diagnostic}, they are passed to every plot, so specify a single
+diagnostic when using an option unique to that method.}
 }
 \value{
 A \link[ggplot2:ggplot]{ggplot2::ggplot} object.
 }
 \description{
-Draws each child's default view. With no \code{diagnostic}, the views are composed
-into one panel; naming a diagnostic draws that child alone.
+By default, \code{autoplot()} combines the default plots for all diagnostics in a
+\link{positivity_check} object. Specify a diagnostic, for example
+\code{autoplot(check, "port")}, to draw that one alone.
 }
 \details{
-The panel needs the \pkg{patchwork} package, which composes the children into
-a single object that is still a \link[ggplot2:ggplot]{ggplot2::ggplot} and so can be built on
-further. Without it, naming a diagnostic still works, because that path draws
-one child's plot and composes nothing.
+Combining the plots requires the \pkg{patchwork} package. The combined
+result is still a \link[ggplot2:ggplot]{ggplot2::ggplot} and can be built on further. To draw one
+diagnostic without \pkg{patchwork}, specify its name.
 
 A diagnostic is named the way \code{\link[=names]{names()}} lists it and \code{$} extracts it, which is
 also the name the printed report heads its sections with, so a reader can go

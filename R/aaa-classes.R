@@ -19,36 +19,29 @@
 #' statistics of its own has nothing else to report. Each diagnostic overrides
 #' it to state its own statistics beside `n`, typed as they are computed.
 #'
-#' [summary()] reports those statistics in long form, with the columns
-#' `statistic`, `value`, and `threshold`. Not every [generics::glance()] column
-#' earns a row. `value` is numeric throughout, so the character and logical
-#' statistics stay behind in the wide output, as do the sample size, the
-#' resolved method parameters, the settings that describe what was asked rather
-#' than what was found (the number of interventions `n_values`, the number of
-#' candidate points `n_candidates`, and the leverage model's parameter count
-#' `p`), and any column that another statistic reports as its threshold, which
-#' would otherwise be stated twice. A diagnostic may
-#' override [summary()] to aggregate something else entirely:
-#' [check_extrapolation()] summarizes its per-unit results by exposure group
-#' instead.
+#' The default [summary()] method returns one row per selected numeric
+#' statistic, with the columns `statistic`, `value`, and `threshold`. It
+#' excludes character and logical columns, the sample size, method parameters,
+#' and settings that describe the request rather than the result, such as the
+#' number of interventions `n_values`, the number of candidate points
+#' `n_candidates`, and the leverage model's parameter count `p`. A column used
+#' as another statistic's threshold is also excluded to avoid duplication.
+#' Individual diagnostics can override this method. For example,
+#' [check_extrapolation()] summarizes observations by exposure group.
 #'
-#' `threshold` is the one number behind the row, stated in the units of the
-#' quantity it cuts, which are not always the units of `value`. Where the
-#' statistic is itself a reading, the cut applies to that reading, so `phi_hat`
-#' sits beside the null quantile it was compared against. Where the statistic
-#' counts how many rows crossed a cut, the cut applies to the per-row quantity
-#' rather than to the count, so a count of low-support subgroups sits beside a
-#' subgroup prevalence and a count of high-leverage candidates beside a hat
-#' value.
+#' `threshold` gives the numeric cutoff associated with a statistic, in the
+#' units of the quantity the cutoff applies to, which are not always the units
+#' of `value`. For `phi_hat`, it is the null quantile used for comparison. For a
+#' count, it applies to the individual values being counted: the threshold for
+#' a count of low-support subgroups is a prevalence, and the threshold for a
+#' count of high-leverage candidates is a hat value.
 #'
-#' `threshold` is `NA` wherever there is no one number to state. That covers a
-#' statistic that is a raw magnitude, a statistic governed by several
-#' parameters with no single cut, a run that resolved a different cut at each
-#' wave rather than one throughout, and a statistic whose cut is real but is
-#' not one of the pairings the package tracks. An `NA` therefore reports that
-#' the summary has no cut to show, not that the diagnostic compared nothing
-#' against anything. The pairings are fixed inside positively; a diagnostic
-#' defined outside the package reports `NA` throughout.
+#' A threshold is `NA` when the statistic has no cutoff or no single cutoff,
+#' when the cutoff varies across time points, or when the package does not
+#' record the association. An `NA` threshold therefore does not mean that the
+#' diagnostic made no comparison. The associations are fixed inside positively,
+#' so diagnostics defined outside the package receive `NA` thresholds by
+#' default.
 #'
 #' @usage NULL
 #' @param results A [tibble][tibble::tibble] of tidy diagnostic output.
@@ -103,31 +96,27 @@ positivity_diagnostic <- new_class(
 
 #' A container for a set of positivity diagnostics
 #'
-#' `positivity_check` is the S7 container returned by [check_positivity()]. It
-#' holds one [positivity_diagnostic] child per diagnostic, named for the
-#' diagnostic that produced it, together with the exposure, covariates, exposure
-#' type, sample size, and call the run resolved. Printing it gives a report: the
-#' exposure, its type, the sample size, and the covariates stated once for the
-#' run, then one section per diagnostic reading what that diagnostic found.
-#' Diagnostics with a finding to report come first, and the rest follow in the
-#' order they were requested. [sniff_violations()] is what those findings are.
+#' `positivity_check` stores the results of [check_positivity()], with one
+#' named [positivity_diagnostic] object per diagnostic, together with the
+#' exposure, covariates, exposure type, sample size, and call. The printed
+#' report gives the exposure, exposure type, sample size, and covariates,
+#' followed by one section per diagnostic. Diagnostics with findings appear
+#' first, and the rest follow in the order they were requested.
 #'
 #' @details
-#' [summary()] gives the overview of the run: one row per statistic per child,
-#' with the columns `diagnostic`, `statistic`, `value`, and `threshold`. Each
-#' child contributes the statistics its [generics::glance()] computed, so the
-#' overview reads the same way whichever diagnostics were run.
+#' [summary()] returns selected numeric statistics for all diagnostics, one row
+#' per statistic, with the columns `diagnostic`, `statistic`, `value`, and
+#' `threshold`. Each diagnostic contributes the numeric [generics::glance()]
+#' statistics that the default [summary()] method of [positivity_diagnostic]
+#' would report, even when the diagnostic overrides its own [summary()]. The
+#' overview therefore has the same form whichever diagnostics were run.
+#' [sniff_violations()] returns one row per finding, whereas
+#' [summary()] reports statistics whether or not anything was found.
 #'
-#' [sniff_violations()] reports what the run found, one row per finding across
-#' every child, where [summary()] reports a statistic per child whether or not
-#' anything was found.
-#'
-#' Extract a child diagnostic with `x$port` or `x[["port"]]`, and list the
-#' diagnostics the container holds with `names(x)`. Both extractors reject a
-#' name the container does not hold rather than returning `NULL`. A child
-#' carries its own [generics::tidy()] and [generics::glance()] methods, which
-#' are where a diagnostic's full results and its wide, typed statistics are
-#' read.
+#' Use `names(x)` to list the diagnostics and `x$port` or `x[["port"]]` to
+#' extract one. Both extractors require an exact name and return an error for
+#' an unknown name. Apply [generics::tidy()] to the extracted object for its
+#' full results or [generics::glance()] for a one-row summary.
 #'
 #' [autoplot()] draws each child's default view as one panel, and
 #' `autoplot(x, "port")` draws a single child.
@@ -250,21 +239,21 @@ non_statistic_columns <- function() {
   )
 }
 
-#' The cut behind each of a diagnostic's statistics
+#' Numeric thresholds associated with diagnostic statistics
 #'
-#' Names the one number behind a statistic, for the statistics that have one,
-#' stated in the units of the quantity it cuts. For a reported reading that
-#' quantity is the reading itself, as `phi_hat` is compared against the null
-#' quantile. For a count it is the per-row quantity being counted, as
-#' `n_low_support` counts the subgroups whose prevalence fell to `beta` or
-#' below, or rose to `1 - beta` or above, so a threshold need not share the
-#' units of the value beside it.
+#' Names the numeric cutoff associated with a statistic, for the statistics
+#' that have one, stated in the units of the quantity the cutoff applies to.
+#' For a statistic compared directly, that quantity is the statistic itself, as
+#' `phi_hat` is compared against the null quantile. For a count it is the
+#' per-row quantity being counted, as `n_low_support` counts the subgroups
+#' whose prevalence fell to `beta` or below, or rose to `1 - beta` or above, so
+#' a threshold need not share the units of the value beside it.
 #'
 #' A statistic absent from the returned vector reports `NA`, and absence is not
-#' a claim that no cut exists. It covers a raw magnitude with nothing behind it,
-#' a statistic governed by several parameters with no single cut, and a
+#' a claim that no cutoff exists. It covers a raw magnitude with no cutoff, a
+#' statistic governed by several parameters with no single cutoff, and a
 #' statistic whose comparison is not numeric at all: `prop_in_hull` reports a
-#' containment test, which no number stands behind. A
+#' containment test, which has no numeric cutoff. A
 #' named entry can also resolve to `NA` on its own: `common_beta()` returns `NA`
 #' when a sequential run settled on a different prevalence threshold at each
 #' wave, so there is no one number to state.
@@ -326,7 +315,7 @@ cat_cli <- function(expr) {
   cat(cli::cli_fmt(expr), sep = "\n")
 }
 
-#' A diagnostic's name in prose
+#' Return a diagnostic's display name
 #'
 #' Names a diagnostic wherever one is named for a reader, in place of its S7
 #' class name. The result classes are internal, so a reader shown `port_result`
@@ -334,7 +323,7 @@ cat_cli <- function(expr) {
 #'
 #' The default returns the class name, which is the only name a diagnostic
 #' subclassed outside positively supplies. That name belongs to its author
-#' rather than to this package, so surfacing it is no longer a leak.
+#' rather than to this package, so it is appropriate to show it.
 #'
 #' @param x A [positivity_diagnostic].
 #'
@@ -389,7 +378,7 @@ reports_finding <- function(x) {
   nrow(sniff_violations(x)) > 0
 }
 
-#' The order the report prints its sections in
+#' Order diagnostic sections in the printed report
 #'
 #' Diagnostics with a finding to report come first and the rest follow in the
 #' order they were requested. Having one is the whole of what this records: how
@@ -523,10 +512,10 @@ method(names, positivity_check) <- function(x) {
   names(x@checks) %||% character(0)
 }
 
-#' Extract a child diagnostic by name
+#' Extract a diagnostic by exact name
 #'
-#' Shared by `[[` and `$` so that both spell the same refusal for a name the
-#' container does not hold. Neither extractor partially matches, which keeps the
+#' Both `[[` and `$` require an exact match and return the same error for an
+#' unknown diagnostic name. Neither extractor partially matches, which keeps the
 #' two in agreement on a typo.
 #'
 #' @param x A [positivity_check] object.

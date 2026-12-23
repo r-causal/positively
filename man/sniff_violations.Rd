@@ -18,51 +18,41 @@ and \code{"unit"}. Defaults to the first two.}
 \value{
 A \link[tibble:tibble]{tibble} with one row per finding and the columns
 \code{diagnostic}, \code{scope}, \code{label}, \code{n}, \code{statistic}, \code{value}, and \code{threshold}.
-\code{value} and \code{threshold} are numeric, and \code{n} is an integer count that is
-\code{NA} where a row is not about a set of rows.
+\code{value} and \code{threshold} are numeric. \code{n} gives the number of result rows
+represented by the finding, or \code{NA} when no such count applies.
 }
 \description{
-\code{sniff_violations()} answers what a run turned up, one row per finding,
-across every diagnostic it holds. It is the row-level companion to
-\code{\link[=summary]{summary()}}, which reports a statistic per diagnostic whether or not anything
-was found.
+\code{sniff_violations()} returns one row per reported finding across the
+selected diagnostics. Use \code{\link[=summary]{summary()}} to inspect the diagnostic statistics,
+including those that did not produce a finding.
 }
 \details{
-A diagnostic reports a finding by declaring one. Each participating class
-states which of its statistics it reports and under which label; a class that
-declares nothing reports nothing, and no column is read as a flag on its
-behalf. A diagnostic defined outside positively therefore reports no rows
-until it defines a method, whatever its results hold.
+Each diagnostic defines its own reporting criteria. Some findings concern
+individual observations or subgroups, while others concern an overall
+statistic. An empty table means that no finding met the reporting criteria
+for the requested scopes. It does not establish that positivity holds.
+Diagnostics defined outside positively must supply a reporting method to
+contribute rows; no results column is treated as a flag on their behalf.
 
-\code{scope} names the kind of thing a row is about, and rows of different kinds
-are not comparable:
+\code{scope} identifies the unit of reporting, and rows of different scopes are
+not comparable:
 \itemize{
-\item \code{"subgroup"}, a covariate region, which is something a reader can act on.
-\item \code{"overall"}, a reading taken across the whole run.
-\item \code{"unit"}, a single row of a distribution whose aggregate is the reading.
+\item \code{"subgroup"} identifies a covariate-defined subgroup.
+\item \code{"overall"} reports a diagnostic-level finding.
+\item \code{"unit"} identifies an individual observation.
 }
 
-Unit rows are reachable but are never the default, because a diagnostic that
-reports per unit produces far more rows than one that reports per subgroup,
-and stacking the two buries the smaller set.
+The default includes subgroup and overall findings. Request
+\code{scope = "unit"} to inspect observation-level findings, which can be far more
+numerous.
 
-A reading contributes a row only when it fires, meaning at least one unit
-falls on the wrong side of it. A run in which every unit is supported reports
-nothing rather than reporting how well supported it was.
-
-\code{threshold} carries the one number behind a row, stated in the units of the
-quantity it cuts, which are not always the units of \code{value}. Where the
-statistic is itself a reading, the cut applies to that reading: \code{phi_hat}
-sits beside the null quantile it was compared against, and a subgroup's
-prevalence beside the prevalence it was cut at, \code{beta} for a subgroup flagged
-on the lower tail and \code{1 - beta} for one flagged on the upper tail. Where the
-statistic aggregates a per-row quantity, the cut applies to that quantity
-rather than to the aggregate, so \code{prop_supported} sits beside a Gower
-distance, which is what each unit was measured against, rather than beside a
-proportion. The number is the run's own resolved value rather than a package
-default, so a reader can see where a cut came from. It is \code{NA} only where no
-number stands behind the reading at all, as for the convex hull test, which
-reports containment rather than a comparison.
+\code{threshold} gives the cutoff used for the finding. For a PoRT subgroup, it is
+\code{beta} for low prevalence or \code{1 - beta} for high prevalence. For \code{phi_hat},
+it is the estimated null quantile. For \code{prop_supported}, it is the Gower
+distance cutoff applied to individual observations. The cutoff can therefore
+have different units from \code{value}. Each threshold is the value resolved for
+the run rather than a package default. A convex-hull membership test has no
+numeric cutoff and reports \code{NA}.
 }
 \examples{
 set.seed(1)

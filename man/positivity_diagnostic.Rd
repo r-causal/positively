@@ -37,36 +37,29 @@ single column \code{n}, the sample size, because a subclass that adds no
 statistics of its own has nothing else to report. Each diagnostic overrides
 it to state its own statistics beside \code{n}, typed as they are computed.
 
-\code{\link[=summary]{summary()}} reports those statistics in long form, with the columns
-\code{statistic}, \code{value}, and \code{threshold}. Not every \code{\link[generics:glance]{generics::glance()}} column
-earns a row. \code{value} is numeric throughout, so the character and logical
-statistics stay behind in the wide output, as do the sample size, the
-resolved method parameters, the settings that describe what was asked rather
-than what was found (the number of interventions \code{n_values}, the number of
-candidate points \code{n_candidates}, and the leverage model's parameter count
-\code{p}), and any column that another statistic reports as its threshold, which
-would otherwise be stated twice. A diagnostic may
-override \code{\link[=summary]{summary()}} to aggregate something else entirely:
-\code{\link[=check_extrapolation]{check_extrapolation()}} summarizes its per-unit results by exposure group
-instead.
+The default \code{\link[=summary]{summary()}} method returns one row per selected numeric
+statistic, with the columns \code{statistic}, \code{value}, and \code{threshold}. It
+excludes character and logical columns, the sample size, method parameters,
+and settings that describe the request rather than the result, such as the
+number of interventions \code{n_values}, the number of candidate points
+\code{n_candidates}, and the leverage model's parameter count \code{p}. A column used
+as another statistic's threshold is also excluded to avoid duplication.
+Individual diagnostics can override this method. For example,
+\code{\link[=check_extrapolation]{check_extrapolation()}} summarizes observations by exposure group.
 
-\code{threshold} is the one number behind the row, stated in the units of the
-quantity it cuts, which are not always the units of \code{value}. Where the
-statistic is itself a reading, the cut applies to that reading, so \code{phi_hat}
-sits beside the null quantile it was compared against. Where the statistic
-counts how many rows crossed a cut, the cut applies to the per-row quantity
-rather than to the count, so a count of low-support subgroups sits beside a
-subgroup prevalence and a count of high-leverage candidates beside a hat
-value.
+\code{threshold} gives the numeric cutoff associated with a statistic, in the
+units of the quantity the cutoff applies to, which are not always the units
+of \code{value}. For \code{phi_hat}, it is the null quantile used for comparison. For a
+count, it applies to the individual values being counted: the threshold for
+a count of low-support subgroups is a prevalence, and the threshold for a
+count of high-leverage candidates is a hat value.
 
-\code{threshold} is \code{NA} wherever there is no one number to state. That covers a
-statistic that is a raw magnitude, a statistic governed by several
-parameters with no single cut, a run that resolved a different cut at each
-wave rather than one throughout, and a statistic whose cut is real but is
-not one of the pairings the package tracks. An \code{NA} therefore reports that
-the summary has no cut to show, not that the diagnostic compared nothing
-against anything. The pairings are fixed inside positively; a diagnostic
-defined outside the package reports \code{NA} throughout.
+A threshold is \code{NA} when the statistic has no cutoff or no single cutoff,
+when the cutoff varies across time points, or when the package does not
+record the association. An \code{NA} threshold therefore does not mean that the
+diagnostic made no comparison. The associations are fixed inside positively,
+so diagnostics defined outside the package receive \code{NA} thresholds by
+default.
 }
 \examples{
 # Every diagnostic result inherits from `positivity_diagnostic`.

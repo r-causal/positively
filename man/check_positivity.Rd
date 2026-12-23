@@ -18,9 +18,9 @@ check_positivity(
 
 \item{.exposure}{The exposure column, selected with data-masking.}
 
-\item{.covariates}{The covariate columns, selected with tidyselect. Required,
-with no default, so that outcome columns are not swept in by accident. The
-exposure column must not be selected.}
+\item{.covariates}{The covariate columns, selected with tidyselect. Specify
+these explicitly and exclude the exposure and outcome columns. The argument
+has no default, and selecting the exposure column is an error.}
 
 \item{diagnostics}{The diagnostics to run. \code{NULL} (the default) selects the
 applicable set for the exposure type; otherwise a subset of \code{"edp"},
@@ -44,37 +44,30 @@ per diagnostic, named for the diagnostic that produced it, alongside the
 exposure, covariates, exposure type, and sample size the call resolved.
 }
 \description{
-\code{check_positivity()} resolves the exposure type, detecting it from the data
-unless you declare one, runs the diagnostics that apply to that type with
-their defaults, and returns a \link{positivity_check} container. Printing it gives
-a report: the exposure, its type, the sample size, and the covariates stated
-once for the run, then one section per diagnostic reading what that
-diagnostic found.
+\code{check_positivity()} runs a set of diagnostics appropriate for the exposure
+type and returns a \link{positivity_check} object. Print the result for a report
+organized by diagnostic.
 }
 \details{
-\code{check_positivity()} resolves the exposure type a single time and hands the
-resolved type to every diagnostic it composes, so none of them derives a type
-of its own and the type is announced once, through an informational message
-suppressed by \code{options(positively.quiet = TRUE)}. Every other informational
-message a diagnostic emits still reaches you.
+\code{check_positivity()} determines the exposure type once and passes it to each
+diagnostic, so the type is announced once rather than by each diagnostic.
+Set \code{options(positively.quiet = TRUE)} to suppress informational messages
+from positively.
 
-Detection is a default, never an override. Under \code{exposure_type = "auto"} the
-type is inferred from the data; supply a type instead and it is authoritative,
-with detection not consulted at all. Either way the resolved type is checked
-against the exposure column before any diagnostic runs: a continuous type
-needs a numeric column, a binary type needs exactly two distinct values, and a
-categorical type asks nothing of the column. A declared type therefore aborts
-only when its math cannot run on the column as given, never because the
-unique-value heuristic read the column differently than you did. A dose
-recorded at eight distinct milligram levels is detected as categorical, and
-\code{exposure_type = "continuous"} runs the continuous-exposure diagnostics on it
-regardless.
+By default, \code{exposure_type = "auto"} infers the exposure type from the data.
+An explicit setting overrides detection. Either way, the exposure column is
+checked before any diagnostic runs: a continuous exposure must be numeric,
+and a binary exposure must have exactly two distinct values. Individual
+diagnostics can impose additional requirements. For example, a numeric dose
+recorded at eight levels in a sample of 150 may be classified as
+categorical. Specify \code{exposure_type = "continuous"} if a continuous analysis
+is appropriate.
 
-The diagnostics that run must also apply to the resolved type. Under \code{"auto"}
-that type is a guess, so an inapplicable-diagnostic error names the
-\code{exposure_type} to declare in order to run the rejected diagnostics, offering
-only a type the exposure column can carry. Under a declared type the type is
-your premise, and the advice is to adjust \code{diagnostics} instead.
+The diagnostics that run must also apply to the resolved type. Under
+\code{"auto"}, an error for an inapplicable diagnostic suggests an
+\code{exposure_type} that would run it, offering only a type that the exposure
+column meets the requirements for. Under an explicit type, the error
+suggests adjusting \code{diagnostics} instead.
 
 The default diagnostic set depends on the exposure type:
 \itemize{
@@ -84,18 +77,18 @@ The default diagnostic set depends on the exposure type:
 categorized), \code{\link[=check_hat_values]{check_hat_values()}}, \code{\link[=check_hdr]{check_hdr()}}
 }
 
-Pass \code{diagnostics} to run an explicit subset instead; the requested order is
-honored. Every name must be a diagnostic that \code{check_positivity()} composes
-and that applies to the resolved exposure type, otherwise the call aborts with
-the valid options listed.
+Use \code{diagnostics} to select applicable methods in the order you want them
+run. Every name must be one of the diagnostics listed above and must apply to
+the resolved exposure type; otherwise the call aborts with the valid options
+listed.
 
-\code{\link[=check_eta_bias]{check_eta_bias()}} and \code{\link[=check_density_ratios]{check_density_ratios()}} are never composed here.
-The first needs an outcome and the second needs user-supplied density ratios,
-so both are called directly rather than through \code{check_positivity()}.
+Call \code{\link[=check_eta_bias]{check_eta_bias()}} and \code{\link[=check_density_ratios]{check_density_ratios()}} separately because they
+require an outcome or supplied ratios. For longitudinal analyses, use
+\code{\link[=check_port_seq]{check_port_seq()}} or \code{\link[=check_hdr_seq]{check_hdr_seq()}}.
 
-Per-method options are threaded through \code{args}, a named list of option lists,
-for example \code{args = list(port = list(alpha = 0.1))}. Every name in \code{args} must
-be a diagnostic that is actually being run.
+Supply method-specific options through \code{args}, a named list of option lists,
+for example \code{args = list(port = list(alpha = 0.1))}. Every name in \code{args}
+must be a diagnostic that is actually being run.
 }
 \examples{
 set.seed(1)
