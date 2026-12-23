@@ -29,6 +29,9 @@ announce_doppelganger <- function(...) {
 
 expect_doppelganger <- function(title, fig, ...) {
   announce_doppelganger(title)
+  # vdiffr renders the figure to SVG before its own snapshot skips on CRAN, so
+  # skipping here first spares building and rendering a figure nobody compares.
+  testthat::skip_on_cran()
   testthat::skip_if_not_installed("vdiffr")
   vdiffr::expect_doppelganger(title, fig, ...)
 }

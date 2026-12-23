@@ -26,5 +26,8 @@ expect_snapshot_abort <- function(expr, class = "positively_error") {
   env <- rlang::quo_get_env(quo)
 
   eval(rlang::expr(testthat::expect_error(!!code, class = !!class)), env)
+  # The snapshot skips on CRAN only after evaluating the expression a second
+  # time, so skipping first keeps the class assertion and spares that run.
+  testthat::skip_on_cran()
   eval(rlang::expr(testthat::expect_snapshot(!!code, error = TRUE)), env)
 }
