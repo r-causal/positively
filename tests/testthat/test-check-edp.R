@@ -606,9 +606,12 @@ test_that("edp matches the hand-computed single-dimension sum", {
 
 test_that("edp matches the hand-computed two-dimension product", {
   # covariate x1 with h = 1, exposure with h = 0.5. obs (x1, a) =
-  # (0, 0), (0, 1), (1, 0); a* = 0.5. The two x1 = 0 rows give edp = 1.25, the
-  # x1 = 1 row gives 1.0.
-  data <- tibble::tibble(exposure = c(0, 1, 0), x1 = c(0, 0, 1))
+  # (0, 0), (0, 1), (1, 0), (10, 0); a* = 0.5, so the exposure factor is 0.5
+  # for every observation. x1 takes three distinct values, so it is a
+  # continuous dimension. The two x1 = 0 rows give 0.5 * (1 + 1 + 0.5) = 1.25,
+  # the x1 = 1 row 0.5 * (0.5 + 0.5 + 1) = 1.0, and the far x1 = 10 row 0.5,
+  # each up to terms below 1e-24.
+  data <- tibble::tibble(exposure = c(0, 1, 0, 0), x1 = c(0, 0, 1, 10))
   res <- check_edp(
     data,
     exposure,
@@ -623,6 +626,85 @@ test_that("edp matches the hand-computed two-dimension product", {
   expect_equal(edp[1], 1.25, tolerance = 1e-8)
   expect_equal(edp[2], 1.25, tolerance = 1e-8)
   expect_equal(edp[3], 1.0, tolerance = 1e-8)
+  expect_equal(edp[4], 0.5, tolerance = 1e-8)
+})
+
+test_that("0/1 numeric, logical, and factor codings of a binary covariate agree", {
+  # Ring and Schomaker use the match kernel for binary variables, so a numeric
+  # covariate with two distinct values is a categorical dimension whatever its
+  # coding.
+  data <- sim_edp_divided(150, seed = 2)
+  data$x1 <- stats::rnorm(150)
+  data$l_integer <- as.integer(data$l)
+  data$l_logical <- data$l == 1
+  data$l_factor <- factor(data$l)
+  data$l_coded <- 2 * data$l + 3
+
+  fit <- function(column, variant = "data") {
+    check_edp(
+      data,
+      exposure,
+      tidyselect::all_of(c("x1", column)),
+      variant = variant,
+      values = c(0.2, 0.8),
+      exposure_type = "continuous"
+    )@results
+  }
+  reference <- fit("l_factor")
+  for (column in c("l", "l_integer", "l_logical", "l_coded")) {
+    expect_equal(fit(column)$edp, reference$edp)
+  }
+  estimator <- fit("l", variant = "estimator")
+  estimator_reference <- fit("l_factor", variant = "estimator")
+  expect_equal(estimator$edp_outcome, estimator_reference$edp_outcome)
+  expect_equal(estimator$edp_treatment, estimator_reference$edp_treatment)
+})
+
+test_that("a binary numeric covariate takes no half-distance", {
+  data <- sim_edp_divided(120, seed = 1)
+  data$x1 <- stats::rnorm(120)
+  res <- check_edp(
+    data,
+    exposure,
+    c(x1, l),
+    values = 0.2,
+    exposure_type = "continuous"
+  )
+
+  expect_equal(res@bandwidths$covariates, c(x1 = stats::sd(data$x1)))
+  expect_warning(
+    check_edp(
+      data,
+      exposure,
+      l,
+      bw_covariates = 1,
+      values = 0.2,
+      exposure_type = "continuous"
+    ),
+    class = "positively_unused_arg_warning"
+  )
+})
+
+test_that("check_edp() rejects a covariate type the kernels cannot read", {
+  data <- sim_edp_gaussian(40)
+  data$visit <- as.Date("2020-01-01") + seq_len(40)
+
+  expect_error(
+    check_edp(data, exposure, c(x1, visit), exposure_type = "continuous"),
+    class = "positively_type_error"
+  )
+  expect_error(
+    check_edp(
+      data,
+      exposure,
+      x1,
+      .outcome_covariates = c(x1, visit),
+      variant = "estimator",
+      values = 0,
+      exposure_type = "continuous"
+    ),
+    class = "positively_type_error"
+  )
 })
 
 test_that("edp is bounded in [0, n] for arbitrary input", {
@@ -989,11 +1071,11 @@ test_that("a shift intervention matches the hand-computed EDP", {
 
 test_that("a shift intervention matches the hand-computed two-dimension product", {
   # covariate x1 with h = 1, exposure with h = 0.5, obs (x1, a) =
-  # (0, 0), (0, 1), (1, 0), shifted by d(a) = a + 0.5. Rows 1 and 3 are targeted
-  # at 0.5, the static value of the two-dimension test above, and reproduce its
-  # 1.25 and 1.0. Row 2 is targeted at 1.5, giving
+  # (0, 0), (0, 1), (1, 0), (10, 0), shifted by d(a) = a + 0.5. Rows 1, 3, and
+  # 4 are targeted at 0.5, the static value of the two-dimension test above,
+  # and reproduce its 1.25, 1.0, and 0.5. Row 2 is targeted at 1.5, giving
   # 0.5 ^ 9 + 0.5 + 0.5 * 0.5 ^ 9 = 0.5029296875.
-  data <- tibble::tibble(exposure = c(0, 1, 0), x1 = c(0, 0, 1))
+  data <- tibble::tibble(exposure = c(0, 1, 0, 0), x1 = c(0, 0, 1, 10))
   res <- check_edp(
     data,
     exposure,
@@ -1005,10 +1087,10 @@ test_that("a shift intervention matches the hand-computed two-dimension product"
   )
 
   ordered <- res@results[order(res@results$.id), , drop = FALSE]
-  expect_equal(ordered$value, c(0.5, 1.5, 0.5), tolerance = 1e-8)
+  expect_equal(ordered$value, c(0.5, 1.5, 0.5, 0.5), tolerance = 1e-8)
   expect_equal(
     ordered$edp,
-    c(1.25, 0.5029296875, 1),
+    c(1.25, 0.5029296875, 1, 0.5),
     tolerance = 1e-8
   )
 })
