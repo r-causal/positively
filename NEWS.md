@@ -6,10 +6,14 @@ positively provides diagnostics for positivity violations and extrapolation in
 causal inference, covering binary, categorical, and continuous exposures as
 well as time-varying treatments.
 
-* `check_positivity()` detects the exposure type, runs every applicable
-  diagnostic, and returns a `positivity_check()` container.
-  `sniff_violations()` collects the findings from a set of diagnostics into one
-  table.
+* `check_positivity()` detects the exposure type, or uses the one declared in
+  `exposure_type`, and runs the diagnostics appropriate to that type:
+  `check_edp()` and `check_port()` for every type, `check_extrapolation()` for
+  binary exposures, and `check_hat_values()` and `check_hdr()` for continuous
+  exposures, and returns a `positivity_check()` container. `check_eta_bias()`
+  and `check_density_ratios()` need an outcome or supplied ratios, so they are
+  called separately. `sniff_violations()` collects the findings from a set of
+  diagnostics into one table.
 
 * Point-treatment diagnostics:
 
@@ -24,8 +28,9 @@ well as time-varying treatments.
     constructs others.
   * `check_extrapolation()` diagnoses extrapolation for binary exposures with
     Gower distances and convex hull membership (King and Zeng, 2006).
-  * `check_eta_bias()` estimates the bias attributable to positivity
-    violations with the parametric bootstrap (Petersen et al., 2012).
+  * `check_eta_bias()` estimates the bias of a chosen estimator under the
+    fitted treatment and outcome models with the parametric bootstrap
+    (Petersen et al., 2012).
   * `check_density_ratios()` summarizes density ratios supplied as a numeric
     vector, a matrix with one column per time point, a fitted lmtp model, or
     a weight vector from the propensity package.

@@ -14,3 +14,12 @@ status here.
 ## Test environments
 
 TODO: list the win-builder and R-hub results here once they have been run.
+
+## Before submission
+
+TODO: bump the version in DESCRIPTION from 0.0.0.9000 to 0.1.0, to match the
+heading in NEWS.md.
+
+TODO: remove the `Remotes` field from DESCRIPTION once causalgenerics is on
+CRAN. R CMD check reports it as an unknown field in the incoming feasibility
+note until then.
