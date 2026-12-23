@@ -4760,6 +4760,188 @@ test_that("a sweep headline counts its levels with no estimate once", {
   expect_match(headline, "no estimate at 2 of them", fixed = TRUE)
 })
 
+# A binary exposure and a three-level one, each held as character, beside a
+# character covariate, so that a formula is checked on the coding the fits read.
+sim_eta_character_columns <- function(n = 300, seed = 1) {
+  withr::local_seed(seed)
+  x1 <- stats::rnorm(n)
+  x2 <- stats::rnorm(n)
+  a <- stats::rbinom(n, 1L, 0.2 + 0.6 * stats::plogis(0.5 * x1 - 0.5 * x2))
+  odds <- exp(cbind(0, x1, x2))
+  cumulative <- t(apply(odds / rowSums(odds), 1, cumsum))
+  drawn <- rowSums(matrix(stats::runif(n), n, 3) > cumulative)
+  data.frame(
+    a = c("ctl", "trt")[a + 1L],
+    a3 = c("p", "q", "r")[drawn + 1L],
+    y = 0.5 * a + x1 + x2 + stats::rnorm(n),
+    x1 = x1,
+    x2 = x2,
+    fc = sample(c("u", "v", "w"), n, replace = TRUE),
+    stringsAsFactors = FALSE
+  )
+}
+
+test_that("a formula reads a character exposure or covariate as a factor", {
+  local_quiet()
+  data <- sim_eta_character_columns()
+  factored <- data
+  factored[c("a", "a3", "fc")] <- lapply(factored[c("a", "a3", "fc")], factor)
+  binary <- function(data, ...) {
+    withr::with_seed(
+      1,
+      check_eta_bias(data, a, y, c(x1, x2, fc), n_boot = 3, ...)
+    )
+  }
+  three <- function(data, ...) {
+    withr::with_seed(
+      1,
+      check_eta_bias(data, a3, y, c(x1, x2, fc), n_boot = 3, ...)
+    )
+  }
+  expect_same_run <- function(run, ...) {
+    expect_identical(run(data, ...)@results, run(factored, ...)@results)
+  }
+  expect_same_run(
+    binary,
+    estimator = "gcomp",
+    outcome_formula = y ~ relevel(a, "trt") + x1
+  )
+  expect_same_run(
+    binary,
+    estimator = "gcomp",
+    outcome_formula = y ~ a + relevel(fc, "v") + x1
+  )
+  expect_same_run(
+    binary,
+    estimator = "gcomp",
+    outcome_formula = y ~ a + droplevels(fc) + x1
+  )
+  expect_same_run(
+    binary,
+    estimator = "ipw",
+    exposure_formula = a ~ relevel(fc, "v") + x1
+  )
+  skip_if_not_installed("nnet")
+  expect_same_run(
+    three,
+    estimator = "gcomp",
+    outcome_formula = y ~ relevel(a3, "q") + x1 + x2
+  )
+  expect_same_run(
+    three,
+    estimator = "ipw",
+    exposure_formula = a3 ~ x1 + relevel(fc, "v")
+  )
+})
+
+test_that("a centred or scaled term follows the rows on any scale", {
+  local_quiet()
+  data <- sim_eta_good(n = 200)
+  data$big <- 1e6 + data$x1
+  formulas <- list(
+    a ~ I(x1 - mean(x1)) + x2,
+    a ~ scale(x1) + x2,
+    a ~ I(big - mean(big)) + x2,
+    a ~ scale(big) + x2
+  )
+  for (formula in formulas) {
+    res <- withr::with_seed(
+      1,
+      check_eta_bias(
+        data,
+        a,
+        y,
+        c(x1, x2, big),
+        estimator = "ipw",
+        exposure_formula = formula,
+        n_boot = 2
+      )
+    )
+    expect_identical(S7::S7_class(res)@name, "eta_bias_result")
+  }
+})
+
+test_that("an order-dependent term or a near-constant outside vector is a classed error", {
+  local_quiet()
+  data <- sim_eta_good(n = 200)
+  expect_error(
+    fit_eta(data, "ipw", exposure_formula = a ~ cumsum(x1) + x2, n_boot = 2),
+    class = "positively_formula_error"
+  )
+  # Values a few units apart on a scale of billions agree to a small relative
+  # tolerance, but they are not values of the rows.
+  stamp <- 1.7e9 + stats::runif(nrow(data)) * 5
+  expect_error(
+    fit_eta(data, "ipw", exposure_formula = a ~ stamp + x2, n_boot = 2),
+    class = "positively_formula_error"
+  )
+  counter <- 1.7e9 + seq_len(nrow(data))
+  expect_error(
+    fit_eta(data, "ipw", exposure_formula = a ~ counter + x2, n_boot = 2),
+    class = "positively_formula_error"
+  )
+})
+
+test_that("a formula that fails on the columns keeps its own error", {
+  local_quiet()
+  data <- sim_eta_good(n = 200)
+  expect_snapshot_abort(
+    fit_eta(
+      data,
+      "ipw",
+      exposure_formula = a ~ poly(x1, 400) + x2,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  continuous <- sim_eta_continuous(n = 200, seed = 1)
+  expect_snapshot_abort(
+    fit_eta(
+      continuous,
+      "gcomp",
+      exposure_type = "continuous",
+      msm_formula = ~ relevel(factor(a > 0), "nope"),
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+})
+
+test_that("a formula that fails only on reordered rows is named as a whole", {
+  local_quiet()
+  data <- sim_eta_good(n = 200)
+  observed_x1 <- data$x1
+  in_order <- function(x) {
+    if (!identical(x, observed_x1)) {
+      stop("the rows are out of order")
+    }
+    x
+  }
+  expect_snapshot_abort(
+    fit_eta(
+      data,
+      "ipw",
+      exposure_formula = a ~ in_order(x1) + x2,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+})
+
+test_that("a sweep headline with no estimate at any level says so once", {
+  local_quiet()
+  data <- sim_eta_violation(n = 400, seed = 1)
+  swept <- fit_eta(data, "ipw", truncation_grid = c(0, 0.05), n_boot = 20)
+  results <- swept@results
+  results$bias <- NaN
+  results$bias_to_sd <- NaN
+  swept@results <- results
+  headline <- rendered_text(diagnostic_headline(swept))
+  expect_match(headline, "every bootstrap draw was dropped", fixed = TRUE)
+  expect_match(headline, "2 truncation levels", fixed = TRUE)
+  expect_length(gregexpr("no estimate", headline, fixed = TRUE)[[1]], 1)
+})
+
 test_that("an outcome formula undefined at observed exposures is a classed error", {
   local_quiet()
   data <- sim_eta_continuous(n = 200, seed = 1)
