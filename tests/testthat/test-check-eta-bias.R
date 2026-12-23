@@ -1745,7 +1745,7 @@ test_that("the bootstrap view marks its truth with a dashed line", {
   expect_identical(unique(built_layer(plot, "xintercept")$linetype), "dashed")
 })
 
-test_that("a one-term sweep keeps its grey band and its dashed zero line", {
+test_that("a one-term sweep keeps its gray band and its dashed zero line", {
   # One term needs no key to tell terms apart, so the band is neutral rather
   # than a fill a legend would have to name, and the line at zero is a reference
   # rather than a reading.
@@ -5229,6 +5229,106 @@ test_that("a summary of a covariate is a classed error where the outcome model i
   }
 })
 
+test_that("a summary of the exposure's count in a working model is a classed error", {
+  # The working model is evaluated at the nodes of the projection rule and at
+  # the drawn exposures, which are not as many values as the observed rows, so
+  # a term that divides by the count of the values it is given describes a
+  # different model at each.
+  local_quiet()
+  continuous <- sim_eta_continuous(n = 200, seed = 1)
+  run <- function(formula) {
+    fit_eta(
+      continuous,
+      "gcomp",
+      exposure_type = "continuous",
+      msm_formula = formula,
+      n_boot = 2
+    )
+  }
+  expect_snapshot_abort(
+    run(~ I(a / length(a))),
+    class = "positively_formula_error"
+  )
+  expect_error(
+    run(~ I(a / sum(is.finite(a)))),
+    "must evaluate each row on the values of that row",
+    class = "positively_formula_error"
+  )
+  # The same scale written as a constant reads each value alone.
+  scaled <- run(~ I(a / 200))
+  plain <- run(~a)
+  expect_equal(
+    unname(scaled@truth),
+    200 * unname(plain@truth),
+    tolerance = 1e-6
+  )
+})
+
+test_that("a formula that cannot be evaluated on part of the rows is a classed error", {
+  local_quiet()
+  continuous <- sim_eta_continuous(n = 200, seed = 1)
+  every_row <- function(x) {
+    if (length(x) != 200L) {
+      stop("needs every one of the 200 rows")
+    }
+    x
+  }
+  expect_snapshot_abort(
+    fit_eta(
+      continuous,
+      "gcomp",
+      exposure_type = "continuous",
+      outcome_formula = y ~ a + every_row(x1) + x2,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  expect_error(
+    fit_eta(
+      continuous,
+      "gcomp",
+      exposure_type = "continuous",
+      outcome_formula = y ~ a + every_row(x1) + x2,
+      n_boot = 2
+    ),
+    "could not be evaluated on either half",
+    class = "positively_formula_error"
+  )
+  expect_error(
+    fit_eta(
+      continuous,
+      "gcomp",
+      exposure_type = "continuous",
+      msm_formula = ~ every_row(a),
+      n_boot = 2
+    ),
+    "could not be evaluated on either half",
+    class = "positively_formula_error"
+  )
+})
+
+test_that("an outcome model without the exposure has no effect on a continuous exposure, as on a discrete one", {
+  local_quiet()
+  binary <- sim_eta_good(n = 300)
+  continuous <- sim_eta_continuous(n = 200, seed = 1)
+  for (formula in list(y ~ 1, y ~ 0)) {
+    discrete <- fit_eta(binary, "gcomp", outcome_formula = formula, n_boot = 5)
+    expect_equal(unname(discrete@truth), 0)
+    for (estimator in c("gcomp", "ipw")) {
+      res <- fit_eta(
+        continuous,
+        estimator,
+        exposure_type = "continuous",
+        outcome_formula = formula,
+        n_boot = 5
+      )
+      expect_identical(names(res@truth), "a")
+      expect_equal(unname(res@truth), 0)
+      expect_true(all(is.finite(res@results$bias)))
+    }
+  }
+})
+
 test_that("an outcome model with no residual degrees of freedom is a classed error", {
   local_quiet()
   withr::local_seed(1)
@@ -5242,6 +5342,44 @@ test_that("an outcome model with no residual degrees of freedom is a classed err
       data,
       "gcomp",
       outcome_formula = y ~ a + cut(x1, breaks) + x2,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  # A saturated fit reproduces every observed outcome, so resampling its
+  # residuals draws outcomes with no noise, and a saturated logistic fit
+  # separates the outcomes at fitted probabilities of zero and one. Neither
+  # leaves a bootstrap outcome to draw.
+  expect_error(
+    fit_eta(
+      data,
+      "gcomp",
+      outcome_formula = y ~ a + cut(x1, breaks) + x2,
+      error_dist = "empirical",
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  binary_outcome <- data
+  binary_outcome$y <- stats::rbinom(n, 1, stats::plogis(data$a + data$x1))
+  expect_error(
+    fit_eta(
+      binary_outcome,
+      "gcomp",
+      outcome_formula = y ~ a + cut(x1, breaks) + x2,
+      n_boot = 2
+    ),
+    class = "positively_formula_error"
+  )
+  continuous <- data
+  continuous$a <- data$x1 + stats::rnorm(n)
+  expect_error(
+    fit_eta(
+      continuous,
+      "gcomp",
+      exposure_type = "continuous",
+      outcome_formula = y ~ a + cut(x1, breaks) + x2,
+      error_dist = "empirical",
       n_boot = 2
     ),
     class = "positively_formula_error"
