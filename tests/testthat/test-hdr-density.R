@@ -259,6 +259,113 @@ test_that("check_hdr() aborts when the numeric-grid cutoff is undefined", {
   )
 })
 
+# ---- Numeric-grid cutoff accuracy ------------------------------------------
+
+# Eleven tight clusters of a covariate-driven dose: the covariate takes the
+# values 0 to 10 and the dose sits on it with a conditional standard deviation
+# of about two steps of the 1,024-point default grid, which spans the observed
+# range padded by its own width on each side.
+sim_hdr_tight_clusters <- function(n_per = 40, seed = 1) {
+  withr::local_seed(seed)
+  l <- rep(0:10, each = n_per)
+  step <- 3 * 10 / 1023
+  tibble::tibble(l = l, exposure = l + stats::rnorm(length(l), sd = 2 * step))
+}
+
+# The coverage a cutoff on a fitted normal density implies, so a numeric cutoff
+# can be judged on the scale of `mass` itself.
+implied_normal_coverage <- function(cutoff, sigma) {
+  z <- sqrt(-2 * log(cutoff * sigma * sqrt(2 * pi)))
+  2 * stats::pnorm(z) - 1
+}
+
+test_that("the numeric-grid cutoff keeps its coverage at two grid steps per sd", {
+  data <- sim_hdr_tight_clusters()
+  est <- make_normal_like(with_threshold = FALSE)
+  state <- est@fit(exposure ~ l, data)
+  step <- 3 * diff(range(data$exposure)) / 1023
+  # The design is the hard case the default grid resolves worst.
+  expect_lt(state$sigma / step, 2.5)
+
+  for (mass in c(0.8, 0.95)) {
+    cutoff <- hdr_thresholds(est, state, data, mass, data$exposure)
+    coverage <- implied_normal_coverage(cutoff, state$sigma)
+    expect_lt(max(abs(coverage - mass)), 0.002)
+  }
+})
+
+test_that("a normal density through the numeric grid reproduces the closed form", {
+  local_quiet()
+  data <- sim_hdr_tight_clusters()
+  model <- stats::lm(exposure ~ l, data = data)
+  centers <- unique(round(stats::fitted(model), 10))
+  z <- stats::qnorm(0.975)
+  # Targets on either side of each cluster's HDR edge, 0.04 to 0.12 standard
+  # deviations away from it, so the non-overlap moves by a whole cluster when a
+  # cutoff is read a little too high or too low.
+  offsets <- z + c(-0.12, -0.04, 0.04, 0.12)
+  targets <- sort(c(
+    outer(centers, stats::sigma(model) * offsets, "+"),
+    outer(centers, -stats::sigma(model) * offsets, "+")
+  ))
+  targets <- targets[
+    targets > min(data$exposure) & targets < max(data$exposure)
+  ]
+
+  closed <- check_hdr(
+    data,
+    exposure,
+    l,
+    values = targets,
+    exposure_type = "continuous"
+  )
+  numeric <- check_hdr(
+    data,
+    exposure,
+    l,
+    values = targets,
+    density_estimator = make_normal_like(with_threshold = FALSE),
+    exposure_type = "continuous"
+  )
+
+  expect_lt(
+    max(abs(numeric@results$nonoverlap - closed@results$nonoverlap)),
+    0.005
+  )
+})
+
+test_that("the numeric grid warns when it cannot resolve the conditional density", {
+  local_quiet()
+  # The fitted means are carried on the state, so the density costs one dnorm()
+  # call per grid value and the finest grid the budget allows stays cheap.
+  est <- new_hdr_density(
+    fit = function(formula, data) {
+      model <- stats::lm(formula, data = data)
+      list(mu = stats::fitted(model), sigma = 0.01)
+    },
+    density = function(state, a, newdata) {
+      stats::dnorm(a, mean = state$mu, sd = state$sigma)
+    }
+  )
+  data <- withr::with_seed(1, {
+    frame <- data.frame(l = seq(0, 100, length.out = 50))
+    frame$exposure <- frame$l + stats::rnorm(50, sd = 0.01)
+    frame
+  })
+
+  expect_warning(
+    check_hdr(
+      data,
+      exposure,
+      l,
+      values = 50,
+      density_estimator = est,
+      exposure_type = "continuous"
+    ),
+    class = "positively_hdr_resolution_warning"
+  )
+})
+
 # ---- Snapshots ------------------------------------------------------------
 
 test_that("the numeric-grid undefined-cutoff message is stable", {
