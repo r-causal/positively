@@ -515,6 +515,23 @@ test_that("explicit breaks bin a declared continuous sequential dose", {
   )
 })
 
+test_that("breaks that leave pooled doses outside every bin are rejected", {
+  local_quiet()
+  data <- dgp_longitudinal_dose()
+  # The doses run from 2.5 to 75, so a lowest cut point of 10 strands the
+  # smallest doses at every wave.
+  expect_error(
+    check_port_seq(
+      data,
+      c(a1, a2, a3),
+      list(l0, l1, l2),
+      breaks = c(10, 25, 50, 75),
+      exposure_type = "continuous"
+    ),
+    class = "positively_binning_error"
+  )
+})
+
 test_that("a declared binary type rejects a three-level pooled exposure", {
   local_quiet()
   data <- sim_port_seq(n = 300, seed = 1)

@@ -1474,6 +1474,67 @@ test_that("well-separated explicit breaks yield one exposure level per interval"
   expect_length(unique(res@results$exposure_level), 3L)
 })
 
+# A right-skewed dose, ten times a unit exponential, over a two-level covariate.
+# Its long upper tail runs well past 10.
+sim_port_skewed_dose <- function(n = 500, seed = 4) {
+  withr::local_seed(seed)
+  data.frame(
+    g = factor(sample(c("a", "b"), n, replace = TRUE)),
+    dose = stats::rexp(n) * 10
+  )
+}
+
+test_that("breaks that leave exposure values outside every bin are rejected", {
+  local_quiet()
+  data <- sim_port_skewed_dose()
+  expect_gt(sum(data$dose < 2 | data$dose > 10), 0L)
+  expect_error(
+    check_port(
+      data,
+      dose,
+      g,
+      exposure_type = "continuous",
+      breaks = c(2, 5, 10)
+    ),
+    class = "positively_binning_error"
+  )
+})
+
+test_that("breaks that span the exposure bin every observation", {
+  local_quiet()
+  data <- sim_port_skewed_dose()
+  res <- check_port(
+    data,
+    dose,
+    g,
+    exposure_type = "continuous",
+    breaks = c(-Inf, 2, 5, 10, Inf)
+  )
+  # A single covariate grows one tree per exposure level, and that tree's
+  # reported subgroups partition the sample.
+  per_level <- tapply(res@results$n, res@results$exposure_level, sum)
+  expect_length(per_level, 4L)
+  expect_true(all(per_level == nrow(data)))
+})
+
+test_that("the out-of-range breaks message names the count and both ranges", {
+  local_quiet()
+  data <- data.frame(
+    g = factor(rep(c("a", "b"), 10)),
+    dose = c(1, 3:9, 11:19, 21:23)
+  )
+  expect_snapshot_abort(
+    check_port(
+      data,
+      dose,
+      g,
+      exposure_type = "continuous",
+      breaks = c(2, 10, 20)
+    ),
+    class = "positively_binning_error"
+  )
+})
+
 # ---- Missing covariates ---------------------------------------------------
 
 test_that("check_port() aborts on a missing covariate value", {
