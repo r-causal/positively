@@ -174,8 +174,10 @@ eta_bias_result <- new_class(
 #' from zero is distinguishable from simulation noise but not necessarily
 #' large. The bootstrap standard deviation, `boot_sd`, is the spread of the
 #' estimator under the fitted mechanism at this sample size, and it does not
-#' shrink with `n_boot`. Petersen et al. (2012) read the bias against that
-#' spread. For an interval formed as the estimate plus or minus a multiple of a
+#' shrink with `n_boot`. Petersen et al. (2012) flag an ETA.Bias as large as or
+#' larger than the estimator's estimated standard error; `boot_sd` estimates
+#' that standard error under the fitted mechanism. For an interval formed as
+#' the estimate plus or minus a multiple of a
 #' standard error close to `boot_sd`, a bias that is small beside `boot_sd`
 #' barely moves the coverage, while one of comparable size lowers it markedly;
 #' other interval constructions can respond differently. `bias_to_sd` reports
@@ -215,9 +217,8 @@ eta_bias_result <- new_class(
 #' unchanged across a grid, and its ETA.Bias reflects the finite-sample
 #' behavior of the refit outcome model, together with, for a continuous
 #' exposure, the marginal it reads off the drawn exposure. Inverse probability
-#' weighting
-#' divides by the fitted mechanism, so extreme probabilities and heavy density
-#' ratios can inflate its ETA.Bias and its spread. The augmented estimator
+#' weighting divides by the fitted mechanism, so extreme probabilities and heavy
+#' density ratios can inflate its ETA.Bias and its spread. The augmented estimator
 #' combines the outcome model with the weights, and it is defined for a
 #' discrete exposure alone.
 #'
@@ -414,8 +415,9 @@ eta_bias_result <- new_class(
 #'   working model reads the exposure alone, and a dot stands for it; a term
 #'   that reads values from anywhere else is an error, checked as it is for
 #'   `exposure_formula`. The working model is evaluated at exposure values the
-#'   data never held, and at more or fewer values than the observed rows, so a
-#'   term that summarizes the exposure over the values it is given, such as
+#'   data never held, and the projection rule evaluates it at a number of values
+#'   that differs from the number of observed rows, so a term that summarizes
+#'   the exposure over the values it is given, such as
 #'   `I(a > median(a))`, `rank(a)`, `I(a / length(a))`, or [cut()] at quantiles
 #'   computed inside the formula, is an error, as it is for `outcome_formula`;
 #'   compute the summary once and pass it as a constant. A formula with a
@@ -901,14 +903,14 @@ validate_eta_estimand_args <- function(
 #' apply and none to report, so the upper bound is `NA_real_` at every level.
 #'
 #' A continuous exposure bounds a stabilized density ratio rather than a
-#' probability, so a grid point is the quantile level at which that weight is
-#' capped and the pair of probability bounds has nothing to bound. The cap itself
-#' depends on the observed fit, so it is filled in by the bootstrap; only the
-#' quantile levels are settled here.
+#' probability, so a grid point is the upper-tail probability above the cap on
+#' that weight and the pair of probability bounds has nothing to bound. The cap
+#' itself depends on the observed fit, so it is filled in by the bootstrap; only
+#' the upper-tail probabilities are settled here.
 #'
 #' @param truncation A length-two bound or `NULL`.
-#' @param truncation_grid A vector of lower bounds, or of quantile levels for a
-#'   continuous exposure, or `NULL`.
+#' @param truncation_grid A vector of lower bounds, or of upper-tail
+#'   probabilities for a continuous exposure, or `NULL`.
 #' @param spec The exposure specification from `eta_spec()`, whose type and level
 #'   count decide what a grid point bounds and how large it may be.
 #'
@@ -959,7 +961,7 @@ resolve_truncation_levels <- function(
   }
 }
 
-#' Resolve the quantile levels a continuous run caps its weights at
+#' Resolve the upper-tail probabilities a continuous run caps its weights at
 #'
 #' The estimator's weight is the stabilized density ratio, so there is no lower
 #' cap to place on it and the reported lower bound is missing at every level. The
@@ -1259,7 +1261,7 @@ eta_expand_dot <- function(formula, columns) {
 #'   evaluates only at the observed rows.
 #' @param other_rows Whether the model is also evaluated on rows other than
 #'   those it was fitted on, so that a summary of a covariate is an error too,
-#'   or, for the working model, on a number of exposure values other than the
+#'   or, for the working model, at a number of projection nodes other than the
 #'   number of observed rows, so that a summary of their count is.
 #' @param call The calling environment, used to build the error's call.
 #'
@@ -1478,10 +1480,10 @@ eta_formula_names <- function(expr) {
 #' each resample, the frame is rebuilt on the first and on the second half of
 #' the rows as well, and a term that summarizes a covariate over its rows, such
 #' as `I(x - mean(x))`, is an error too. The working model is rebuilt on the
-#' halves as well, since the nodes of the projection rule and the drawn
-#' exposures are not as many values as the observed rows, and a term that
-#' reads only the count of the values it is given, such as `I(a / length(a))`,
-#' passes every rebuild above, which keeps that count. A half that fails is
+#' halves as well, since the projection rule evaluates it at a number of nodes
+#' other than the number of observed rows, and a term that reads only the
+#' count of the values it is given, such as `I(a / length(a))`, passes every
+#' rebuild above, which keeps that count. A half that fails is
 #' passed over as a failed rebuild above is, and a formula that fails on both
 #' is an error.
 #'
@@ -1491,8 +1493,8 @@ eta_formula_names <- function(expr) {
 #' @param arg The name of the formula argument, used in the error.
 #' @param formula_shown The formula as written, for the error to quote.
 #' @param other_rows Whether the model is also evaluated on rows other than
-#'   those it was fitted on, or, for the working model, on a number of values
-#'   other than the number of observed rows.
+#'   those it was fitted on, or, for the working model, at a number of
+#'   projection nodes other than the number of observed rows.
 #' @param call The calling environment, used to build the error's call.
 #'
 #' @return `NULL`, invisibly, when every row depends on its own values alone.
@@ -1629,7 +1631,8 @@ eta_check_formula_points <- function(
     return(invisible(NULL))
   }
   # The working model reads the exposure alone, so its rows are exposure
-  # values, as many as the projection rule or a draw asks for.
+  # values, as many as the projection rule or a draw asks for. A draw holds as
+  # many exposures as the observed rows, and the nodes of the rule do not.
   working_model <- identical(names(data), exposure_name)
   if (working_model) {
     where <- paste(
@@ -2377,9 +2380,9 @@ eta_finite_rows <- function(x) {
 #' working-model basis \eqn{h(a)} needs the integrals of \eqn{h_j h_k f} and
 #' \eqn{h_j \mu f} against the normal density \eqn{f} of `marginal`. The rule
 #' integrates them over \eqn{\mu \pm 6\sigma} of that law, which leaves out a
-#' mass of about `2e-9`, far beyond the range bootstrap draws reach in
-#' practice. Within that range the
-#' rule is adaptive Gauss-Kronrod quadrature. Each panel carries the 15-point
+#' mass of about `2e-9`. A bootstrap draw falls that far from the mean so
+#' rarely that the omitted range does not matter in practice. Within that range
+#' the rule is adaptive Gauss-Kronrod quadrature. Each panel carries the 15-point
 #' Kronrod rule and its embedded 7-point Gauss rule, whose difference estimates
 #' the panel's error, and the panel with the largest error relative to the
 #' tolerance is bisected until the summed error of every integral is below
@@ -2856,7 +2859,7 @@ eta_kronrod_constants <- function() {
 #'
 #' The mean and the maximum-likelihood standard deviation, which is the normal
 #' law the numerator of the stabilized weight fits to the exposure. Both
-#' continuous estimators read it off the drawn exposure, so G-computation and
+#' continuous estimators read it off the drawn exposure, so g-computation and
 #' inverse probability weighting aim at the same projection in every draw.
 #'
 #' @param a The exposure vector.
@@ -2875,8 +2878,9 @@ eta_exposure_marginal <- function(a) {
 #' covariate rows, a mixture of normals rather than a normal, so the drawn
 #' exposure has mean `mean(m_n(W))` and variance `var(m_n(W)) + sigma_n^2`,
 #' both taken over the observed rows with divisor `n`. The normal with those
-#' moments is the density the projection weights by. Those are the limits of the moments `eta_exposure_marginal()` reads off
-#' each draw, which makes the normal law with them the marginal the stabilized
+#' moments is the density the projection weights by. Those moments are the
+#' limits of the moments `eta_exposure_marginal()` reads off each draw, which
+#' makes the normal law with them the marginal the stabilized
 #' weight reweights the bootstrap world to, and so the one the truth is
 #' projected under. A linear treatment model with an intercept fitted by least
 #' squares makes them the mean and maximum-likelihood variance of the observed
@@ -3003,10 +3007,11 @@ eta_stabilized_weights <- function(a, fitted, sigma) {
 
 #' Resolve the weight caps a continuous truncation sweep applies
 #'
-#' A quantile level `g` caps the stabilized weight at its `1 - g` quantile. The
-#' cap is read once from the observed fit and then held fixed across bootstrap
-#' draws, which is what leaves one number per level to report and what keeps a
-#' sweep isolating the bound rather than mixing per-draw quantile noise into it.
+#' An upper-tail probability `g` caps the stabilized weight at its `1 - g`
+#' quantile. The cap is read once from the observed fit and then held fixed
+#' across bootstrap draws, which is what leaves one number per level to report
+#' and what keeps a sweep isolating the bound rather than mixing per-draw
+#' quantile noise into it.
 #' The binary path's probability bounds are fixed across draws for the same
 #' reason.
 #'
@@ -3016,7 +3021,8 @@ eta_stabilized_weights <- function(a, fitted, sigma) {
 #' magnitude above it.
 #'
 #' @param weights The stabilized weights under the observed fit.
-#' @param quantile_levels The quantile levels swept over.
+#' @param quantile_levels The upper-tail probabilities swept over, each the
+#'   share of the observed weights above its cap.
 #'
 #' @return A numeric vector of caps, one per level.
 #' @keywords internal
@@ -3159,7 +3165,7 @@ eta_bias_bootstrap <- function(
       call = call
     )
   }
-  # The truth is G-computation under the observed fit, which is exact because
+  # The truth is g-computation under the observed fit, which is exact because
   # that fit is the truth of the bootstrap data-generating mechanism. A
   # continuous truth is projected under the marginal law the bootstrap draws the
   # exposure from, which is the law the stabilized weight reweights to.
@@ -3251,7 +3257,7 @@ eta_bias_bootstrap <- function(
     # contrast against that level, whichever estimator reads it. Inverse
     # probability weighting divides by an empty sum there and drops the draw on
     # its own, but the outcome refit zeroes the aliased coefficient of the
-    # missing level, which would hand G-computation and the augmented estimator
+    # missing level, which would hand g-computation and the augmented estimator
     # a contrast of exactly zero, and an estimator of the caller's own may read
     # such a draw any way at all. The contrasts the empty level enters are
     # dropped for every estimator alike.
@@ -3440,7 +3446,7 @@ eta_observed_fit <- function(fitters, a, y, formulas, call) {
 #' Hold back the warnings the bootstrap draws raise and summarize them
 #'
 #' Each draw evaluates the model terms at its own drawn exposures, and the
-#' continuous G-computation estimator evaluates its refit at the nodes of the
+#' continuous g-computation estimator evaluates its refit at the nodes of the
 #' projection rule, which reach past the drawn exposures. A term that is
 #' undefined or extrapolated there warns on every draw, which repeats one fact
 #' many times, so the warnings are held back while the draws run and reported
@@ -3452,7 +3458,7 @@ eta_observed_fit <- function(fitters, a, y, formulas, call) {
 #' to. What those values do to an estimate depends on the estimator. A value
 #' where the outcome model is undefined has no outcome and is left out of every
 #' refit. A value where only the working model is undefined is left out of the
-#' weighted fit, but G-computation fits no working model to the draws: it
+#' weighted fit, but g-computation fits no working model to the draws: it
 #' refits the outcome model on every value and projects the refit over the
 #' nodes of the rule, which hold only exposures where every term is defined.
 #' Either way the estimators target the projection over those exposures. The
@@ -3461,7 +3467,7 @@ eta_observed_fit <- function(fitters, a, y, formulas, call) {
 #' reported in one `positively_draw_warning` that lists each distinct message
 #' with the number of draws that raised it.
 #'
-#' @param gcomp Whether the draws feed the built-in continuous G-computation
+#' @param gcomp Whether the draws feed the built-in continuous g-computation
 #'   estimator, which decides how the domain warning describes the values it
 #'   counts.
 #'
@@ -4693,12 +4699,12 @@ eta_estimate <- function(estimator, a, y, gmat, qmat, spec) {
 #' The projection of the observed fit's counterfactual mean curve under the
 #' normal law the bootstrap draws the exposure from, integrated by a rule built
 #' to an estimated relative error of `1e-6` on each integral with at most 256
-#' panels. Every G-computation draw integrates over the same nodes and weights,
+#' panels. Every g-computation draw integrates over the same nodes and weights,
 #' so a draw that recovered the observed curve and marginal exactly would report
 #' the truth exactly, and whatever error the rule leaves cancels from the bias
 #' that estimator reports rather than accumulating in it. The weighting
 #' estimator fits the drawn exposures directly and sees the error only through
-#' the truth. The tolerance is the cost of every G-computation draw, since each
+#' the truth. The tolerance is the cost of every g-computation draw, since each
 #' evaluates its refit at every node, so it is set where the error stays well
 #' below the Monte Carlo error of a run of a few thousand draws rather than as
 #' tight as the rule could go. In the cases tested against closed forms, and
@@ -4793,7 +4799,7 @@ eta_continuous_truth <- function(
 #' G-computation for a continuous exposure
 #'
 #' A continuous estimand is the working model's coefficients rather than a set of
-#' contrasts, so G-computation is a least-squares projection of the
+#' contrasts, so g-computation is a least-squares projection of the
 #' counterfactual mean curve, the mean outcome prediction at each exposure value,
 #' onto that model. The projection weights each exposure value by a normal
 #' marginal density, which is the law the stabilized weight reweights to, read

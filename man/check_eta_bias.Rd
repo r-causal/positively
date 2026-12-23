@@ -214,8 +214,9 @@ exposure and held fixed wherever the working model is evaluated. The
 working model reads the exposure alone, and a dot stands for it; a term
 that reads values from anywhere else is an error, checked as it is for
 \code{exposure_formula}. The working model is evaluated at exposure values the
-data never held, and at more or fewer values than the observed rows, so a
-term that summarizes the exposure over the values it is given, such as
+data never held, and the projection rule evaluates it at a number of values
+that differs from the number of observed rows, so a term that summarizes
+the exposure over the values it is given, such as
 \code{I(a > median(a))}, \code{rank(a)}, \code{I(a / length(a))}, or \code{\link[=cut]{cut()}} at quantiles
 computed inside the formula, is an error, as it is for \code{outcome_formula};
 compute the summary once and pass it as a constant. A formula with a
@@ -396,8 +397,10 @@ toward zero as \code{n_boot} grows, so a bias many Monte Carlo standard errors
 from zero is distinguishable from simulation noise but not necessarily
 large. The bootstrap standard deviation, \code{boot_sd}, is the spread of the
 estimator under the fitted mechanism at this sample size, and it does not
-shrink with \code{n_boot}. Petersen et al. (2012) read the bias against that
-spread. For an interval formed as the estimate plus or minus a multiple of a
+shrink with \code{n_boot}. Petersen et al. (2012) flag an ETA.Bias as large as or
+larger than the estimator's estimated standard error; \code{boot_sd} estimates
+that standard error under the fitted mechanism. For an interval formed as
+the estimate plus or minus a multiple of a
 standard error close to \code{boot_sd}, a bias that is small beside \code{boot_sd}
 barely moves the coverage, while one of comparable size lowers it markedly;
 other interval constructions can respond differently. \code{bias_to_sd} reports
@@ -437,9 +440,8 @@ not use the fitted treatment mechanism, so truncation leaves its estimates
 unchanged across a grid, and its ETA.Bias reflects the finite-sample
 behavior of the refit outcome model, together with, for a continuous
 exposure, the marginal it reads off the drawn exposure. Inverse probability
-weighting
-divides by the fitted mechanism, so extreme probabilities and heavy density
-ratios can inflate its ETA.Bias and its spread. The augmented estimator
+weighting divides by the fitted mechanism, so extreme probabilities and heavy
+density ratios can inflate its ETA.Bias and its spread. The augmented estimator
 combines the outcome model with the weights, and it is defined for a
 discrete exposure alone.
 
