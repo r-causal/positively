@@ -773,8 +773,10 @@ test_that("summary() on the container reports the statistics of each child", {
   )
 
   # One row per statistic the diagnostic computed, in the order glance() states
-  # them. The sample size and the resolved method parameters are not statistics:
-  # the container states n once and the parameters reach the threshold column.
+  # them. The sample size, the resolved method parameters, and the count of
+  # interventions evaluated are not statistics: the container states n once, the
+  # parameters reach the threshold column, and n_values is a setting the caller
+  # chose rather than a finding of the run.
   expect_identical(
     summarized$statistic[summarized$diagnostic == "port"],
     c("n_subgroups", "n_low_support")
@@ -788,10 +790,19 @@ test_that("summary() on the container reports the statistics of each child", {
   )
   expect_identical(
     summarized$statistic[summarized$diagnostic == "edp"],
-    c("n_values", "edp_min", "edp_max")
+    c("edp_min", "edp_max")
   )
   expect_false(any(
-    c("n", "n_rows", "exposure", "exposure_type", "alpha", "beta", "gamma") %in%
+    c(
+      "n",
+      "n_rows",
+      "exposure",
+      "exposure_type",
+      "alpha",
+      "beta",
+      "gamma",
+      "n_values"
+    ) %in%
       summarized$statistic
   ))
 })
@@ -854,10 +865,13 @@ test_that("the container's summary values come from the children's results", {
   )
 
   edp <- child_named(res, "edp")
+  # The number of interventions is a setting, so it stays in glance() and gets
+  # no summary row of its own.
   expect_identical(
-    value_of("edp", "n_values"),
-    as.numeric(length(edp@params$values))
+    generics::glance(edp)$n_values,
+    length(edp@params$values)
   )
+  expect_length(value_of("edp", "n_values"), 0L)
   expect_equal(value_of("edp", "edp_min"), min(edp@results$edp))
   expect_equal(value_of("edp", "edp_max"), max(edp@results$edp))
 })
@@ -933,11 +947,13 @@ test_that("summary() keeps value numeric where the statistics are not", {
   ))
   expect_identical(
     summarized$statistic[summarized$diagnostic == "hdr"],
-    c("n_values", "nonoverlap_min", "nonoverlap_max")
+    c("nonoverlap_min", "nonoverlap_max")
   )
+  # n_candidates is the size of the candidate grid the caller's probs set, and p
+  # is the model's parameter count; neither is a finding of the run.
   expect_identical(
     summarized$statistic[summarized$diagnostic == "hat_values"],
-    c("phi_hat", "n_high_leverage", "n_candidates", "p")
+    c("phi_hat", "n_high_leverage")
   )
 })
 

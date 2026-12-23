@@ -535,6 +535,59 @@ test_that("an lmtp fit is a pass-through to the matrix summaries", {
   expect_identical(from_fit@results, from_matrix@results)
 })
 
+test_that("a real lmtp fit with censoring reports censored rows as zeros", {
+  skip_on_cran()
+  skip_if_not_installed("lmtp")
+  skip_if_not_installed("SuperLearner")
+  # SuperLearner attaches nnls on first use and announces it; attaching it
+  # beforehand keeps that announcement out of the test output.
+  withr::local_package("nnls")
+  withr::local_seed(1)
+  n <- 200
+  w <- stats::rnorm(n)
+  a1 <- stats::rnorm(n, w)
+  l <- stats::rnorm(n, a1)
+  a2 <- stats::rnorm(n, l + a1)
+  c1 <- stats::rbinom(n, 1L, 0.9)
+  c2 <- ifelse(c1 == 1L, stats::rbinom(n, 1L, 0.85), 0L)
+  y <- stats::rnorm(n, a1 + a2 + w)
+  data <- data.frame(w, a1, l, a2, c1, c2, y)
+  data$l[c1 == 0L] <- NA
+  data$a2[c1 == 0L] <- NA
+  data$y[c2 == 0L] <- NA
+  fit <- lmtp::lmtp_tmle(
+    data,
+    trt = c("a1", "a2"),
+    outcome = "y",
+    baseline = "w",
+    time_vary = list(NULL, "l"),
+    cens = c("c1", "c2"),
+    shift = function(data, trt) data[[trt]] + 0.5,
+    folds = 2,
+    outcome_type = "continuous",
+    learners_trt = "SL.glm",
+    learners_outcome = "SL.glm"
+  )
+  res <- check_density_ratios(fit)
+  results <- res@results
+
+  # lmtp stores per-time ratios rather than their running product, so the
+  # per-time summaries read the stored columns as they are.
+  expect_identical(
+    res@ratios,
+    lapply(seq_len(2), function(time) fit$density_ratios[, time])
+  )
+
+  # A row censored at or before a time point carries a ratio of exactly zero
+  # there, and an uncensored row a positive ratio, so prop_zero is the share
+  # censored by that time point rather than a sign of a support violation.
+  expect_true(all(fit$density_ratios[c1 == 1L, 1] > 0))
+  expect_true(all(fit$density_ratios[c2 == 1L, 2] > 0))
+  expect_equal(stat_value(results, "prop_zero", time = 1), mean(c1 == 0L))
+  expect_equal(stat_value(results, "prop_zero", time = 2), mean(c2 == 0L))
+  expect_lt(stat_value(results, "mean", time = 2), 1)
+})
+
 # ---- psw pass-through ------------------------------------------------------
 
 test_that("a psw exposure is a pass-through to the numeric path", {
