@@ -80,7 +80,7 @@
       Bootstrap draws: 50
       Truth: 1.064
       Truncation levels: 3
-      ETA.Bias: 0.239 to 0.748 (0.72 to 4.04 bootstrap SDs)
+      ETA.Bias: 0.239 (0.72 bootstrap SDs) to 0.748 (4.04 bootstrap SDs)
 
 # the input and exposure validation messages are stable
 

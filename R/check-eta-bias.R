@@ -3732,6 +3732,29 @@ eta_bias_n_retained <- function(x) {
   min(lengths(x@boot_estimates))
 }
 
+#' State the span of the bias over several readings
+#'
+#' A span pairs each end of the bias range with the ratio to the bootstrap
+#' standard deviation read at that same row. The two ranges taken on their own
+#' need not come from the same rows, since a level with a larger bias can carry
+#' a smaller ratio when its spread is wider, so pairing them by row is what
+#' keeps each ratio a statement about the bias beside it.
+#'
+#' @param rows The results rows the span is taken over.
+#'
+#' @return A single string.
+#' @keywords internal
+#' @noRd
+eta_bias_span <- function(rows) {
+  low <- which.min(rows$bias)
+  high <- which.max(rows$bias)
+  bias <- round(rows$bias[c(low, high)], 3)
+  ratio <- round(rows$bias_to_sd[c(low, high)], 2)
+  cli::format_inline(
+    "{bias[[1]]} ({ratio[[1]]} bootstrap SDs) to {bias[[2]]} ({ratio[[2]]} bootstrap SDs)"
+  )
+}
+
 method(glance, eta_bias_result) <- function(x, ...) {
   results <- x@results
   n_terms <- length(x@truth)
@@ -3785,7 +3808,7 @@ method(diagnostic_headline, eta_bias_result) <- function(x) {
   } else {
     cli::format_inline("across {n_terms} estimand term{?s}")
   }
-  span <- round(range(results$bias), 3)
+  span <- eta_bias_span(results)
   # The bias belongs to an estimator under a truncation rule rather than to the
   # data, so the estimator is named alongside it.
   if (nrow(results) == 1) {
@@ -3796,11 +3819,11 @@ method(diagnostic_headline, eta_bias_result) <- function(x) {
     # More than one row over one truncation level is a range across terms, and
     # naming the one level it was read at would report a sweep that never ran.
     cli::format_inline(
-      "{x@estimator} estimator {estimand}; ETA.Bias {span[[1]]} to {span[[2]]}"
+      "{x@estimator} estimator {estimand}; ETA.Bias {span}"
     )
   } else {
     cli::format_inline(
-      "{x@estimator} estimator {estimand}; ETA.Bias {span[[1]]} to {span[[2]]} over {n_levels} truncation level{?s}"
+      "{x@estimator} estimator {estimand}; ETA.Bias {span} over {n_levels} truncation level{?s}"
     )
   }
 }
@@ -3814,17 +3837,14 @@ method(print, eta_bias_result) <- function(x, ...) {
   # the one bias it read, beside the Monte Carlo error of that reading. Either
   # way the bias is also stated in bootstrap standard deviations, the scale on
   # which its size is judged, since the Monte Carlo error says only how well it
-  # was measured.
+  # was measured. Each end of a span carries the ratio of its own level.
   reading <- function(rows) {
     if (n_levels == 1) {
       cli::format_inline(
         "{round(rows$bias, 3)} (MC SE {round(rows$mc_se, 3)}; {round(rows$bias_to_sd, 2)} bootstrap SDs)"
       )
     } else {
-      ratio <- round(range(rows$bias_to_sd), 2)
-      cli::format_inline(
-        "{round(min(rows$bias), 3)} to {round(max(rows$bias), 3)} ({ratio[[1]]} to {ratio[[2]]} bootstrap SDs)"
-      )
+      eta_bias_span(rows)
     }
   }
 

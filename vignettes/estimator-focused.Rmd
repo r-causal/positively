@@ -131,7 +131,7 @@ fitted mechanism, its standard error at this sample size, and the bias read
 against it says whether the bias is large enough to matter for inference.
 
 ```{r eta-ipw-results}
-tidy(eta_ipw)
+print(tidy(eta_ipw), width = Inf)
 ```
 
 The bias is positive and sits about three Monte Carlo standard errors above
@@ -189,7 +189,7 @@ bind_rows(
   aipw = tidy(eta_aipw),
   .id = "estimator"
 ) |>
-  select(estimator, bias, mc_se)
+  select(estimator, bias, mc_se, bias_to_sd)
 ```
 
 G-computation sits within one Monte Carlo standard error of zero, which is what
@@ -220,7 +220,7 @@ sweep_result <- check_eta_bias(
   truncation_grid = c(0, 0.01, 0.05, 0.1),
   n_boot = 500
 )
-tidy(sweep_result)
+print(tidy(sweep_result), width = Inf)
 ```
 
 The first row and the rows below it say different things. The first row is the
@@ -293,7 +293,7 @@ dose_ipw <- check_eta_bias(
   estimator = "ipw",
   n_boot = 200
 )
-tidy(dose_ipw)
+print(tidy(dose_ipw), width = Inf)
 ```
 
 There is one row per non-reference level, and the two rows read differently.
@@ -326,7 +326,7 @@ bind_rows(
   gcomp = tidy(dose_gcomp),
   .id = "estimator"
 ) |>
-  select(estimator, term, bias, mc_se)
+  select(estimator, term, bias, mc_se, bias_to_sd)
 ```
 
 The `type = "bootstrap"` plot gives each term its own row of facets, marked with
@@ -363,7 +363,7 @@ dose_sweep <- check_eta_bias(
   truncation_grid = c(0, 0.02, 0.05, 0.1),
   n_boot = 200
 )
-tidy(dose_sweep)
+print(tidy(dose_sweep), width = Inf)
 ```
 
 The rows walk the sweep once per term. The `high - none` bias more than
@@ -444,7 +444,7 @@ infusion_gcomp <- check_eta_bias(
   estimator = "gcomp",
   n_boot = 200
 )
-tidy(infusion_gcomp)
+print(tidy(infusion_gcomp), width = Inf)
 ```
 
 Because the working model defines the estimand rather than approximating one,
@@ -471,7 +471,7 @@ infusion_sweep <- check_eta_bias(
   truncation_grid = c(0, 0.01, 0.05, 0.1),
   n_boot = 200
 )
-tidy(infusion_sweep)
+print(tidy(infusion_sweep), width = Inf)
 ```
 
 `truncation_lower` is missing at every level, since there is no lower cap to
