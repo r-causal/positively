@@ -2935,6 +2935,242 @@ test_that("the continuous guard messages are stable", {
   )
 })
 
+# A jump in the counterfactual mean curve or in the working-model basis has a
+# closed-form projection under a normal law: for A ~ N(mu, tau^2) and a cut
+# point t, Cov(A, 1{A > t}) = tau phi((t - mu) / tau). The truth is checked
+# against that rather than against another quadrature rule.
+test_that("the continuous truth is exact for a curve that jumps", {
+  local_quiet()
+  withr::local_seed(42)
+  n <- 2000
+  w <- stats::rnorm(n)
+  a <- stats::rnorm(n)
+  y <- 1 * (a > 0.7) + 0.5 * w + stats::rnorm(n)
+  data <- data.frame(a = a, y = y, w = w)
+  formula <- y ~ I(a > 0.7) + w
+  fit <- function(estimator) {
+    withr::with_seed(
+      1,
+      check_eta_bias(
+        data,
+        a,
+        y,
+        w,
+        estimator = estimator,
+        exposure_type = "continuous",
+        outcome_formula = formula,
+        n_boot = 200
+      )
+    )
+  }
+  ipw <- fit("ipw")
+  gcomp <- fit("gcomp")
+
+  # The curve is c + beta 1{a > 0.7}, so its least-squares slope under the
+  # normal marginal is beta phi(z) / tau at z = (0.7 - mu) / tau.
+  beta <- stats::coef(stats::lm(formula, data = data))[["I(a > 0.7)TRUE"]]
+  centre <- mean(a)
+  spread <- sqrt(mean((a - centre)^2))
+  expected <- beta * stats::dnorm((0.7 - centre) / spread) / spread
+
+  expect_equal(unname(ipw@truth), expected, tolerance = 1e-6)
+  expect_lt(abs(bias_of(ipw)), 3 * mc_se_of(ipw))
+  expect_lt(abs(bias_of(gcomp)), 3 * mc_se_of(gcomp))
+})
+
+test_that("the continuous truth is exact for a working-model basis that jumps", {
+  local_quiet()
+  withr::local_seed(42)
+  n <- 1000
+  w <- stats::rnorm(n)
+  a <- stats::rnorm(n)
+  y <- a + 0.5 * w + stats::rnorm(n)
+  data <- data.frame(a = a, y = y, w = w)
+  res <- withr::with_seed(
+    1,
+    check_eta_bias(
+      data,
+      a,
+      y,
+      w,
+      estimator = "gcomp",
+      exposure_type = "continuous",
+      msm_formula = ~ I(a > 0.7),
+      n_boot = 2
+    )
+  )
+
+  # The curve is c + beta a, so the coefficient on the indicator is
+  # beta Cov(A, 1{A > 0.7}) / Var(1{A > 0.7}) under the normal marginal.
+  beta <- stats::coef(stats::lm(y ~ a + w, data = data))[["a"]]
+  centre <- mean(a)
+  spread <- sqrt(mean((a - centre)^2))
+  z <- (0.7 - centre) / spread
+  above <- stats::pnorm(z, lower.tail = FALSE)
+  expected <- beta * spread * stats::dnorm(z) / (above * (1 - above))
+
+  expect_equal(unname(res@truth), expected, tolerance = 1e-6)
+})
+
+test_that("a term defined only on positive exposures gives a finite truth", {
+  local_quiet()
+  withr::local_seed(7)
+  n <- 500
+  w <- stats::rnorm(n)
+  a <- 5 + 0.3 * w + stats::rnorm(n, sd = 0.8)
+  y <- 2 * log(a) + w + stats::rnorm(n)
+  data <- data.frame(a = a, y = y, w = w)
+  fit <- function(estimator, ...) {
+    withr::with_seed(
+      1,
+      check_eta_bias(
+        data,
+        a,
+        y,
+        w,
+        estimator = estimator,
+        exposure_type = "continuous",
+        n_boot = 20,
+        ...
+      )
+    )
+  }
+
+  # The normal marginal puts mass below zero, where log() is undefined, but so
+  # little of it that no bootstrap draw lands there. The truth is the
+  # projection over the region the drawn exposure occupies, checked here
+  # against numerical integration over the positive half-line.
+  centre <- mean(a)
+  spread <- sqrt(mean((a - centre)^2))
+  integral <- function(f) {
+    stats::integrate(
+      function(value) f(value) * stats::dnorm(value, centre, spread),
+      0,
+      Inf,
+      rel.tol = 1e-10
+    )$value
+  }
+  project <- function(basis, curve) {
+    gram <- matrix(0, 2, 2)
+    moments <- numeric(2)
+    for (j in 1:2) {
+      moments[[j]] <- integral(function(v) basis(v)[, j] * curve(v))
+      for (k in 1:2) {
+        gram[j, k] <- integral(function(v) basis(v)[, j] * basis(v)[, k])
+      }
+    }
+    solve(gram, moments)[[2]]
+  }
+
+  outcome_fit <- stats::coef(stats::lm(y ~ log(a) + w, data = data))
+  outcome_curve <- function(v) outcome_fit[[2]] * log(v)
+  expect_no_warning(
+    ipw <- fit("ipw", outcome_formula = y ~ log(a) + w)
+  )
+  expect_no_warning(
+    gcomp <- fit("gcomp", outcome_formula = y ~ log(a) + w)
+  )
+  expected <- project(function(v) cbind(1, v), outcome_curve)
+  expect_equal(unname(ipw@truth), expected, tolerance = 1e-6)
+  expect_identical(lengths(gcomp@boot_estimates), 20L)
+  expect_true(all(is.finite(c(ipw@results$bias, gcomp@results$bias))))
+
+  default_fit <- stats::coef(stats::lm(y ~ a + w, data = data))
+  expect_no_warning(msm <- fit("ipw", msm_formula = ~ log(a)))
+  expected <- project(
+    function(v) cbind(1, log(v)),
+    function(v) default_fit[[2]] * v
+  )
+  expect_equal(unname(msm@truth), expected, tolerance = 1e-6)
+  expect_true(is.finite(msm@results$bias))
+})
+
+test_that("the truth is restricted to exposures where every term is defined", {
+  local_quiet()
+  withr::local_seed(11)
+  n <- 400
+  w <- stats::rnorm(n)
+  # The normal marginal reaches below zero within five standard deviations of
+  # its mean, where log() is undefined, though no draw is likely to land there.
+  a <- 2 + 0.2 * w + stats::rnorm(n, sd = 0.4)
+  y <- log(a) + w + stats::rnorm(n)
+  data <- data.frame(a = a, y = y, w = w)
+  centre <- mean(a)
+  spread <- sqrt(mean((a - centre)^2))
+  expect_lt(centre - 5 * spread, 0)
+  res <- withr::with_seed(
+    1,
+    check_eta_bias(
+      data,
+      a,
+      y,
+      w,
+      estimator = "gcomp",
+      exposure_type = "continuous",
+      outcome_formula = y ~ log(a) + w,
+      n_boot = 2
+    )
+  )
+
+  # The projection under the normal law restricted to the positive half-line,
+  # by numerical integration.
+  integral <- function(f) {
+    stats::integrate(
+      function(value) f(value) * stats::dnorm(value, centre, spread),
+      0,
+      Inf,
+      rel.tol = 1e-10
+    )$value
+  }
+  slope <- stats::coef(stats::lm(y ~ log(a) + w, data = data))[["log(a)"]]
+  gram <- matrix(
+    c(
+      integral(function(v) rep(1, length(v))),
+      integral(identity),
+      integral(identity),
+      integral(function(v) v^2)
+    ),
+    nrow = 2
+  )
+  moments <- c(
+    integral(function(v) slope * log(v)),
+    integral(function(v) v * slope * log(v))
+  )
+  expect_equal(unname(res@truth), solve(gram, moments)[[2]], tolerance = 1e-6)
+})
+
+test_that("a term undefined at observed exposures is a classed error", {
+  local_quiet()
+  data <- sim_eta_continuous(n = 200, seed = 1)
+  # The exposure is centred near zero, so log() has no value at many observed
+  # exposures and the working model has no projection to report.
+  expect_error(
+    fit_eta(
+      data,
+      "ipw",
+      exposure_type = "continuous",
+      msm_formula = ~ log(a),
+      n_boot = 5
+    ),
+    class = "positively_domain_error"
+  )
+})
+
+test_that("the undefined-term message is stable", {
+  local_quiet()
+  data <- sim_eta_continuous(n = 200, seed = 1)
+  expect_snapshot_abort(
+    fit_eta(
+      data,
+      "ipw",
+      exposure_type = "continuous",
+      msm_formula = ~ log(a),
+      n_boot = 5
+    ),
+    class = "positively_domain_error"
+  )
+})
+
 test_that("an uncapped ipw run notes weights with no finite variance", {
   withr::local_options(positively.quiet = FALSE)
   # A conditional standard deviation of 1 against a marginal variance near 3
