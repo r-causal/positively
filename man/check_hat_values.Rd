@@ -105,9 +105,15 @@ Because a high value of \eqn{\hat{\phi}} can arise from the shape of the
 exposure distribution alone, the diagnostic calibrates it against a null in
 which the exposure is drawn independently of the covariates. Each of
 \code{null_reps} replicates redraws the exposure, rebuilds the design matrix, and
-recomputes \eqn{\hat{\phi}} at the same candidate points. The observed
-\eqn{\hat{\phi}} is compared against the \code{conf_level} quantile of this null
-distribution; when it exceeds that quantile, \code{exceeds_null} is \code{TRUE}.
+recomputes \eqn{\hat{\phi}} at the same candidate points. A redrawn exposure
+whose design matrix is not full rank, as a bootstrap draw on a few-valued
+exposure can be, has no hat values to compute, so it is drawn again; after
+100 consecutive rank-deficient draws the call is an error of class
+\code{positively_rank_error}. The observed \eqn{\hat{\phi}} is compared against
+the \code{conf_level} quantile of this null distribution; when it exceeds that
+quantile, \code{exceeds_null} is \code{TRUE}. Factor covariates enter the design over
+their observed levels, so a declared level no observation takes adds no
+column.
 
 Three null-resampling schemes are available through \code{null_method}.
 \code{"permutation"} (the default) permutes the observed exposures, \code{"bootstrap"}
