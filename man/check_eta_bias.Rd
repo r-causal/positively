@@ -81,7 +81,10 @@ covariates, logistic at two levels, a multinomial logit past two, and a
 normal linear model for a continuous exposure. Write the response as the
 bare exposure column: the treatment model reads it in the coding it is
 fitted on, 0 for the first level and 1 for the second at two levels, the
-level indicators past two, and the exposure itself when continuous.}
+level indicators past two, and the exposure itself when continuous. A
+formula with any other response, or none, is an error, as is one with a
+term undefined at some observed row, such as \code{log()} of a covariate that
+is not positive, since those rows would have no mechanism to draw from.}
 
 \item{outcome_formula}{An optional model formula for the outcome regression.
 \code{NULL} (the default) fits a main-effects model of the outcome on the
@@ -96,7 +99,14 @@ that compute a data-dependent basis, such as \code{splines::ns()}, \code{poly()}
 fit built from its own rows whenever that fit predicts at other rows or
 exposure values, as \code{\link[stats:predict]{stats::predict()}} does, so the counterfactual
 predictions and the bootstrap outcome draws apply each fit's coefficients
-to the basis they were estimated on.}
+to the basis they were estimated on. A factor level a fit never saw, such
+as a level of \code{factor(a)} that a bootstrap draw missed, has no coefficient,
+so a prediction there is missing: a discrete draw that needs one is
+dropped, and an exposure value that reaches one is treated as a value where
+the model is undefined. A term whose levels follow the values it is given,
+such as \code{\link[stats:relevel]{stats::relevel()}} of a factor built from the exposure, fails on a
+set of exposure values that reaches only one level, which is an error;
+give such a term fixed levels.}
 
 \item{outcome_type}{One of \code{"auto"} (detect from the outcome, the default),
 \code{"continuous"}, or \code{"binary"}.}

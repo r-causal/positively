@@ -258,7 +258,10 @@ eta_bias_result <- new_class(
 #'   normal linear model for a continuous exposure. Write the response as the
 #'   bare exposure column: the treatment model reads it in the coding it is
 #'   fitted on, 0 for the first level and 1 for the second at two levels, the
-#'   level indicators past two, and the exposure itself when continuous.
+#'   level indicators past two, and the exposure itself when continuous. A
+#'   formula with any other response, or none, is an error, as is one with a
+#'   term undefined at some observed row, such as `log()` of a covariate that
+#'   is not positive, since those rows would have no mechanism to draw from.
 #' @param outcome_formula An optional model formula for the outcome regression.
 #'   `NULL` (the default) fits a main-effects model of the outcome on the
 #'   exposure and covariates, in which a discrete exposure enters as a
@@ -272,7 +275,14 @@ eta_bias_result <- new_class(
 #'   fit built from its own rows whenever that fit predicts at other rows or
 #'   exposure values, as [stats::predict()] does, so the counterfactual
 #'   predictions and the bootstrap outcome draws apply each fit's coefficients
-#'   to the basis they were estimated on.
+#'   to the basis they were estimated on. A factor level a fit never saw, such
+#'   as a level of `factor(a)` that a bootstrap draw missed, has no coefficient,
+#'   so a prediction there is missing: a discrete draw that needs one is
+#'   dropped, and an exposure value that reaches one is treated as a value where
+#'   the model is undefined. A term whose levels follow the values it is given,
+#'   such as [stats::relevel()] of a factor built from the exposure, fails on a
+#'   set of exposure values that reaches only one level, which is an error;
+#'   give such a term fixed levels.
 #' @param outcome_type One of `"auto"` (detect from the outcome, the default),
 #'   `"continuous"`, or `"binary"`.
 #' @param truncation An optional length-two numeric vector `c(lower, upper)`
@@ -958,6 +968,8 @@ resolve_outcome_type <- function(outcome_type, y) {
 #' @param outcome_name The outcome column name.
 #' @param covariate_names The covariate column names.
 #'
+#' @param call The calling environment, used to build the error's call.
+#'
 #' @return A list with the resolved `exposure` and `outcome` formulas, a
 #'   logical `default` flag that is `TRUE` when neither was supplied, and a
 #'   logical `outcome_supplied` flag, which decides how a discrete exposure is
@@ -969,8 +981,12 @@ resolve_eta_formulas <- function(
   outcome_formula,
   exposure_name,
   outcome_name,
-  covariate_names
+  covariate_names,
+  call = rlang::caller_env()
 ) {
+  if (!is.null(exposure_formula)) {
+    validate_eta_exposure_formula(exposure_formula, exposure_name, call = call)
+  }
   default <- is.null(exposure_formula) && is.null(outcome_formula)
   # Backticks keep non-syntactic names intact through parsing.
   backticked <- function(name) paste0("`", name, "`")
@@ -991,6 +1007,53 @@ resolve_eta_formulas <- function(
     outcome = outcome_formula,
     default = default,
     outcome_supplied = outcome_supplied
+  )
+}
+
+#' Require a treatment-model formula whose response is the bare exposure
+#'
+#' The treatment model is fitted to the exposure in the coding the bootstrap
+#' draws it in, and its fitted values are read as the mechanism the exposure is
+#' drawn from. A response that transforms the exposure, or a formula with no
+#' response, would fit a model of some other variable while the draws and the
+#' weights treat it as a model of the exposure, so either is an error rather
+#' than a silently different mechanism.
+#'
+#' @param exposure_formula The supplied treatment-model formula.
+#' @param exposure_name The exposure column name.
+#' @param call The calling environment, used to build the error's call.
+#'
+#' @return `exposure_formula`, invisibly, when its response is the exposure.
+#' @keywords internal
+#' @noRd
+validate_eta_exposure_formula <- function(
+  exposure_formula,
+  exposure_name,
+  call = rlang::caller_env()
+) {
+  two_sided <- inherits(exposure_formula, "formula") &&
+    length(exposure_formula) == 3L
+  if (two_sided && identical(exposure_formula[[2L]], as.name(exposure_name))) {
+    return(invisible(exposure_formula))
+  }
+  found <- if (!inherits(exposure_formula, "formula")) {
+    "Found {.cls {class(exposure_formula)[[1]]}}."
+  } else if (!two_sided) {
+    "{.code {deparse1(exposure_formula)}} has no response."
+  } else {
+    "Its response is {.code {deparse1(exposure_formula[[2L]])}}."
+  }
+  abort(
+    c(
+      "{.arg exposure_formula} must have the exposure column itself as its response.",
+      x = found,
+      i = paste(
+        "The treatment model is read as the mechanism the exposure is drawn",
+        "from, so its response is {.code {exposure_name}}, unchanged."
+      )
+    ),
+    error_class = "positively_formula_error",
+    call = call
   )
 }
 
@@ -1113,6 +1176,9 @@ eta_spec_continuous <- function(
   exposure_name,
   call = rlang::caller_env()
 ) {
+  # The design closure below reports its failures against the caller, so the
+  # caller is fixed now rather than looked up from wherever the closure runs.
+  force(call)
   a <- as.double(exposure_vec)
   msm_formula <- msm_formula %||%
     stats::as.formula(paste0("~ `", exposure_name, "`"))
@@ -1154,21 +1220,39 @@ eta_spec_continuous <- function(
   msm_terms <- attr(observed$value$frame, "terms")
   levels_seen <- stats::.getXlevels(msm_terms, observed$value$frame)
   contrasts <- attr(observed$value$design, "contrasts")
+  # The working model is evaluated at exposure values the data never held, at
+  # the nodes of the projection rule and at every drawn exposure. A term whose
+  # levels follow the values it is given, such as relevel() or C() of a factor
+  # built from the exposure, can fail on a set of values that reaches only one
+  # of its levels, and that failure is reported as a fault of the formula.
   design <- function(values) {
-    frame <- stats::model.frame(
-      msm_terms,
-      data = stats::setNames(list(values), exposure_name),
-      na.action = stats::na.pass
+    tryCatch(
+      {
+        frame <- stats::model.frame(
+          msm_terms,
+          data = stats::setNames(list(values), exposure_name),
+          na.action = stats::na.pass
+        )
+        # A level the observed exposure never took is coded as missing, which
+        # leaves the value undefined rather than inventing a column for it.
+        for (name in names(levels_seen)) {
+          frame[[name]] <- factor(
+            as.character(frame[[name]]),
+            levels = levels_seen[[name]]
+          )
+        }
+        stats::model.matrix(msm_terms, frame, contrasts.arg = contrasts)
+      },
+      error = function(condition) {
+        eta_abort_away(
+          "msm_formula",
+          formula_shown,
+          exposure_name,
+          condition,
+          call
+        )
+      }
     )
-    # A level the observed exposure never took is coded as missing, which
-    # leaves the value undefined rather than inventing a column for it.
-    for (name in names(levels_seen)) {
-      frame[[name]] <- factor(
-        as.character(frame[[name]]),
-        levels = levels_seen[[name]]
-      )
-    }
-    stats::model.matrix(msm_terms, frame, contrasts.arg = contrasts)
   }
   observed_design <- observed$value$design
 
@@ -1222,6 +1306,48 @@ eta_spec_continuous <- function(
     terms = columns[estimand],
     design = design,
     estimand = estimand
+  )
+}
+
+#' Report a model formula that fails away from the observed data
+#'
+#' The working model and the outcome model are evaluated at exposure values the
+#' data never held. A term whose levels follow the values it is given, such as
+#' `relevel()` or `C()` of a factor built from the exposure, is defined on the
+#' observed exposure, which reaches every level, and fails on a set of values
+#' that reaches only one.
+#'
+#' @param arg The name of the formula argument.
+#' @param formula_shown The formula, deparsed.
+#' @param exposure_name The exposure column name, used in the example.
+#' @param condition The error the evaluation raised.
+#' @param call The calling environment, used to build the error's call.
+#'
+#' @return Does not return.
+#' @keywords internal
+#' @noRd
+eta_abort_away <- function(arg, formula_shown, exposure_name, condition, call) {
+  example <- paste0(
+    "factor(",
+    exposure_name,
+    " > 0, levels = c(FALSE, TRUE))"
+  )
+  abort(
+    c(
+      "{.arg {arg}} must be a model that can be evaluated at any exposure value.",
+      x = paste(
+        "{.code {formula_shown}} could not be evaluated at exposure values",
+        "away from the observed data."
+      ),
+      i = paste(
+        "A term whose levels follow the values it is given fails where those",
+        "values reach only one of them; give it fixed levels, as in",
+        "{.code {example}}."
+      )
+    ),
+    error_class = "positively_formula_error",
+    call = call,
+    parent = condition
   )
 }
 
@@ -2020,7 +2146,8 @@ eta_bias_bootstrap <- function(
     outcome_name = outcome_name,
     q_family = q_family,
     formulas = formulas,
-    spec = spec
+    spec = spec,
+    call = call
   )
   continuous <- spec$type == "continuous"
   observed <- eta_observed_fit(fitters, a, y, formulas, call = call)
@@ -2214,14 +2341,16 @@ eta_bias_bootstrap <- function(
   )
 }
 
-#' Fit the observed models, requiring the outcome model at every observed row
+#' Fit the observed models, requiring both models at every observed row
 #'
 #' A user outcome formula with a term undefined at some observed row, such as
 #' `log(a)` where the exposure is not positive, leaves those rows without a
 #' prediction or a residual, so the bootstrap outcome cannot be drawn there and
-#' the residual spread it is drawn with is not finite. That is an error. The
-#' warnings raised while computing the term there say the same thing and are
-#' dropped with it; otherwise they are passed on.
+#' the residual spread it is drawn with is not finite. A treatment formula with
+#' a covariate term undefined at some observed row leaves those rows without a
+#' fitted mechanism to draw the exposure from. Both are errors. The warnings
+#' raised while computing the term there say the same thing and are dropped
+#' with it; otherwise they are passed on.
 #'
 #' @param fitters The fitters from `eta_fitters()`.
 #' @param a The coded exposure.
@@ -2234,6 +2363,22 @@ eta_bias_bootstrap <- function(
 #' @noRd
 eta_observed_fit <- function(fitters, a, y, formulas, call) {
   observed <- eta_capture_warnings(fitters$observed(a, y))
+  mechanism <- observed$value$gmat %||% observed$value$ps_fitted
+  undefined <- sum(!eta_finite_rows(as.matrix(mechanism)))
+  if (undefined > 0) {
+    formula_shown <- deparse1(formulas$exposure)
+    abort(
+      c(
+        "{.arg exposure_formula} must be defined at every observed row.",
+        x = paste(
+          "{.code {formula_shown}} has no finite fitted value at {undefined}",
+          "observed row{?s}."
+        )
+      ),
+      error_class = "positively_domain_error",
+      call = call
+    )
+  }
   undefined <- sum(!is.finite(observed$value$residuals))
   if (undefined > 0) {
     formula_shown <- deparse1(formulas$outcome)
@@ -2644,7 +2789,8 @@ eta_fitters <- function(
   outcome_name,
   q_family,
   formulas,
-  spec
+  spec,
+  call = rlang::caller_env()
 ) {
   numeric_covariates <- all(vapply(covariates, is.numeric, logical(1)))
   if (formulas$default && numeric_covariates) {
@@ -2656,7 +2802,8 @@ eta_fitters <- function(
       outcome_name = outcome_name,
       q_family = q_family,
       formulas = formulas,
-      spec = spec
+      spec = spec,
+      call = call
     )
   }
 }
@@ -2684,7 +2831,15 @@ eta_fitters <- function(
 #' @keywords internal
 #' @noRd
 eta_multinom_probs <- function(formula, frame, n, k) {
-  fit <- nnet::multinom(formula, data = frame, trace = FALSE)
+  # A row where a covariate term is undefined is padded back as missing rather
+  # than dropped, so the fitted matrix keeps one row per observation and the
+  # caller can name the fault.
+  fit <- nnet::multinom(
+    formula,
+    data = frame,
+    trace = FALSE,
+    na.action = stats::na.exclude
+  )
   fitted <- stats::fitted(fit)
   # Reshaping to the expected dimensions would recycle silently if a future
   # nnet returned a different shape, and a recycled probability matrix is a
@@ -2868,7 +3023,8 @@ eta_fitters_formula <- function(
   outcome_name,
   q_family,
   formulas,
-  spec
+  spec,
+  call = rlang::caller_env()
 ) {
   binomial_family <- stats::binomial()
   gaussian_family <- stats::gaussian()
@@ -2932,11 +3088,26 @@ eta_fitters_formula <- function(
     )
     terms <- attr(frame, "terms")
     design <- stats::model.matrix(terms, frame)
+    response <- stats::model.response(frame)
+    offset <- stats::model.offset(frame)
+    # A term that is infinite rather than missing, as log() is at zero, passes
+    # the missing-value screen of the model frame but has no fit, so its rows
+    # are left out as well.
+    usable <- eta_finite_rows(cbind(design, response, offset))
+    if (!all(usable)) {
+      design <- design[usable, , drop = FALSE]
+      response <- if (is.matrix(response)) {
+        response[usable, , drop = FALSE]
+      } else {
+        response[usable]
+      }
+      offset <- offset[usable]
+    }
     fit <- suppressWarnings(stats::glm.fit(
       design,
-      stats::model.response(frame),
+      response,
       family = family,
-      offset = stats::model.offset(frame)
+      offset = offset
     ))
     coef <- fit$coefficients
     coef[is.na(coef)] <- 0
@@ -2952,15 +3123,20 @@ eta_fitters_formula <- function(
   predict_fit <- function(fit, frame) {
     predict_frame(
       fit,
-      stats::model.frame(
-        fit$terms,
-        data = frame,
-        na.action = stats::na.pass,
-        xlev = fit$xlevels
-      )
+      stats::model.frame(fit$terms, data = frame, na.action = stats::na.pass)
     )
   }
+  # A factor level the fit never saw has no coefficient, so a row at one is
+  # undefined, as a working-model term at a level the observed exposure never
+  # took is, rather than an error that ends the run. Recoding to the fit's
+  # levels keeps a level the rows do not hold as a column of its own.
   predict_frame <- function(fit, frame) {
+    for (name in names(fit$xlevels)) {
+      frame[[name]] <- factor(
+        as.character(frame[[name]]),
+        levels = fit$xlevels[[name]]
+      )
+    }
     design <- stats::model.matrix(
       fit$terms,
       frame,
@@ -3019,8 +3195,20 @@ eta_fitters_formula <- function(
     function(idx, values) {
       at_values <- lapply(covariates, function(column) column[idx])
       at_values[[exposure_name]] <- exposure_column(values)
-      predict_fit(q_fit, at_values)
+      away_from_data(predict_fit(q_fit, at_values))
     }
+  }
+  outcome_shown <- deparse1(formulas$outcome)
+  away_from_data <- function(expr) {
+    tryCatch(expr, error = function(condition) {
+      eta_abort_away(
+        "outcome_formula",
+        outcome_shown,
+        exposure_name,
+        condition,
+        call
+      )
+    })
   }
   # Predictions at every pair of covariate row and exposure value, stacked with
   # the rows varying fastest. A variable of the model that reads the exposure
@@ -3049,12 +3237,7 @@ eta_fitters_formula <- function(
     frame_at <- function(rows, exposure) {
       at <- lapply(covariates, function(column) column[rows])
       at[[exposure_name]] <- exposure_column(exposure)
-      stats::model.frame(
-        q_fit$terms,
-        data = at,
-        na.action = stats::na.pass,
-        xlev = q_fit$xlevels
-      )
+      stats::model.frame(q_fit$terms, data = at, na.action = stats::na.pass)
     }
     if (!all(by_value | by_row)) {
       return(predict_frame(
@@ -3103,7 +3286,9 @@ eta_fitters_formula <- function(
         (seq_along(values) - 1L) %/% per_chunk
       )
       means <- lapply(chunks, function(chunk) {
-        predictions <- predict_grid(q_fit, rows$idx, values[chunk])
+        predictions <- away_from_data(
+          predict_grid(q_fit, rows$idx, values[chunk])
+        )
         eta_row_means(
           matrix(predictions, nrow = n_rows, ncol = length(chunk)),
           rows

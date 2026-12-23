@@ -383,6 +383,64 @@
       Caused by error:
       ! object 'no_such_variable_anywhere' not found
 
+# an exposure formula undefined at observed rows is a classed error
+
+    Code
+      fit_eta(data, "ipw", exposure_type = "continuous", exposure_formula = a ~ log(
+        x1) + x2, n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `exposure_formula` must be defined at every observed row.
+      x `a ~ log(x1) + x2` has no finite fitted value at 106 observed rows.
+
+# an exposure formula must model the bare exposure
+
+    Code
+      fit_eta(data, "ipw", exposure_type = "continuous", exposure_formula = log(a +
+      10) ~ x1 + x2, n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `exposure_formula` must have the exposure column itself as its response.
+      x Its response is `log(a + 10)`.
+      i The treatment model is read as the mechanism the exposure is drawn from, so its response is `a`, unchanged.
+
+---
+
+    Code
+      fit_eta(data, "ipw", exposure_type = "continuous", exposure_formula = ~ x1 + x2,
+      n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `exposure_formula` must have the exposure column itself as its response.
+      x `~x1 + x2` has no response.
+      i The treatment model is read as the mechanism the exposure is drawn from, so its response is `a`, unchanged.
+
+# a working model whose levels follow the values it is given is a classed error
+
+    Code
+      fit_eta(data, "ipw", exposure_type = "continuous", msm_formula = ~ relevel(
+        factor(a > 0.7), "TRUE"), n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `msm_formula` must be a model that can be evaluated at any exposure value.
+      x `~relevel(factor(a > 0.7), "TRUE")` could not be evaluated at exposure values away from the observed data.
+      i A term whose levels follow the values it is given fails where those values reach only one of them; give it fixed levels, as in `factor(a > 0, levels = c(FALSE, TRUE))`.
+      Caused by error in `relevel.factor()`:
+      ! 'ref' must be an existing level
+
+---
+
+    Code
+      fit_eta(data, "gcomp", exposure_type = "continuous", outcome_formula = y ~
+        relevel(factor(a > 0.7), "TRUE") + x1 + x2, n_boot = 2)
+    Condition
+      Error in `check_eta_bias()`:
+      ! `outcome_formula` must be a model that can be evaluated at any exposure value.
+      x `y ~ relevel(factor(a > 0.7), "TRUE") + x1 + x2` could not be evaluated at exposure values away from the observed data.
+      i A term whose levels follow the values it is given fails where those values reach only one of them; give it fixed levels, as in `factor(a > 0, levels = c(FALSE, TRUE))`.
+      Caused by error in `relevel.factor()`:
+      ! 'ref' must be an existing level
+
 # an outcome formula undefined at observed exposures is a classed error
 
     Code
