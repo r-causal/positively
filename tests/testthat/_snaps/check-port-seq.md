@@ -1,3 +1,13 @@
+# a skipped time point's warning says the rule cannot be applied
+
+    Code
+      writeLines(caught$warnings)
+    Output
+      Time point 2 was skipped: the low-support rule cannot be applied to its risk set.
+      i The risk set holds 0 subjects and the prevalence threshold resolved to 0.05.
+      Censoring at time point 2 was skipped: the low-support rule cannot be applied to its risk set.
+      i The risk set holds 0 subjects and the prevalence threshold resolved to 0.05.
+
 # the sequential print method is stable
 
     Code

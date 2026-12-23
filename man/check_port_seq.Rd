@@ -189,9 +189,9 @@ c1 <- rnorm(n)
 a1 <- rbinom(n, 1, 0.3)
 # Monotone treatment: once treated, stays treated.
 a2 <- a1
-followers <- a1 == 0
+untreated <- a1 == 0
 # Subjects with c1 > 1 never initiate at time 2.
-a2[followers] <- rbinom(sum(followers), 1, ifelse(c1[followers] > 1, 0, 0.4))
+a2[untreated] <- rbinom(sum(untreated), 1, ifelse(c1[untreated] > 1, 0, 0.4))
 df <- data.frame(c1 = c1, a1 = a1, a2 = a2)
 
 result <- check_port_seq(df, c(a1, a2), list(c1))
