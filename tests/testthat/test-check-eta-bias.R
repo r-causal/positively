@@ -560,6 +560,43 @@ test_that("check_eta_bias() handles non-syntactic exposure and outcome names", {
   expect_true(is.finite(res@truth))
 })
 
+test_that("covariate names holding a backtick reach the model formulas intact", {
+  local_quiet()
+  withr::local_seed(1)
+  n <- 200
+  data <- data.frame(
+    a = stats::rbinom(n, 1L, 0.5),
+    y = stats::rnorm(n),
+    `x\`1` = stats::rnorm(n),
+    `g\`2` = factor(sample(c("p", "q"), n, replace = TRUE)),
+    check.names = FALSE
+  )
+  # The factor covariate takes the formula path, where the default formulas are
+  # built from the column names as text.
+  res <- check_eta_bias(
+    data,
+    a,
+    y,
+    c(`x\`1`, `g\`2`),
+    estimator = "gcomp",
+    n_boot = 5
+  )
+  expect_true(is.finite(res@results$bias))
+
+  # The default working model is built from the exposure's name as text too.
+  data$`a\`0` <- stats::rnorm(n)
+  continuous <- check_eta_bias(
+    data,
+    `a\`0`,
+    y,
+    c(`x\`1`, `g\`2`),
+    estimator = "gcomp",
+    exposure_type = "continuous",
+    n_boot = 5
+  )
+  expect_true(is.finite(continuous@results$bias))
+})
+
 test_that("check_eta_bias() aborts on a non-0/1 binary outcome", {
   local_quiet()
   data <- sim_eta_good(n = 100, seed = 1)
