@@ -290,6 +290,32 @@ test_that("check_eta_bias() aborts on missing exposure, outcome, or covariate va
   )
 })
 
+test_that("check_eta_bias() rejects non-finite exposure, outcome, or covariate values", {
+  local_quiet()
+  data <- sim_eta_continuous(n = 100, seed = 1)
+
+  inf_exposure <- data
+  inf_exposure$a[1] <- Inf
+  expect_error(
+    check_eta_bias(inf_exposure, a, y, c(x1, x2), n_boot = 10),
+    class = "positively_range_error"
+  )
+
+  inf_outcome <- data
+  inf_outcome$y[1] <- -Inf
+  expect_error(
+    check_eta_bias(inf_outcome, a, y, c(x1, x2), n_boot = 10),
+    class = "positively_range_error"
+  )
+
+  inf_covariate <- data
+  inf_covariate$x1[1] <- Inf
+  expect_error(
+    check_eta_bias(inf_covariate, a, y, c(x1, x2), n_boot = 10),
+    class = "positively_range_error"
+  )
+})
+
 test_that("check_eta_bias() validates the estimator against a fixed set", {
   local_quiet()
   data <- sim_eta_good(n = 80, seed = 1)

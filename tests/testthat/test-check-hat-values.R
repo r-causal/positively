@@ -388,6 +388,70 @@ test_that("a covariate with one observed level aborts as a rank failure", {
   )
 })
 
+test_that("an unused factor level does not read as a rank failure", {
+  local_quiet()
+  data <- sim_hat_grouped(200, seed = 1)
+  padded <- data
+  padded$g <- factor(as.character(padded$g), levels = c("a", "b", "c", "zzz"))
+
+  withr::local_seed(11)
+  reference <- check_hat_values(data, dose, c(x1, g), null_reps = 20)
+  withr::local_seed(11)
+  res <- check_hat_values(padded, dose, c(x1, g), null_reps = 20)
+
+  expect_identical(res@p, reference@p)
+  expect_equal(res@results$hat_value, reference@results$hat_value)
+  expect_identical(res@null_dist, reference@null_dist)
+})
+
+test_that("check_hat_values() rejects non-finite exposure or covariate values", {
+  local_quiet()
+  data <- sim_hat_linear(80, beta = 1, seed = 1)
+
+  inf_exposure <- data
+  inf_exposure$dose[1] <- Inf
+  expect_error(
+    check_hat_values(inf_exposure, dose, x1, null_reps = 2),
+    class = "positively_range_error"
+  )
+
+  inf_covariate <- data
+  inf_covariate$x1[1] <- -Inf
+  expect_error(
+    check_hat_values(inf_covariate, dose, x1, null_reps = 2),
+    class = "positively_range_error"
+  )
+})
+
+test_that("a null draw whose design is singular is redrawn", {
+  local_quiet()
+  # Five rows and three distinct doses: a bootstrap draw that repeats one dose
+  # across both covariate rows of z = 0, or across all three of z = 1, leaves the
+  # null design short of full rank, which happens in about one draw in twenty.
+  data <- data.frame(dose = c(0, 0, 1, 1, 2), z = c(1, 0, 1, 0, 1))
+  withr::local_seed(1)
+  res <- check_hat_values(
+    data,
+    dose,
+    z,
+    null_reps = 200,
+    null_method = "bootstrap",
+    exposure_type = "continuous"
+  )
+
+  expect_length(res@null_dist, 200)
+  expect_true(all(is.finite(res@null_dist)))
+  expect_true(all(res@null_dist >= 0 & res@null_dist <= 1))
+})
+
+test_that("a null that never draws a full-rank design aborts as a rank failure", {
+  covariates <- matrix(c(1, 0, 1, 0, 1), ncol = 1)
+  expect_error(
+    draw_null_gram_inverse(function() rep(1, 5), covariates),
+    class = "positively_rank_error"
+  )
+})
+
 # ---- Declared exposure type ------------------------------------------------
 
 test_that("a declared continuous type runs the diagnostic on a coarse dose", {

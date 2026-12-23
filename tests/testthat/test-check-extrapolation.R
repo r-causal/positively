@@ -363,6 +363,35 @@ test_that("a logical covariate returns finite geometric variability and results"
   expect_true(all(is.finite(res@results$frac_nearby)))
 })
 
+test_that("an integer covariate spanning more than the integer range matches its double", {
+  local_quiet()
+  # max - min of these integers is about 4.3e9, past what an integer holds, so
+  # the range has to be taken in double precision.
+  data <- withr::with_seed(1, {
+    big <- sample(
+      c(-.Machine$integer.max, .Machine$integer.max, -5L:5L),
+      100,
+      replace = TRUE
+    )
+    tibble::tibble(
+      exposure = rep(0:1, each = 50),
+      x1 = stats::rnorm(100),
+      big = big,
+      big_double = as.double(big)
+    )
+  })
+  res <- check_extrapolation(data, exposure, c(x1, big), hull = FALSE)
+  reference <- check_extrapolation(
+    data,
+    exposure,
+    c(x1, big_double),
+    hull = FALSE
+  )
+
+  expect_equal(res@geometric_variability, reference@geometric_variability)
+  expect_equal(res@results, reference@results)
+})
+
 # ---- Result class and properties ------------------------------------------
 
 test_that("check_extrapolation() returns an extrapolation_result diagnostic", {

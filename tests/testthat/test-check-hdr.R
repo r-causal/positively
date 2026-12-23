@@ -301,6 +301,56 @@ test_that("check_hdr() aborts on missing exposure or covariate values", {
   )
 })
 
+test_that("check_hdr() rejects non-finite exposure or covariate values", {
+  local_quiet()
+  data <- sim_hdr_linear(80, seed = 1)
+
+  inf_exposure <- data
+  inf_exposure$exposure[1] <- Inf
+  expect_error(
+    check_hdr(inf_exposure, exposure, l, values = 0),
+    class = "positively_range_error"
+  )
+
+  inf_covariate <- data
+  inf_covariate$l[1] <- -Inf
+  expect_error(
+    check_hdr(inf_covariate, exposure, l, values = 0),
+    class = "positively_range_error"
+  )
+})
+
+test_that("check_hdr_seq() rejects non-finite exposure, covariate, or baseline values", {
+  local_quiet()
+  data <- sim_hdr_seq_meanshift(120, seed = 1)
+
+  inf_exposure <- data
+  inf_exposure$a2[1] <- Inf
+  expect_error(
+    check_hdr_seq(inf_exposure, c(a1, a2, a3), list(l0, l1, l2)),
+    class = "positively_range_error"
+  )
+
+  inf_covariate <- data
+  inf_covariate$l1[1] <- Inf
+  expect_error(
+    check_hdr_seq(inf_covariate, c(a1, a2, a3), list(l0, l1, l2)),
+    class = "positively_range_error"
+  )
+
+  inf_baseline <- data
+  inf_baseline$l0[1] <- -Inf
+  expect_error(
+    check_hdr_seq(
+      inf_baseline,
+      c(a1, a2, a3),
+      list(l1, l2, l2),
+      .baseline = l0
+    ),
+    class = "positively_range_error"
+  )
+})
+
 test_that("check_hdr() aborts on fewer than two observations", {
   local_quiet()
   data <- tibble::tibble(exposure = 0.5, l = -0.2)

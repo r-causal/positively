@@ -983,6 +983,31 @@ test_that("the profile frame is the fraction the profile view draws", {
   expect_equal(line$y, frame$fraction)
 })
 
+test_that("the profile frame keeps percentiles that differ only in floating point apart", {
+  local_quiet()
+  # 0.1 + 0.2 is not 0.3, and both print as 0.3, so any grouping that passes
+  # the percentiles through text merges two distinct candidate sets.
+  probs <- c(0.3, 0.1 + 0.2, 0.5)
+  res <- check_hat_values(
+    sim_pull_hat(),
+    dose,
+    x1,
+    probs = probs,
+    null_reps = 5
+  )
+
+  frame <- pull_plot_data(res, type = "profile")
+
+  expect_identical(nrow(frame), 3L)
+  expect_identical(frame$prob, sort(probs))
+  expected <- vapply(
+    sort(probs),
+    function(prob) mean(res@results$high_leverage[res@results$prob == prob]),
+    numeric(1)
+  )
+  expect_identical(frame$fraction, expected)
+})
+
 # ---- PoRT -----------------------------------------------------------------
 
 # A deterministic reading-rule anchor. One binary covariate g: 300 rows at
