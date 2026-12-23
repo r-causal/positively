@@ -10,8 +10,8 @@ pull_plot_data(x, ...)
 \item{x}{A \link{positivity_diagnostic} or a \link{positivity_check}.}
 
 \item{...}{Passed to methods. A class drawing more than one view takes
-\code{type}, the name of the view whose data to return, matched against that
-class's \code{\link[=autoplot]{autoplot()}} menu. A \code{\link[=check_port]{check_port()}} result takes
+\code{type}, the name of the view whose data to return, matched against the
+views that class's \code{\link[=autoplot]{autoplot()}} method offers. A \code{\link[=check_port]{check_port()}} result takes
 \code{low_support_only} as \code{\link[=autoplot]{autoplot()}} does, and a \link{positivity_check} takes the
 name of the diagnostic to pull.}
 }
@@ -19,33 +19,29 @@ name of the diagnostic to pull.}
 A \link[tibble:tibble]{tibble} holding one view's data.
 }
 \description{
-\code{pull_plot_data()} returns the tibble one view of a diagnostic result draws.
-A reader can rebuild the figure with \code{\link[ggplot2:ggplot]{ggplot2::ggplot()}} directly, take the
-numbers somewhere else, or read what a view is showing without rendering it.
+\code{pull_plot_data()} returns the data used to draw a diagnostic plot, so you
+can rebuild the figure with \code{\link[ggplot2:ggplot]{ggplot2::ggplot()}}, use the numbers elsewhere,
+or inspect a view without rendering it.
 }
 \details{
-A view returns exactly one tibble, whatever the figure does with it. Where a
-view splits its rows across layers, the whole frame comes back and the split
-stays derivable from it.
-
-\code{type} names the view. Each method mirrors its class's \code{\link[=autoplot]{autoplot()}} menu,
-including the view that menu defaults to, so \code{pull_plot_data(x)} returns the
-frame \code{autoplot(x)} draws. Every view is built from the frame this returns,
-so the figure and the frame cannot disagree, and a view a result cannot draw
-is refused here exactly as \code{autoplot()} refuses it.
+Each call returns one tibble, including when the plot uses multiple layers.
+Use the same \code{type} argument as \code{\link[=autoplot]{autoplot()}} to select a view. The default
+view and its input requirements match those of \code{\link[=autoplot]{autoplot()}}, so
+\code{pull_plot_data(x)} returns the data \code{autoplot(x)} draws. Every view is built
+from the tibble this returns, so the figure and the data cannot disagree.
 
 For a \code{\link[=check_edp]{check_edp()}} result:
 \itemize{
-\item \code{"boxplot"} returns the box statistics themselves, one row per
-intervention, or one row per measure and intervention for the estimator
-variant. \code{ymin} and \code{ymax} are the fifth and the ninety-fifth percentile,
-\code{lower}, \code{middle}, and \code{upper} are the quartiles, \code{n} is the number of
-observations summarized, and \code{outliers} is a list-column of the values
-lying outside the whiskers, which the view draws as points. The estimator
-variant covers \code{edp_outcome} and \code{edp_treatment}; \code{ideal_weight} shares no
-scale with them and is left to the scatter view.
-\item \code{"histogram"}, \code{"ecdf"}, and \code{"density"} return the results at their own
-grain, one row per observation and intervention, with \code{intervention} as a
+\item \code{"boxplot"} returns precomputed summaries, one row per intervention, or
+one row per intervention and measure for the estimator variant. \code{ymin} and
+\code{ymax} are the fifth and ninety-fifth percentiles. \code{lower}, \code{middle}, and
+\code{upper} are the first quartile, median, and third quartile. \code{n} is the
+number of observations, and \code{outliers} contains the values outside the
+whiskers, which the view draws as points. The estimator variant covers
+\code{edp_outcome} and \code{edp_treatment}; \code{ideal_weight} shares no scale with
+them and is left to the scatter view.
+\item \code{"histogram"}, \code{"ecdf"}, and \code{"density"} return the individual results,
+one row per observation and intervention, with \code{intervention} as a
 factor whose levels follow the order the interventions were given in. The
 label is what separates the interventions rather than \code{value}, which a
 function intervention varies from observation to observation.
@@ -57,64 +53,57 @@ variant, and asking for it after a data-variant run is an error.
 
 For a \code{\link[=check_density_ratios]{check_density_ratios()}} result:
 \itemize{
-\item \code{"distribution"} returns one row per ratio and time point, \code{time} and
-\code{ratio}. That is the grain the point-treatment histogram bins and the
-time-varying boxplot summarizes, and the raw ratios live nowhere else in
-the result.
-\item \code{"cumulative"} returns the cumulative-product summaries the series view
-draws, one row per time point and statistic, with \code{series} naming the
-summary in the words the key uses. It needs a time-varying input.
+\item \code{"distribution"} returns the ratios stored in \verb{@ratios} as a tibble with
+columns \code{time} and \code{ratio}, one row per observation and time point.
+\item \code{"cumulative"} returns the cumulative-product quantiles and maximum, one
+row per time point and statistic, with \code{series} naming the summary as the
+legend does. It needs a time-varying input.
 }
 
 For a \code{\link[=check_eta_bias]{check_eta_bias()}} result:
 \itemize{
-\item \code{"bootstrap"} returns one row per bootstrap draw, keyed on the estimand
-\code{term}, on the truncation \code{level}, and on the \code{label} its facet strip
-reads. The view bins the \code{estimate}. Each draw also carries the \code{truth} its
-term was aimed at, which the view draws as a reference line, one per term
-rather than one per draw, since a term's truth is the same in every draw.
-\item \code{"sweep"} returns one row per term and truncation level, holding the
-\code{truncation} the sweep is drawn against, the \code{bias}, and the \code{lower} and
-\code{upper} ends of the band two Monte Carlo standard errors either side of
-it. It needs a sweep of more than one level.
+\item \code{"bootstrap"} returns one row per retained bootstrap estimate for each
+estimand term and truncation setting. The columns \code{term}, \code{level}, and
+\code{label} identify the panel. \code{estimate} contains the bootstrap estimate, and
+\code{truth} contains the corresponding target, which the view draws as one
+reference line per term.
+\item \code{"sweep"} returns one row per term and truncation setting, with the
+\code{truncation} setting, the \code{bias}, and the \code{lower} and \code{upper} endpoints of
+the band extending two Monte Carlo standard errors in each direction. It
+needs results for more than one truncation setting.
 }
 
 For a \code{\link[=check_hat_values]{check_hat_values()}} result:
 \itemize{
-\item \code{"null"} returns the null replicates in \code{phi}. The three numbers the
-figure marks beside them, \code{null_quantile}, \code{phi_hat}, and \code{conf_level},
-ride as repeated columns.
-\item \code{"profile"} returns one row per exposure percentile the candidates were
-built at, \code{prob} and the \code{fraction} of that percentile's candidates
-reading as high leverage. The results hold one row per candidate, so the
-aggregation is what this view adds.
+\item \code{"null"} returns one row per null replicate in \code{phi}. The columns
+\code{phi_hat} and \code{null_quantile} give the positions of the two reference
+lines. \code{conf_level} gives the probability used to select the null
+quantile. These three columns are repeated across replicates.
+\item \code{"profile"} returns one row per exposure percentile at which candidates
+were constructed, with \code{prob} and the \code{fraction} of that percentile's
+candidates with high leverage. The results hold one row per candidate, so
+this view aggregates them.
 }
 
 For a \code{\link[=check_port]{check_port()}} or \code{\link[=check_port_seq]{check_port_seq()}} result there is one view, so the
-method takes \code{low_support_only} where a menu would take \code{type}. It returns
-one row per bar: the reported subgroups, with a leaf that more than one tree
-reported collapsed to a single row, the display \code{label}, the \code{width}
+method takes \code{low_support_only} instead of \code{type}. It returns one row per
+bar: the distinct reported subgroups, the display \code{label}, the \code{width}
 proportional to subgroup size, and the pair of thresholds the row's
 prevalence was judged against in \code{beta_lower} and \code{beta_upper}. A row has
 low support when its prevalence is at or below \code{beta_lower}, or at or above
 \code{beta_upper}, and its subgroup is large enough to meet \code{alpha}.
 
-For a \code{\link[=check_hdr]{check_hdr()}} or \code{\link[=check_hdr_seq]{check_hdr_seq()}} result there is one view, and the
-frame is the results with \code{time} as a factor where a sequential run carries
-one, because the wave separates the curves rather than measuring anything.
+For \code{\link[=check_hdr]{check_hdr()}} and \code{\link[=check_hdr_seq]{check_hdr_seq()}}, the function returns the results
+with \code{time} converted to a factor when present.
 
-For a \code{\link[=check_extrapolation]{check_extrapolation()}} result:
-\itemize{
-\item \code{"distribution"} returns the results with \code{exposure} as a factor, which is
-what panels the histograms.
-\item \code{"hull"} returns the same rows with \code{membership}, the reading of \code{in_hull}
-that the stacked bars and the key both use. It needs the hull test to have
-run.
-}
+For \code{\link[=check_extrapolation]{check_extrapolation()}}, \code{"distribution"} returns the results with
+\code{exposure} as a factor for faceting. \code{"hull"} also includes \code{membership}, a
+factor derived from \code{in_hull} for the stacked bars and legend. This view
+requires a completed hull test.
 
-A \link{positivity_check} holds one frame per child rather than a frame of its
-own, so name the diagnostic to pull: \code{pull_plot_data(check, "port")}. The
-frame is that child's, unchanged, and a \code{type} passed alongside reaches it.
+A \link{positivity_check} has no plot data of its own, so name the diagnostic to
+pull: \code{pull_plot_data(check, "port")}. The result is that diagnostic's plot
+data, unchanged, and a \code{type} passed alongside is applied to it.
 }
 \examples{
 set.seed(1)

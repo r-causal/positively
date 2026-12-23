@@ -3,33 +3,29 @@
 
 #' Pull the data behind a plot
 #'
-#' `pull_plot_data()` returns the tibble one view of a diagnostic result draws.
-#' A reader can rebuild the figure with [ggplot2::ggplot()] directly, take the
-#' numbers somewhere else, or read what a view is showing without rendering it.
+#' `pull_plot_data()` returns the data used to draw a diagnostic plot, so you
+#' can rebuild the figure with [ggplot2::ggplot()], use the numbers elsewhere,
+#' or inspect a view without rendering it.
 #'
 #' @details
-#' A view returns exactly one tibble, whatever the figure does with it. Where a
-#' view splits its rows across layers, the whole frame comes back and the split
-#' stays derivable from it.
-#'
-#' `type` names the view. Each method mirrors its class's [autoplot()] menu,
-#' including the view that menu defaults to, so `pull_plot_data(x)` returns the
-#' frame `autoplot(x)` draws. Every view is built from the frame this returns,
-#' so the figure and the frame cannot disagree, and a view a result cannot draw
-#' is refused here exactly as `autoplot()` refuses it.
+#' Each call returns one tibble, including when the plot uses multiple layers.
+#' Use the same `type` argument as [autoplot()] to select a view. The default
+#' view and its input requirements match those of [autoplot()], so
+#' `pull_plot_data(x)` returns the data `autoplot(x)` draws. Every view is built
+#' from the tibble this returns, so the figure and the data cannot disagree.
 #'
 #' For a [check_edp()] result:
 #'
-#' * `"boxplot"` returns the box statistics themselves, one row per
-#'   intervention, or one row per measure and intervention for the estimator
-#'   variant. `ymin` and `ymax` are the fifth and the ninety-fifth percentile,
-#'   `lower`, `middle`, and `upper` are the quartiles, `n` is the number of
-#'   observations summarized, and `outliers` is a list-column of the values
-#'   lying outside the whiskers, which the view draws as points. The estimator
-#'   variant covers `edp_outcome` and `edp_treatment`; `ideal_weight` shares no
-#'   scale with them and is left to the scatter view.
-#' * `"histogram"`, `"ecdf"`, and `"density"` return the results at their own
-#'   grain, one row per observation and intervention, with `intervention` as a
+#' * `"boxplot"` returns precomputed summaries, one row per intervention, or
+#'   one row per intervention and measure for the estimator variant. `ymin` and
+#'   `ymax` are the fifth and ninety-fifth percentiles. `lower`, `middle`, and
+#'   `upper` are the first quartile, median, and third quartile. `n` is the
+#'   number of observations, and `outliers` contains the values outside the
+#'   whiskers, which the view draws as points. The estimator variant covers
+#'   `edp_outcome` and `edp_treatment`; `ideal_weight` shares no scale with
+#'   them and is left to the scatter view.
+#' * `"histogram"`, `"ecdf"`, and `"density"` return the individual results,
+#'   one row per observation and intervention, with `intervention` as a
 #'   factor whose levels follow the order the interventions were given in. The
 #'   label is what separates the interventions rather than `value`, which a
 #'   function intervention varies from observation to observation.
@@ -40,65 +36,59 @@
 #'
 #' For a [check_density_ratios()] result:
 #'
-#' * `"distribution"` returns one row per ratio and time point, `time` and
-#'   `ratio`. That is the grain the point-treatment histogram bins and the
-#'   time-varying boxplot summarizes, and the raw ratios live nowhere else in
-#'   the result.
-#' * `"cumulative"` returns the cumulative-product summaries the series view
-#'   draws, one row per time point and statistic, with `series` naming the
-#'   summary in the words the key uses. It needs a time-varying input.
+#' * `"distribution"` returns the ratios stored in `@ratios` as a tibble with
+#'   columns `time` and `ratio`, one row per observation and time point.
+#' * `"cumulative"` returns the cumulative-product quantiles and maximum, one
+#'   row per time point and statistic, with `series` naming the summary as the
+#'   legend does. It needs a time-varying input.
 #'
 #' For a [check_eta_bias()] result:
 #'
-#' * `"bootstrap"` returns one row per bootstrap draw, keyed on the estimand
-#'   `term`, on the truncation `level`, and on the `label` its facet strip
-#'   reads. The view bins the `estimate`. Each draw also carries the `truth` its
-#'   term was aimed at, which the view draws as a reference line, one per term
-#'   rather than one per draw, since a term's truth is the same in every draw.
-#' * `"sweep"` returns one row per term and truncation level, holding the
-#'   `truncation` the sweep is drawn against, the `bias`, and the `lower` and
-#'   `upper` ends of the band two Monte Carlo standard errors either side of
-#'   it. It needs a sweep of more than one level.
+#' * `"bootstrap"` returns one row per retained bootstrap estimate for each
+#'   estimand term and truncation setting. The columns `term`, `level`, and
+#'   `label` identify the panel. `estimate` contains the bootstrap estimate, and
+#'   `truth` contains the corresponding target, which the view draws as one
+#'   reference line per term.
+#' * `"sweep"` returns one row per term and truncation setting, with the
+#'   `truncation` setting, the `bias`, and the `lower` and `upper` endpoints of
+#'   the band extending two Monte Carlo standard errors in each direction. It
+#'   needs results for more than one truncation setting.
 #'
 #' For a [check_hat_values()] result:
 #'
-#' * `"null"` returns the null replicates in `phi`. The three numbers the
-#'   figure marks beside them, `null_quantile`, `phi_hat`, and `conf_level`,
-#'   ride as repeated columns.
-#' * `"profile"` returns one row per exposure percentile the candidates were
-#'   built at, `prob` and the `fraction` of that percentile's candidates
-#'   reading as high leverage. The results hold one row per candidate, so the
-#'   aggregation is what this view adds.
+#' * `"null"` returns one row per null replicate in `phi`. The columns
+#'   `phi_hat` and `null_quantile` give the positions of the two reference
+#'   lines. `conf_level` gives the probability used to select the null
+#'   quantile. These three columns are repeated across replicates.
+#' * `"profile"` returns one row per exposure percentile at which candidates
+#'   were constructed, with `prob` and the `fraction` of that percentile's
+#'   candidates with high leverage. The results hold one row per candidate, so
+#'   this view aggregates them.
 #'
 #' For a [check_port()] or [check_port_seq()] result there is one view, so the
-#' method takes `low_support_only` where a menu would take `type`. It returns
-#' one row per bar: the reported subgroups, with a leaf that more than one tree
-#' reported collapsed to a single row, the display `label`, the `width`
+#' method takes `low_support_only` instead of `type`. It returns one row per
+#' bar: the distinct reported subgroups, the display `label`, the `width`
 #' proportional to subgroup size, and the pair of thresholds the row's
 #' prevalence was judged against in `beta_lower` and `beta_upper`. A row has
 #' low support when its prevalence is at or below `beta_lower`, or at or above
 #' `beta_upper`, and its subgroup is large enough to meet `alpha`.
 #'
-#' For a [check_hdr()] or [check_hdr_seq()] result there is one view, and the
-#' frame is the results with `time` as a factor where a sequential run carries
-#' one, because the wave separates the curves rather than measuring anything.
+#' For [check_hdr()] and [check_hdr_seq()], the function returns the results
+#' with `time` converted to a factor when present.
 #'
-#' For a [check_extrapolation()] result:
+#' For [check_extrapolation()], `"distribution"` returns the results with
+#' `exposure` as a factor for faceting. `"hull"` also includes `membership`, a
+#' factor derived from `in_hull` for the stacked bars and legend. This view
+#' requires a completed hull test.
 #'
-#' * `"distribution"` returns the results with `exposure` as a factor, which is
-#'   what panels the histograms.
-#' * `"hull"` returns the same rows with `membership`, the reading of `in_hull`
-#'   that the stacked bars and the key both use. It needs the hull test to have
-#'   run.
-#'
-#' A [positivity_check] holds one frame per child rather than a frame of its
-#' own, so name the diagnostic to pull: `pull_plot_data(check, "port")`. The
-#' frame is that child's, unchanged, and a `type` passed alongside reaches it.
+#' A [positivity_check] has no plot data of its own, so name the diagnostic to
+#' pull: `pull_plot_data(check, "port")`. The result is that diagnostic's plot
+#' data, unchanged, and a `type` passed alongside is applied to it.
 #'
 #' @param x A [positivity_diagnostic] or a [positivity_check].
 #' @param ... Passed to methods. A class drawing more than one view takes
-#'   `type`, the name of the view whose data to return, matched against that
-#'   class's [autoplot()] menu. A [check_port()] result takes
+#'   `type`, the name of the view whose data to return, matched against the
+#'   views that class's [autoplot()] method offers. A [check_port()] result takes
 #'   `low_support_only` as [autoplot()] does, and a [positivity_check] takes the
 #'   name of the diagnostic to pull.
 #'
@@ -232,12 +222,13 @@ edp_boxplot_frame <- function(x) {
 #' Require the estimator variant for the scatter view
 #'
 #' The scatter view reads `edp_outcome`, `edp_treatment`, and `ideal_weight`,
-#' which only the estimator variant computes. Both the plot and the accessor
-#' gate here, so a reader is told the same thing whichever they asked for and is
-#' shown the call they made.
+#' which only the estimator variant computes. The plot method and
+#' `pull_plot_data()` share this validation so that both report the same error
+#' for an unavailable view.
 #'
 #' @param x An `edp_result`.
-#' @param call The call to blame, or the calling environment.
+#' @param call The call or calling environment used to construct the error
+#'   message.
 #'
 #' @return `NULL`, invisibly, when the run is the estimator variant.
 #' @keywords internal
@@ -304,8 +295,8 @@ density_ratios_distribution_frame <- function(x) {
 
 #' The cumulative-product series across time points
 #'
-#' Only the quantiles and the maximum, because a mean or a proportion shares no
-#' scale with them.
+#' Select the cumulative quantiles and maximum for the plotted series. Exclude
+#' the other summary statistics.
 #'
 #' @param x A `density_ratios_result` whose results carry cumulative rows.
 #'
@@ -325,11 +316,12 @@ density_ratios_cumulative_frame <- function(x) {
 #' Require cumulative rows for the cumulative view
 #'
 #' A point treatment has one time point and so no product across time points to
-#' follow. Both the plot and the accessor gate here, so a reader is told the
-#' same thing whichever they asked for and is shown the call they made.
+#' follow. The plot method and `pull_plot_data()` share this validation so
+#' that both report the same error for an unavailable view.
 #'
 #' @param x A `density_ratios_result`.
-#' @param call The call to blame, or the calling environment.
+#' @param call The call or calling environment used to construct the error
+#'   message.
 #'
 #' @return `NULL`, invisibly, when the result carries cumulative rows.
 #' @keywords internal
@@ -373,12 +365,11 @@ method(pull_plot_data, density_ratios_result) <- function(
 #' different numbers of draws and the keys are repeated by length rather than by
 #' a shared count.
 #'
-#' The term, the level, and the level's label are all factors, so the panels
-#' follow the sweep and the order the terms were built in. Left as an integer,
-#' the level index would sort lexically and put a tenth level ahead of a second
-#' one. The `label` is what the facet strips read, and the truth is a property
-#' of the term alone, so every row of a term carries the one value the estimator
-#' in it was aimed at.
+#' Explicit factor levels preserve the intended order of estimand terms and
+#' truncation settings in the facets. This prevents character labels such as
+#' `"10"` from appearing before `"2"`. The `label` is what the facet strips
+#' read, and the truth is a property of the term alone, so every row of a term
+#' carries the one value the estimator in it was aimed at.
 #'
 #' @param x An `eta_bias_result`.
 #'
@@ -428,12 +419,13 @@ eta_bias_sweep_frame <- function(x) {
 #'
 #' An estimand of several terms fills several rows at one truncation level, so
 #' the row count reads as a sweep that never ran and the level count is what
-#' decides there is nothing to draw. Both the plot and the accessor gate here,
-#' so a reader is told the same thing whichever they asked for and is shown the
-#' call they made.
+#' decides there is nothing to draw. The plot method and `pull_plot_data()`
+#' share this validation so that both report the same error for an unavailable
+#' view.
 #'
 #' @param x An `eta_bias_result`.
-#' @param call The call to blame, or the calling environment.
+#' @param call The call or calling environment used to construct the error
+#'   message.
 #'
 #' @return `NULL`, invisibly, when the result was read over several levels.
 #' @keywords internal
@@ -597,9 +589,9 @@ method(pull_plot_data, port_result) <- function(
 
 #' The non-overlap results keyed on the wave
 #'
-#' A sequential run draws one curve per time point, so the wave is a factor
-#' here where the results carry it as the integer index. Left numeric it would
-#' colour the curves off a continuous scale, which reads a wave as a quantity.
+#' Convert `time` to a factor so that each time point has a distinct color in
+#' the sequential plot. Left numeric, it would be mapped to a continuous color
+#' scale, which presents a time point as a quantity.
 #'
 #' @param x An `hdr_result`.
 #'
@@ -654,11 +646,12 @@ extrapolation_hull_frame <- function(x) {
 
 #' Require the hull test for the convex-hull view
 #'
-#' Both the plot and the accessor gate here, so a reader is told the same thing
-#' whichever they asked for and is shown the call they made.
+#' The plot method and `pull_plot_data()` share this validation so that both
+#' report the same error for an unavailable view.
 #'
 #' @param x An `extrapolation_result`.
-#' @param call The call to blame, or the calling environment.
+#' @param call The call or calling environment used to construct the error
+#'   message.
 #'
 #' @return `NULL`, invisibly, when the hull test ran.
 #' @keywords internal
