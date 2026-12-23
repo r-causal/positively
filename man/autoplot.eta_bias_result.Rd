@@ -7,7 +7,8 @@
 \arguments{
 \item{object}{An \code{eta_bias_result} from \code{\link[=check_eta_bias]{check_eta_bias()}}.}
 
-\item{type}{One of \code{"bootstrap"} or \code{"sweep"}.}
+\item{type}{One of \code{"bootstrap"} or \code{"sweep"}. The sweep view needs a result
+read at more than one truncation level.}
 
 \item{...}{Not used.}
 }
@@ -17,18 +18,21 @@ A \link[ggplot2:ggplot]{ggplot2::ggplot} object.
 \description{
 Draws one of two views of a \code{\link[=check_eta_bias]{check_eta_bias()}} result. \code{type = "bootstrap"}
 shows the distribution of bootstrap estimates as a histogram, one facet per
-estimand term and truncation level, each facet marking the \code{truth} its term
-is aimed at. \code{type = "sweep"} shows ETA.Bias with a
-two-Monte-Carlo-standard-error band across the truncation sweep, the
-bias-variance tradeoff of weight truncation, with one line per estimand term.
-\code{\link[=pull_plot_data]{pull_plot_data()}} returns the tibble either of these views draws.
+estimand term and truncation level, each facet marking with a dashed line the
+\code{truth} its term is aimed at. \code{type = "sweep"} plots ETA.Bias across the
+truncation levels, one line per estimand term, with a band of two Monte Carlo
+standard errors either side of each estimate. The band describes the
+simulation error of the bias estimate, not the spread of the estimator;
+\code{boot_sd} in \code{\link[generics:tidy]{generics::tidy()}} reports that spread. \code{\link[=pull_plot_data]{pull_plot_data()}}
+returns the tibble either of these views draws.
 }
 \details{
 An estimand of one term, read at one truncation level, draws a single facet.
 A discrete exposure truncates a fitted probability, so its sweep is drawn
 against the truncation lower bound. A continuous exposure caps a stabilized
 weight instead and reports no probability bound at any level, so its sweep is
-drawn against the quantile levels those caps were read at.
+drawn against the \code{truncation_grid} entries themselves: an entry \code{g} caps the
+weights at their \code{1 - g} quantile, and an entry of zero applies no cap.
 }
 \examples{
 set.seed(1)
@@ -52,8 +56,9 @@ swept <- check_eta_bias(
 )
 autoplot(swept, type = "sweep")
 
-# A continuous exposure caps its weights at a quantile, so the sweep reads
-# the quantile levels rather than a probability bound.
+# A continuous exposure caps its weights at a quantile, so the sweep is drawn
+# against the upper-tail probability above each cap rather than a probability
+# bound.
 df$a <- x1 + x2 + rnorm(n)
 df$y <- df$a + x1 + x2 + rnorm(n)
 continuous <- check_eta_bias(

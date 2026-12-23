@@ -4,20 +4,24 @@
 #'
 #' Draws one of two views of a [check_eta_bias()] result. `type = "bootstrap"`
 #' shows the distribution of bootstrap estimates as a histogram, one facet per
-#' estimand term and truncation level, each facet marking the `truth` its term
-#' is aimed at. `type = "sweep"` shows ETA.Bias with a
-#' two-Monte-Carlo-standard-error band across the truncation sweep, the
-#' bias-variance tradeoff of weight truncation, with one line per estimand term.
-#' [pull_plot_data()] returns the tibble either of these views draws.
+#' estimand term and truncation level, each facet marking with a dashed line the
+#' `truth` its term is aimed at. `type = "sweep"` plots ETA.Bias across the
+#' truncation levels, one line per estimand term, with a band of two Monte Carlo
+#' standard errors either side of each estimate. The band describes the
+#' simulation error of the bias estimate, not the spread of the estimator;
+#' `boot_sd` in [generics::tidy()] reports that spread. [pull_plot_data()]
+#' returns the tibble either of these views draws.
 #'
 #' An estimand of one term, read at one truncation level, draws a single facet.
 #' A discrete exposure truncates a fitted probability, so its sweep is drawn
 #' against the truncation lower bound. A continuous exposure caps a stabilized
 #' weight instead and reports no probability bound at any level, so its sweep is
-#' drawn against the quantile levels those caps were read at.
+#' drawn against the `truncation_grid` entries themselves: an entry `g` caps the
+#' weights at their `1 - g` quantile, and an entry of zero applies no cap.
 #'
 #' @param object An `eta_bias_result` from [check_eta_bias()].
-#' @param type One of `"bootstrap"` or `"sweep"`.
+#' @param type One of `"bootstrap"` or `"sweep"`. The sweep view needs a result
+#'   read at more than one truncation level.
 #' @param ... Not used.
 #'
 #' @return A [ggplot2::ggplot] object.
@@ -44,8 +48,9 @@
 #' )
 #' autoplot(swept, type = "sweep")
 #'
-#' # A continuous exposure caps its weights at a quantile, so the sweep reads
-#' # the quantile levels rather than a probability bound.
+#' # A continuous exposure caps its weights at a quantile, so the sweep is drawn
+#' # against the upper-tail probability above each cap rather than a probability
+#' # bound.
 #' df$a <- x1 + x2 + rnorm(n)
 #' df$y <- df$a + x1 + x2 + rnorm(n)
 #' continuous <- check_eta_bias(
@@ -81,7 +86,8 @@ method(autoplot, eta_bias_result) <- function(
 #' strip reads, and `axis` names the quantity on the sweep's x axis. A discrete
 #' run reads all three off the truncation lower bound it applied. A continuous
 #' run caps a stabilized weight rather than bounding a probability, so it reads
-#' them off the quantile levels its caps came from.
+#' them off the grid entries its caps came from, each the upper-tail
+#' probability above its cap.
 #'
 #' @param object An `eta_bias_result`.
 #'
@@ -93,13 +99,15 @@ eta_bias_levels <- function(object) {
   n_levels <- eta_bias_n_levels(results, length(object@truth))
   if (object@exposure_type == "continuous") {
     # The caps themselves are weight values read off the observed fit, and the
-    # cap of an untruncated level is infinite, so the quantile levels the caller
-    # swept are what the sweep can be drawn against.
+    # cap of an untruncated level is infinite, so the grid entries the caller
+    # swept are what the sweep can be drawn against. An entry is the share of
+    # the observed weights above its cap rather than the quantile the cap sits
+    # at, and an entry of zero applies no cap at all.
     values <- object@params$truncation_grid %||% 0
     return(list(
       values = values,
-      labels = paste0("cap quantile = ", values),
-      axis = "Weight cap quantile"
+      labels = paste0("tail = ", values),
+      axis = "Tail probability above the weight cap quantile"
     ))
   }
   values <- results$truncation_lower[seq_len(n_levels)]
@@ -206,8 +214,8 @@ autoplot_eta_bias_sweep <- function(object, call = rlang::caller_env()) {
   n_terms <- length(object@truth)
   sweep_levels <- eta_bias_levels(object)
   sweep_data <- pull_plot_data(object, type = "sweep")
-  # One term needs no key to tell terms apart, so it keeps the neutral grey band
-  # and the plain line. The colour and fill labels belong to those mappings;
+  # One term needs no key to tell terms apart, so it keeps the neutral gray band
+  # and the plain line. The color and fill labels belong to those mappings;
   # naming an aesthetic the plot never maps draws an unknown-label message.
   several_terms <- n_terms > 1
   by_term <- if (several_terms) ggplot2::aes(colour = .data$term) else NULL
