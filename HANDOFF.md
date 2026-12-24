@@ -22,7 +22,7 @@ started. Only `[x]` counts as done.
 
 - [x] Code-level CRAN and statistical fixes (`br-vd1hk1kh`): every strand closed with a review that has no blocking findings
 - [x] Documentation and vignette writing review (Codex gpt-6.3-astra) and its fixes
-- [x] Release version 0.1.0, NEWS.md, cran-comments.md, CRAN test time (36 to 54 s CPU in R CMD check, load-dependent)
+- [x] Release version 0.1.0, NEWS.md, cran-comments.md, CRAN test time (36 to 54 s CPU in R CMD check at moderate load; up to 77 s when this Mac was heavily loaded)
 - [x] Full gates green on `cran-prep`
 - [ ] The user reviews the branch and the decisions below, then pushes and merges
 - [ ] causalgenerics 0.2.0 and propensity 0.2.0 released to CRAN, then positively submitted by the user
@@ -37,7 +37,7 @@ Branch `cran-prep` cut from `main` at `1720d33`; nothing pushed. The branch targ
 
 ## Waiting on the user
 
-1. Review the branch and the decisions below; push and merge.
+1. Review the branch and the decisions below. Pushing is safe at any time, but hold the merge (and expect red CI on the branch) until causalgenerics 0.2.0 is on CRAN: without `Remotes:`, the R-CMD-check, pkgdown and test-coverage workflows install causalgenerics from CRAN, which still has 0.1.0.
 2. Fill in the one TODO left in `cran-comments.md`: the win-builder and R-hub results under "Test environments".
 3. Run win-builder and R-hub (not run here, by instruction) once causalgenerics 0.2.0 and propensity 0.2.0 are on CRAN, since both services install dependencies from CRAN.
 4. After CRAN acceptance, add the CRAN status badge to README.Rmd (decision 20).
