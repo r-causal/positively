@@ -2989,7 +2989,7 @@ eta_exposure_design <- function(a, spec) {
 #' The stabilized density ratio a continuous exposure weights by
 #'
 #' `f(A) / f(A | W)` under normal treatment mechanisms, mirroring
-#' `propensity:::ate_continuous()` in versions of propensity later than 0.1.0:
+#' `propensity:::ate_continuous()` in propensity 0.2.0 and later:
 #' both densities carry the maximum-likelihood variance rather than the `n - 1`
 #' estimate, the numerator's marginal fit as much as the denominator's
 #' conditional one. propensity 0.1.0 standardizes both densities to Z-scores

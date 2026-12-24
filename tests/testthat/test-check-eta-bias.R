@@ -2639,8 +2639,9 @@ test_that("the stabilized weights match propensity::wt_ate()", {
   # become normal densities in the exposure's own units. The constant cancels
   # in every estimate the diagnostic reports, since the Hajek and weighted
   # least squares forms are invariant to scaling the weights, so only this
-  # comparison needs the later version.
-  skip_if_not_installed("propensity", "0.1.0.9000")
+  # comparison needs propensity 0.2.0, the first release whose densities are in
+  # those units.
+  skip_if_not_installed("propensity", "0.2.0")
   data <- sim_eta_continuous(n = 200, conditional_sd = 1, seed = 1)
   a <- data$a
   design <- cbind(1, data$x1, data$x2)
