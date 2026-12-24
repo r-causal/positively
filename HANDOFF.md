@@ -25,33 +25,33 @@ started. Only `[x]` counts as done.
 - [x] Release version 0.1.0, NEWS.md, cran-comments.md, CRAN test time (36 to 54 s CPU in R CMD check, load-dependent)
 - [x] Full gates green on `cran-prep`
 - [ ] The user reviews the branch and the decisions below, then pushes and merges
-- [ ] causalgenerics released to CRAN, then positively submitted by the user
+- [ ] causalgenerics 0.2.0 and propensity 0.2.0 released to CRAN, then positively submitted by the user
 
 Then: the user's submission (win-builder, R-hub, then CRAN).
 
-Branch `cran-prep` cut from `main` at `1720d33`; nothing pushed. The audit is `scratch/design.md`; its logs are in `scratch/audit/`; gate logs are in `scratch/gates/`.
+Branch `cran-prep` cut from `main` at `1720d33`; nothing pushed. The branch targets causalgenerics 0.2.0 and propensity 0.2.0, both of which must be on CRAN before submission; its gates ran against both, installed from their local `cran-prep` branches. The audit is `scratch/design.md`; its logs are in `scratch/audit/`; gate logs are in `scratch/gates/`.
 
 ## On Deck
 
-1. Submission by the user once causalgenerics is on CRAN.
+1. Submission by the user once causalgenerics 0.2.0 and propensity 0.2.0 are on CRAN.
 
 ## Waiting on the user
 
 1. Review the branch and the decisions below; push and merge.
-2. Fill in the TODOs in `cran-comments.md`: the causalgenerics minimum version and its CRAN status, and the win-builder and R-hub results.
-3. Run win-builder and R-hub (not run here, by instruction).
+2. Fill in the one TODO left in `cran-comments.md`: the win-builder and R-hub results under "Test environments".
+3. Run win-builder and R-hub (not run here, by instruction) once causalgenerics 0.2.0 and propensity 0.2.0 are on CRAN, since both services install dependencies from CRAN.
 4. After CRAN acceptance, add the CRAN status badge to README.Rmd (decision 20).
 
 ### Blocked
 
-- Submitting positively to CRAN: waits on a CRAN release of causalgenerics that exports `detect_exposure_type()`; then set `causalgenerics (>= <that version>)` and delete `Remotes:` in DESCRIPTION.
+- Submitting positively to CRAN, and the win-builder and R-hub runs before it: wait on causalgenerics 0.2.0 and propensity 0.2.0 reaching CRAN. DESCRIPTION already requires `causalgenerics (>= 0.2.0)` and has no `Remotes:` field, so nothing in the package changes when they do.
 
 ## Decisions made without the user
 
 The run was autonomous, so each question the workflow would have put to the user was settled with the most defensible default. Each is reversible.
 
-1. **causalgenerics dependency.** positively calls `causalgenerics::detect_exposure_type()`, which exists only in the development version. Decision: keep the requirement on the development version and its `Remotes:` line rather than copying the function into positively, so the r-causal packages keep one exposure-type detector. Consequence: the package cannot be submitted until causalgenerics is released.
-2. **propensity dependency.** Relaxed to `propensity (>= 0.1.0)` (CRAN) and removed from `Remotes:`; the one test that needs the development version skips on older versions.
+1. **causalgenerics dependency.** positively calls `causalgenerics::detect_exposure_type()`, which causalgenerics first exports in 0.2.0. Decision: require `causalgenerics (>= 0.2.0)` rather than copying the function into positively, so the r-causal packages keep one exposure-type detector; the `Remotes:` field is deleted. Consequence: the package cannot be submitted until causalgenerics 0.2.0 is on CRAN.
+2. **propensity dependency.** Relaxed to `propensity (>= 0.1.0)` (CRAN) and removed from `Remotes:`; the one test that needs propensity 0.2.0 (a comparison of stabilized continuous weights; CRAN's 0.1.0 scales them differently) skips on older versions.
 3. **Title.** The old title was 68 characters, over the 65 that Writing R Extensions recommends. New title: "Diagnostics for Positivity and Extrapolation in Causal Inference" (64), which keeps both halves of the package's scope.
 4. **Copyright holder.** LICENSE keeps "positively authors" (as propensity and halfmoon do); `cph` added to the maintainer's roles.
 5. **Lifecycle badge.** Stays "experimental" for 0.1.0.
