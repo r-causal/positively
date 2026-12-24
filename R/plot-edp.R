@@ -22,10 +22,11 @@
 #' data variant. [pull_plot_data()] returns the tibble any of these views
 #' draws.
 #'
-#' @param object An `edp_result` from [check_edp()].
-#' @param type One of `"boxplot"`, `"histogram"`, `"ecdf"`, `"density"`, or
+#' @section Arguments:
+#' * `object`: An `edp_result` from [check_edp()].
+#' * `type`: One of `"boxplot"`, `"histogram"`, `"ecdf"`, `"density"`, or
 #'   `"scatter"`.
-#' @param ... Not used.
+#' * `...`: Not used.
 #'
 #' @return A [ggplot2::ggplot] object.
 #'

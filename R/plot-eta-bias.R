@@ -19,10 +19,11 @@
 #' drawn against the `truncation_grid` entries themselves: an entry `g` caps the
 #' weights at their `1 - g` quantile, and an entry of zero applies no cap.
 #'
-#' @param object An `eta_bias_result` from [check_eta_bias()].
-#' @param type One of `"bootstrap"` or `"sweep"`. The sweep view needs a result
+#' @section Arguments:
+#' * `object`: An `eta_bias_result` from [check_eta_bias()].
+#' * `type`: One of `"bootstrap"` or `"sweep"`. The sweep view needs a result
 #'   read at more than one truncation level.
-#' @param ... Not used.
+#' * `...`: Not used.
 #'
 #' @return A [ggplot2::ggplot] object.
 #'

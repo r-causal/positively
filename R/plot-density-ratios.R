@@ -10,9 +10,10 @@
 #' longitudinal models that provide per-time ratios. [pull_plot_data()] returns
 #' the tibble either of these views draws.
 #'
-#' @param object A `density_ratios_result` from [check_density_ratios()].
-#' @param type One of `"distribution"` or `"cumulative"`.
-#' @param ... Not used.
+#' @section Arguments:
+#' * `object`: A `density_ratios_result` from [check_density_ratios()].
+#' * `type`: One of `"distribution"` or `"cumulative"`.
+#' * `...`: Not used.
 #'
 #' @return A [ggplot2::ggplot] object.
 #'

@@ -44,13 +44,13 @@
 #' default.
 #'
 #' @usage NULL
-#' @param results A [tibble][tibble::tibble] of tidy diagnostic output.
-#' @param exposure The exposure column name or names, time-ordered when the
+#' @prop results A [tibble][tibble::tibble] of tidy diagnostic output.
+#' @prop exposure The exposure column name or names, time-ordered when the
 #'   diagnostic is sequential.
-#' @param exposure_type One of `"binary"`, `"categorical"`, or `"continuous"`.
-#' @param n The number of observations, an integer.
-#' @param params A list of method parameters as supplied and resolved.
-#' @param call The originating call.
+#' @prop exposure_type One of `"binary"`, `"categorical"`, or `"continuous"`.
+#' @prop n The number of observations, an integer.
+#' @prop params A list of method parameters as supplied and resolved.
+#' @prop call The originating call.
 #'
 #' @return An abstract class object. Construction of a subclass returns a
 #'   `positivity_diagnostic`.

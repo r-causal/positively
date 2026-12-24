@@ -4,14 +4,6 @@
 \alias{autoplot.port_result}
 \alias{plot.port_result}
 \title{Plot a PoRT subgroup diagnostic}
-\arguments{
-\item{object}{A \code{port_result} from \code{\link[=check_port]{check_port()}} or \code{\link[=check_port_seq]{check_port_seq()}}.}
-
-\item{low_support_only}{If \code{TRUE}, draw only the low-support subgroups.
-Defaults to \code{FALSE}, which draws every reported subgroup.}
-
-\item{...}{Not used.}
-}
 \value{
 A \link[ggplot2:ggplot]{ggplot2::ggplot} object.
 }
@@ -32,6 +24,16 @@ drops the fill legend, while the panels and reference lines are kept. A
 panel with reference lines but no bars indicates that no reported subgroup
 met the low-support criteria.
 }
+\section{Arguments}{
+
+\itemize{
+\item \code{object}: A \code{port_result} from \code{\link[=check_port]{check_port()}} or \code{\link[=check_port_seq]{check_port_seq()}}.
+\item \code{low_support_only}: If \code{TRUE}, draw only the low-support subgroups.
+Defaults to \code{FALSE}, which draws every reported subgroup.
+\item \code{...}: Not used.
+}
+}
+
 \examples{
 set.seed(1)
 n <- 400

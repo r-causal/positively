@@ -17,10 +17,11 @@
 #' panel with reference lines but no bars indicates that no reported subgroup
 #' met the low-support criteria.
 #'
-#' @param object A `port_result` from [check_port()] or [check_port_seq()].
-#' @param low_support_only If `TRUE`, draw only the low-support subgroups.
+#' @section Arguments:
+#' * `object`: A `port_result` from [check_port()] or [check_port_seq()].
+#' * `low_support_only`: If `TRUE`, draw only the low-support subgroups.
 #'   Defaults to `FALSE`, which draws every reported subgroup.
-#' @param ... Not used.
+#' * `...`: Not used.
 #'
 #' @return A [ggplot2::ggplot] object.
 #'

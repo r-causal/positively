@@ -4,11 +4,6 @@
 \alias{autoplot.hdr_result}
 \alias{plot.hdr_result}
 \title{Plot highest-density region non-overlap}
-\arguments{
-\item{object}{An \code{hdr_result} from \code{\link[=check_hdr]{check_hdr()}} or \code{\link[=check_hdr_seq]{check_hdr_seq()}}.}
-
-\item{...}{Not used.}
-}
 \value{
 A \link[ggplot2:ggplot]{ggplot2::ggplot} object.
 }
@@ -20,6 +15,14 @@ indicates that every estimated region contains the target. For sequential
 results, color distinguishes time points. \code{\link[=pull_plot_data]{pull_plot_data()}} returns the
 tibble this view draws.
 }
+\section{Arguments}{
+
+\itemize{
+\item \code{object}: An \code{hdr_result} from \code{\link[=check_hdr]{check_hdr()}} or \code{\link[=check_hdr_seq]{check_hdr_seq()}}.
+\item \code{...}: Not used.
+}
+}
+
 \examples{
 set.seed(1)
 n <- 300

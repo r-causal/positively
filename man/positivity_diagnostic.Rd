@@ -3,20 +3,6 @@
 \name{positivity_diagnostic}
 \alias{positivity_diagnostic}
 \title{The abstract parent class for positivity diagnostics}
-\arguments{
-\item{results}{A \link[tibble:tibble]{tibble} of tidy diagnostic output.}
-
-\item{exposure}{The exposure column name or names, time-ordered when the
-diagnostic is sequential.}
-
-\item{exposure_type}{One of \code{"binary"}, \code{"categorical"}, or \code{"continuous"}.}
-
-\item{n}{The number of observations, an integer.}
-
-\item{params}{A list of method parameters as supplied and resolved.}
-
-\item{call}{The originating call.}
-}
 \value{
 An abstract class object. Construction of a subclass returns a
 \code{positivity_diagnostic}.
@@ -74,3 +60,20 @@ S7::S7_inherits(res, positivity_diagnostic)
 # The shared properties come first, followed by those of the subclass.
 S7::prop_names(res)
 }
+\section{Additional properties}{
+
+\describe{
+\item{\code{@results}}{A \link[tibble:tibble]{tibble} of tidy diagnostic output.}
+
+\item{\code{@exposure}}{The exposure column name or names, time-ordered when the
+diagnostic is sequential.}
+
+\item{\code{@exposure_type}}{One of \code{"binary"}, \code{"categorical"}, or \code{"continuous"}.}
+
+\item{\code{@n}}{The number of observations, an integer.}
+
+\item{\code{@params}}{A list of method parameters as supplied and resolved.}
+
+\item{\code{@call}}{The originating call.}
+}}
+

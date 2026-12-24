@@ -4,16 +4,6 @@
 \alias{autoplot.positivity_check}
 \alias{plot.positivity_check}
 \title{Plot the diagnostics a positivity check holds}
-\arguments{
-\item{object}{A \link{positivity_check} from \code{\link[=check_positivity]{check_positivity()}}.}
-
-\item{diagnostic}{Optionally, the name of one diagnostic to draw. Defaults to
-\code{NULL}, which combines every diagnostic's plot.}
-
-\item{...}{Passed to each selected diagnostic's own \code{\link[=autoplot]{autoplot()}} method.
-Without \code{diagnostic}, they are passed to every plot, so specify a single
-diagnostic when using an option unique to that method.}
-}
 \value{
 A \link[ggplot2:ggplot]{ggplot2::ggplot} object.
 }
@@ -31,6 +21,18 @@ A diagnostic is named the way \code{\link[=names]{names()}} lists it and \code{$
 also the name the printed report heads its sections with, so a reader can go
 from a section straight to its plot.
 }
+\section{Arguments}{
+
+\itemize{
+\item \code{object}: A \link{positivity_check} from \code{\link[=check_positivity]{check_positivity()}}.
+\item \code{diagnostic}: Optionally, the name of one diagnostic to draw. Defaults to
+\code{NULL}, which combines every diagnostic's plot.
+\item \code{...}: Passed to each selected diagnostic's own \code{\link[=autoplot]{autoplot()}} method.
+Without \code{diagnostic}, they are passed to every plot, so specify a single
+diagnostic when using an option unique to that method.
+}
+}
+
 \examples{
 \dontshow{if (rlang::is_installed("patchwork")) withAutoprint(\{ # examplesIf}
 set.seed(1)

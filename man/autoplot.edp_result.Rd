@@ -4,14 +4,6 @@
 \alias{autoplot.edp_result}
 \alias{plot.edp_result}
 \title{Plot an effective-data-points diagnostic}
-\arguments{
-\item{object}{An \code{edp_result} from \code{\link[=check_edp]{check_edp()}}.}
-
-\item{type}{One of \code{"boxplot"}, \code{"histogram"}, \code{"ecdf"}, \code{"density"}, or
-\code{"scatter"}.}
-
-\item{...}{Not used.}
-}
 \value{
 A \link[ggplot2:ggplot]{ggplot2::ggplot} object.
 }
@@ -37,6 +29,16 @@ The estimator-only \code{"scatter"} view plots \code{edp_outcome} against
 data variant. \code{\link[=pull_plot_data]{pull_plot_data()}} returns the tibble any of these views
 draws.
 }
+\section{Arguments}{
+
+\itemize{
+\item \code{object}: An \code{edp_result} from \code{\link[=check_edp]{check_edp()}}.
+\item \code{type}: One of \code{"boxplot"}, \code{"histogram"}, \code{"ecdf"}, \code{"density"}, or
+\code{"scatter"}.
+\item \code{...}: Not used.
+}
+}
+
 \examples{
 set.seed(1)
 n <- 100

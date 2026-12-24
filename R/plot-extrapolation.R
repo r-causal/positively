@@ -10,9 +10,10 @@
 #' requires a completed hull test.
 #' [pull_plot_data()] returns the tibble either of these views draws.
 #'
-#' @param object An `extrapolation_result` from [check_extrapolation()].
-#' @param type One of `"distribution"` or `"hull"`.
-#' @param ... Not used.
+#' @section Arguments:
+#' * `object`: An `extrapolation_result` from [check_extrapolation()].
+#' * `type`: One of `"distribution"` or `"hull"`.
+#' * `...`: Not used.
 #'
 #' @return A [ggplot2::ggplot] object.
 #'

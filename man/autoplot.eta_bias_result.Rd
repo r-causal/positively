@@ -4,14 +4,6 @@
 \alias{autoplot.eta_bias_result}
 \alias{plot.eta_bias_result}
 \title{Plot an ETA.Bias diagnostic}
-\arguments{
-\item{object}{An \code{eta_bias_result} from \code{\link[=check_eta_bias]{check_eta_bias()}}.}
-
-\item{type}{One of \code{"bootstrap"} or \code{"sweep"}. The sweep view needs a result
-read at more than one truncation level.}
-
-\item{...}{Not used.}
-}
 \value{
 A \link[ggplot2:ggplot]{ggplot2::ggplot} object.
 }
@@ -34,6 +26,16 @@ weight instead and reports no probability bound at any level, so its sweep is
 drawn against the \code{truncation_grid} entries themselves: an entry \code{g} caps the
 weights at their \code{1 - g} quantile, and an entry of zero applies no cap.
 }
+\section{Arguments}{
+
+\itemize{
+\item \code{object}: An \code{eta_bias_result} from \code{\link[=check_eta_bias]{check_eta_bias()}}.
+\item \code{type}: One of \code{"bootstrap"} or \code{"sweep"}. The sweep view needs a result
+read at more than one truncation level.
+\item \code{...}: Not used.
+}
+}
+
 \examples{
 set.seed(1)
 n <- 300

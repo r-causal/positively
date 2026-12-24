@@ -10,9 +10,10 @@
 #' candidates at each requested exposure percentile.
 #' [pull_plot_data()] returns the tibble either of these views draws.
 #'
-#' @param object A `hat_values_result` from [check_hat_values()].
-#' @param type One of `"null"` or `"profile"`.
-#' @param ... Not used.
+#' @section Arguments:
+#' * `object`: A `hat_values_result` from [check_hat_values()].
+#' * `type`: One of `"null"` or `"profile"`.
+#' * `...`: Not used.
 #'
 #' @return A [ggplot2::ggplot] object.
 #'

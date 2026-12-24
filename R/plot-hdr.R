@@ -9,8 +9,9 @@
 #' results, color distinguishes time points. [pull_plot_data()] returns the
 #' tibble this view draws.
 #'
-#' @param object An `hdr_result` from [check_hdr()] or [check_hdr_seq()].
-#' @param ... Not used.
+#' @section Arguments:
+#' * `object`: An `hdr_result` from [check_hdr()] or [check_hdr_seq()].
+#' * `...`: Not used.
 #'
 #' @return A [ggplot2::ggplot] object.
 #'

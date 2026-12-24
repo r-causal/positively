@@ -4,13 +4,6 @@
 \alias{autoplot.density_ratios_result}
 \alias{plot.density_ratios_result}
 \title{Plot a density-ratio diagnostic}
-\arguments{
-\item{object}{A \code{density_ratios_result} from \code{\link[=check_density_ratios]{check_density_ratios()}}.}
-
-\item{type}{One of \code{"distribution"} or \code{"cumulative"}.}
-
-\item{...}{Not used.}
-}
 \value{
 A \link[ggplot2:ggplot]{ggplot2::ggplot} object.
 }
@@ -23,6 +16,15 @@ ratios over time. This view is available for matrix inputs and fitted
 longitudinal models that provide per-time ratios. \code{\link[=pull_plot_data]{pull_plot_data()}} returns
 the tibble either of these views draws.
 }
+\section{Arguments}{
+
+\itemize{
+\item \code{object}: A \code{density_ratios_result} from \code{\link[=check_density_ratios]{check_density_ratios()}}.
+\item \code{type}: One of \code{"distribution"} or \code{"cumulative"}.
+\item \code{...}: Not used.
+}
+}
+
 \examples{
 m <- matrix(c(1, 1, 2, 1, 3, 1, 4, 1), nrow = 2)
 result <- check_density_ratios(m)

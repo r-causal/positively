@@ -4,13 +4,6 @@
 \alias{autoplot.extrapolation_result}
 \alias{plot.extrapolation_result}
 \title{Plot an extrapolation diagnostic}
-\arguments{
-\item{object}{An \code{extrapolation_result} from \code{\link[=check_extrapolation]{check_extrapolation()}}.}
-
-\item{type}{One of \code{"distribution"} or \code{"hull"}.}
-
-\item{...}{Not used.}
-}
 \value{
 A \link[ggplot2:ggplot]{ggplot2::ggplot} object.
 }
@@ -23,6 +16,15 @@ displays convex-hull membership by exposure group as stacked bars and
 requires a completed hull test.
 \code{\link[=pull_plot_data]{pull_plot_data()}} returns the tibble either of these views draws.
 }
+\section{Arguments}{
+
+\itemize{
+\item \code{object}: An \code{extrapolation_result} from \code{\link[=check_extrapolation]{check_extrapolation()}}.
+\item \code{type}: One of \code{"distribution"} or \code{"hull"}.
+\item \code{...}: Not used.
+}
+}
+
 \examples{
 set.seed(1)
 n <- 100

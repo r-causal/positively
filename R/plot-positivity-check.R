@@ -15,10 +15,11 @@
 #' also the name the printed report heads its sections with, so a reader can go
 #' from a section straight to its plot.
 #'
-#' @param object A [positivity_check] from [check_positivity()].
-#' @param diagnostic Optionally, the name of one diagnostic to draw. Defaults to
+#' @section Arguments:
+#' * `object`: A [positivity_check] from [check_positivity()].
+#' * `diagnostic`: Optionally, the name of one diagnostic to draw. Defaults to
 #'   `NULL`, which combines every diagnostic's plot.
-#' @param ... Passed to each selected diagnostic's own [autoplot()] method.
+#' * `...`: Passed to each selected diagnostic's own [autoplot()] method.
 #'   Without `diagnostic`, they are passed to every plot, so specify a single
 #'   diagnostic when using an option unique to that method.
 #'

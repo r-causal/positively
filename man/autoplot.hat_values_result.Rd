@@ -4,13 +4,6 @@
 \alias{autoplot.hat_values_result}
 \alias{plot.hat_values_result}
 \title{Plot a hat-value diagnostic}
-\arguments{
-\item{object}{A \code{hat_values_result} from \code{\link[=check_hat_values]{check_hat_values()}}.}
-
-\item{type}{One of \code{"null"} or \code{"profile"}.}
-
-\item{...}{Not used.}
-}
 \value{
 A \link[ggplot2:ggplot]{ggplot2::ggplot} object.
 }
@@ -23,6 +16,15 @@ lines mark the observed proportion and the null quantile selected by
 candidates at each requested exposure percentile.
 \code{\link[=pull_plot_data]{pull_plot_data()}} returns the tibble either of these views draws.
 }
+\section{Arguments}{
+
+\itemize{
+\item \code{object}: A \code{hat_values_result} from \code{\link[=check_hat_values]{check_hat_values()}}.
+\item \code{type}: One of \code{"null"} or \code{"profile"}.
+\item \code{...}: Not used.
+}
+}
+
 \examples{
 set.seed(1)
 n <- 200
