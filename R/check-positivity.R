@@ -91,12 +91,11 @@ default_diagnostics <- function(exposure_type) {
 #'   `"port"`, `"hat_values"`, `"hdr"`, and `"extrapolation"`, run in the order
 #'   given.
 #' @param exposure_type One of `"auto"` (detect from the data, the default),
-#'   `"binary"`, `"categorical"`, or `"continuous"`. A supplied type is
-#'   authoritative: detection is not consulted, and the resolved type is
-#'   forwarded to every diagnostic that runs rather than re-derived from the data
-#'   by each diagnostic in turn. It must be a type the exposure column can carry,
-#'   and it must apply to every entry in `diagnostics`; both are checked before
-#'   any diagnostic runs.
+#'   `"binary"`, `"categorical"`, or `"continuous"`. A type you supply is used
+#'   as given rather than detected, and it is passed to every diagnostic that
+#'   runs instead of each diagnostic detecting the type again. The exposure
+#'   column must be able to hold that type, and the type must apply to every
+#'   entry in `diagnostics`; both are checked before any diagnostic runs.
 #' @param args A named list of per-diagnostic option lists, for example
 #'   `list(port = list(alpha = 0.1))`. Each name must be a diagnostic being run.
 #'

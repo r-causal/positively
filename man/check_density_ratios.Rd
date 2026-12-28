@@ -82,7 +82,8 @@ mean can differ from one because of sampling variation or estimation error.
 For ratios of the treatment densities alone, a substantially lower mean can
 also indicate intervention probability mass outside the observed support. An
 observed ratio of zero means that the intervention assigns zero density to
-an observed treatment value. Interpret these quantities separately. Ratios
+an observed treatment value. Read the mean, the upper tail, and the share of
+zero ratios as separate pieces of evidence. Ratios
 from an \pkg{lmtp} fit also reflect censoring, so these interpretations do
 not carry over to them directly; see below.
 

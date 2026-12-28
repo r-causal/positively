@@ -26,13 +26,13 @@
 #'   them and is left to the scatter view.
 #' * `"histogram"`, `"ecdf"`, and `"density"` return the individual results,
 #'   one row per observation and intervention, with `intervention` as a
-#'   factor whose levels follow the order the interventions were given in. The
-#'   label is what separates the interventions rather than `value`, which a
-#'   function intervention varies from observation to observation.
-#' * `"scatter"` returns the whole estimator results tibble. The view draws the
-#'   rows of finite `ideal_weight` in one layer and the infinite rows in
-#'   another, and both are read off `ideal_weight`. It needs the estimator
-#'   variant, and asking for it after a data-variant run is an error.
+#'   factor whose levels follow the order the interventions were given in.
+#'   Interventions are identified by their label rather than by `value`,
+#'   because `value` varies across observations for a function intervention.
+#' * `"scatter"` returns the whole estimator results tibble. The view draws
+#'   rows with a finite `ideal_weight` in one layer and rows with an infinite
+#'   `ideal_weight` in another. It needs the estimator variant, and asking for
+#'   it after a data-variant run is an error.
 #'
 #' For a [check_density_ratios()] result:
 #'
@@ -40,7 +40,7 @@
 #'   columns `time` and `ratio`, one row per observation and time point.
 #' * `"cumulative"` returns the cumulative-product quantiles and maximum, one
 #'   row per time point and statistic, with `series` naming the summary as the
-#'   legend does. It needs a time-varying input.
+#'   legend does. It needs ratios supplied as a matrix or an \pkg{lmtp} fit.
 #'
 #' For a [check_eta_bias()] result:
 #'
@@ -534,7 +534,7 @@ method(pull_plot_data, hat_values_result) <- function(
 #' against comes last, because that pair is what shows why a subgroup reads as
 #' low support. A sequential run resolves its thresholds per time point, and a
 #' censoring run judges the exposure and censoring families on different risk
-#' sets, so a row's thresholds follow its family as well as its wave.
+#' sets, so a row's thresholds follow its family as well as its time point.
 #'
 #' @param x A `port_result`.
 #' @param low_support_only Keep only the low-support rows when `TRUE`.
@@ -587,7 +587,7 @@ method(pull_plot_data, port_result) <- function(
 
 # ---- HDR -------------------------------------------------------------------
 
-#' The non-overlap results keyed on the wave
+#' The non-overlap results keyed on the time point
 #'
 #' Convert `time` to a factor so that each time point has a distinct color in
 #' the sequential plot. Left numeric, it would be mapped to a continuous color

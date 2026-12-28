@@ -64,8 +64,9 @@ hdr_density <- new_class(
 #'
 #' `fit()` and `density()` receive the analysis data as a data frame holding the
 #' exposure and the covariate columns as they were selected, so a factor or
-#' character covariate arrives as a factor or character column. Encoding those
-#' columns is the estimator's work. [hdr_density_normal()] leaves it to
+#' character covariate arrives as a factor or character column. The estimator
+#' is responsible for encoding those columns. [hdr_density_normal()] leaves it
+#' to
 #' [stats::lm()], which expands them into contrast terms from the formula; an
 #' estimator that needs a numeric design matrix should build one with
 #' [stats::model.matrix()].

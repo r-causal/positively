@@ -12,17 +12,18 @@
 #' `boot_sd` in [generics::tidy()] reports that spread. [pull_plot_data()]
 #' returns the tibble either of these views draws.
 #'
-#' An estimand of one term, read at one truncation level, draws a single facet.
-#' A discrete exposure truncates a fitted probability, so its sweep is drawn
-#' against the truncation lower bound. A continuous exposure caps a stabilized
-#' weight instead and reports no probability bound at any level, so its sweep is
-#' drawn against the `truncation_grid` entries themselves: an entry `g` caps the
+#' A result with one estimand term and one truncation level has a single facet.
+#' For a discrete exposure, truncation bounds a fitted probability, so the sweep
+#' is drawn against the truncation lower bound. For a continuous exposure,
+#' truncation caps a stabilized weight and there is no probability bound, so
+#' the sweep is drawn against the `truncation_grid` entries themselves: an
+#' entry `g` caps the
 #' weights at their `1 - g` quantile, and an entry of zero applies no cap.
 #'
 #' @section Arguments:
 #' * `object`: An `eta_bias_result` from [check_eta_bias()].
 #' * `type`: One of `"bootstrap"` or `"sweep"`. The sweep view needs a result
-#'   read at more than one truncation level.
+#'   with more than one truncation level.
 #' * `...`: Not used.
 #'
 #' @return A [ggplot2::ggplot] object.

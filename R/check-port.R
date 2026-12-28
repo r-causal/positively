@@ -83,8 +83,9 @@ port_result <- new_class(
 #'
 #' @param .data A data frame.
 #' @param .exposure The exposure column, selected with data-masking.
-#' @param .covariates The covariate columns, selected with tidyselect. Numeric
-#'   and factor covariates are both accepted; the trees split them directly.
+#' @param .covariates The covariate columns, selected with tidyselect. Numeric,
+#'   logical, factor, and character covariates are accepted, and the trees split
+#'   them directly.
 #' @param alpha The minimum subgroup size for a low-support flag, a fraction of
 #'   the sample size strictly between 0 and 1. Defaults to `0.05`.
 #' @param beta The prevalence threshold for a low-support flag. A single number

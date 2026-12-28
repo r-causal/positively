@@ -11,9 +11,8 @@
 #' result is still a [ggplot2::ggplot] and can be built on further. To draw one
 #' diagnostic without \pkg{patchwork}, specify its name.
 #'
-#' A diagnostic is named the way [names()] lists it and `$` extracts it, which is
-#' also the name the printed report heads its sections with, so a reader can go
-#' from a section straight to its plot.
+#' Name a diagnostic as [names()] lists it. The same names head the sections of
+#' the printed report.
 #'
 #' @section Arguments:
 #' * `object`: A [positivity_check] from [check_positivity()].

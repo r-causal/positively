@@ -33,10 +33,9 @@ estimator variant, selected with tidyselect. Defaults to \code{.covariates}.}
 estimator variant, selected with tidyselect. Defaults to \code{.covariates}.}
 
 \item{values}{The interventions, one per element. \code{NULL} (the default) uses
-every observed level of a factor exposure, leaving out levels no
-observation takes, every observed value of any other binary or categorical
-exposure, and the deciles of the observed exposure for continuous
-exposures.
+the levels of a factor exposure that appear in the data, every observed
+value of any other binary or categorical exposure, and the deciles of the
+observed exposure for continuous exposures.
 
 For a binary or categorical exposure, values are compared by value: when
 both the exposure and the value are numeric or logical they are compared as
@@ -87,11 +86,11 @@ values give mismatches some weight and can make gaps in categorical support
 less apparent.}
 
 \item{exposure_type}{One of \code{"auto"} (detect from the data, the default),
-\code{"binary"}, \code{"categorical"}, or \code{"continuous"}. A supplied type is
-authoritative and detection is not consulted, so it is rejected only when
-the exposure column cannot carry it: \code{"continuous"} needs a numeric column
-and \code{"binary"} needs exactly two distinct values, while \code{"categorical"} asks
-nothing of the column.}
+\code{"binary"}, \code{"categorical"}, or \code{"continuous"}. A type you supply is used
+as given rather than detected, and it is rejected only when the exposure
+column cannot hold it: \code{"continuous"} needs a numeric column, \code{"binary"}
+needs exactly two distinct values, and any column can be treated as
+\code{"categorical"}.}
 }
 \value{
 An \code{edp_result} object, an S7 subclass of \link{positivity_diagnostic}.
@@ -116,7 +115,7 @@ of Ring and Schomaker (2026) for binary, categorical, and continuous
 exposures. For each observation, it holds the covariates fixed and
 substitutes a candidate exposure value. It then sums the similarities between
 this hypothetical observation and all observed rows. The resulting effective
-data points (EDP) measure local support for the intervention.
+data points measure local support for the intervention.
 }
 \details{
 For each observation \eqn{i} the diagnostic forms the hypothetical

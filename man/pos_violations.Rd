@@ -29,8 +29,8 @@ known data-generating mechanism. The structural violation occurs in a
 subgroup where exposure is impossible. The practical problem arises because
 exposure probability changes sharply with \code{x1}, leaving few observations at
 one exposure level in each tail. Use the dataset with \code{\link[=check_positivity]{check_positivity()}}
-and the binary-exposure diagnostics \code{\link[=check_port]{check_port()}}, \code{\link[=check_edp]{check_edp()}}, and
-\code{\link[=check_extrapolation]{check_extrapolation()}}.
+and with the diagnostics that apply to a binary exposure: \code{\link[=check_port]{check_port()}},
+\code{\link[=check_edp]{check_edp()}}, and \code{\link[=check_extrapolation]{check_extrapolation()}}.
 }
 \details{
 The simulation sets the probability of exposure to zero for subjects with
@@ -42,7 +42,8 @@ The practical problem comes from the strong dependence of exposure on \code{x1}.
 For example,
 \code{glm(exposure ~ x1 + x2 + region, data = pos_violations, family = binomial())}
 gives fitted probabilities below 0.01 in the lower tail of \code{x1} and above
-0.99 in the upper tail, yet both exposure levels remain observed. Treatment
-is nearly deterministic in the tails without being structurally impossible.
+0.99 in the upper tail, yet a few subjects in each tail receive the less
+likely exposure level. Treatment is nearly deterministic in the tails without
+being structurally impossible.
 }
 \keyword{datasets}

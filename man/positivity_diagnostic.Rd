@@ -21,7 +21,8 @@ overrides one. Package developers extend it when adding a new diagnostic.
 \code{\link[generics:glance]{generics::glance()}} returns a one-row \link[tibble:tibble]{tibble} holding the
 single column \code{n}, the sample size, because a subclass that adds no
 statistics of its own has nothing else to report. Each diagnostic overrides
-it to state its own statistics beside \code{n}, typed as they are computed.
+it to report its own statistics beside \code{n}, each with the type it is
+computed in.
 
 The default \code{\link[=summary]{summary()}} method returns one row per selected numeric
 statistic, with the columns \code{statistic}, \code{value}, and \code{threshold}. It

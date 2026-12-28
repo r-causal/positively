@@ -22,8 +22,9 @@ check_port(
 
 \item{.exposure}{The exposure column, selected with data-masking.}
 
-\item{.covariates}{The covariate columns, selected with tidyselect. Numeric
-and factor covariates are both accepted; the trees split them directly.}
+\item{.covariates}{The covariate columns, selected with tidyselect. Numeric,
+logical, factor, and character covariates are accepted, and the trees split
+them directly.}
 
 \item{alpha}{The minimum subgroup size for a low-support flag, a fraction of
 the sample size strictly between 0 and 1. Defaults to \code{0.05}.}

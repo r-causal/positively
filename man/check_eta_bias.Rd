@@ -72,7 +72,8 @@ estimator aimed at anything else reports an estimand mismatch as part of
 its bias.
 
 \code{truncation} and \code{truncation_grid} bound a fitted nuisance model the
-function never receives, so supplying either alongside one is an error. If
+function never receives, so supplying either with an estimator of your
+own is an error. If
 the function raises an error on a draw, that draw is dropped, as a draw
 with a non-finite estimate is. A draw of a discrete exposure that leaves a
 level empty is dropped from every contrast that level enters. The call
@@ -194,13 +195,13 @@ the default) or \code{"empirical"} (resample residuals). Ignored for binary
 outcomes.}
 
 \item{exposure_type}{One of \code{"auto"} (detect from the data, the default),
-\code{"binary"}, \code{"categorical"}, or \code{"continuous"}. A supplied type is
-authoritative and detection is not consulted, so it is rejected only when
-the exposure column cannot carry it: \code{"binary"} needs exactly two distinct
-values, \code{"continuous"} needs a numeric column, and \code{"categorical"} needs
-nothing beyond the two levels every discrete run needs. Within the discrete
-types the run is decided by the number of levels, so declaring
-\code{"categorical"} on a two-level column returns the binary run unchanged.}
+\code{"binary"}, \code{"categorical"}, or \code{"continuous"}. A type you supply is used
+as given rather than detected, and it is rejected only when the exposure
+column cannot hold it: \code{"binary"} needs exactly two distinct values,
+\code{"continuous"} needs a numeric column, and \code{"categorical"} needs at least
+two levels. For a discrete exposure, the analysis depends only on the
+number of levels, so declaring \code{"categorical"} on a two-level column gives
+the same result as \code{"binary"}.}
 
 \item{reference_level}{The exposure level every contrast is taken against.
 \code{NULL} (the default) takes the first level, which is the lower of the two
@@ -210,7 +211,7 @@ Supplying \code{reference_level} for a continuous exposure is an error.}
 \item{msm_formula}{An optional one-sided formula for the marginal structural
 working model of a continuous exposure, for example \code{~ a + I(a^2)}.
 \code{NULL} (the default) fits a model linear in the exposure and reports its
-slope, named after the exposure column. The intercept is never part of the
+slope, named after the exposure column. The intercept is not part of the
 reported estimand. A data-dependent basis such
 as \code{poly()} or \code{scale()} of the exposure is computed once from the observed
 exposure and held fixed wherever the working model is evaluated. The
@@ -299,17 +300,18 @@ them.
 mechanism, which is known exactly because the bootstrap draws from that
 mechanism. It depends on the fitted models alone, not on the estimator or the
 truncation, so it is the same for every estimator and every truncation level.
-A discrete truth reads the outcome model only; a continuous one also reads
-the marginal distribution of the exposure that the treatment mechanism
-implies.
+For a discrete exposure, the truth depends only on the outcome model. For a
+continuous exposure, it also depends on the marginal distribution of the
+exposure that the treatment mechanism implies.
 
 For a discrete exposure, the estimand is the set of contrasts against the
 reference level \eqn{a_0}. They are the coefficients of the saturated factor
 model, which are the g-computation contrasts
 \eqn{\psi_a = \frac{1}{n}\sum_i [\bar{Q}_n(a, W_i) - \bar{Q}_n(a_0, W_i)]},
-one per non-reference level \eqn{a}. A saturated model restricts nothing, so
-that summary imposes nothing; an exposure coded 0/1 is the binary case and
-its one contrast is \eqn{\psi_1}.
+one per non-reference level \eqn{a}. Because a saturated model places no
+restrictions on the counterfactual means, these contrasts do not depend on a
+working model. For an exposure coded 0/1, the single contrast is
+\eqn{\psi_1}.
 
 For a continuous exposure, the estimand is the coefficients, other than the
 intercept, of the marginal structural working model that \code{msm_formula}
@@ -352,8 +354,9 @@ a draw where a term is undefined cannot enter it. A working model or an
 and a working model whose terms are not linearly independent over the
 observed exposure has no coefficients to estimate; both are errors.
 
-The draws evaluate the model terms at every drawn exposure, and g-computation
-evaluates each refit across the range the truth is integrated over. The
+The model terms are evaluated at every drawn exposure, and each
+g-computation refit is evaluated across the range the truth is integrated
+over. The
 number of drawn exposure values that fell where a term is undefined is
 reported once, in a \code{positively_domain_warning}, rather than as a warning
 from every draw. Any other warning those evaluations raise, such as a spline
@@ -389,9 +392,10 @@ projection of the refit counterfactual mean curve is taken under.
 and its Monte Carlo standard error is the standard deviation of the
 bootstrap estimates divided by the square root of the number of retained
 draws. A bootstrap draw whose estimate is non-finite carries no information,
-and is dropped with a warning before the summaries are formed. So is a draw
-of a discrete exposure that holds no exposure at some level, for every
-contrast that level enters, whichever estimator is diagnosed.
+and is dropped with a warning before the summaries are formed. For a
+discrete exposure, a draw in which no observation has some exposure level is
+also dropped from every contrast involving that level, whichever estimator
+is diagnosed.
 
 The two spreads answer different questions. The Monte Carlo standard error
 is the simulation error of the bias estimate itself: it says how precisely
@@ -431,12 +435,14 @@ A stabilized normal density ratio has a finite second moment only while the
 marginal variance of the exposure stays below twice its conditional
 variance, that is while the treatment model explains less than half of the
 exposure's variance. Under the fitted mechanism both variances are known, so
-whether its weights cross that line is known exactly, and an uncapped
-inverse probability weighting run that crosses it says so. Past the line the
+whether its weights cross that line is known exactly, and \code{check_eta_bias()}
+prints a note when an uncapped inverse probability weighting run crosses it.
+Past the line the
 uncapped weights have an infinite second moment, so the bootstrap estimates
 can be heavy-tailed and their mean, standard deviation, and Monte Carlo
 error can settle slowly as \code{n_boot} grows. Compare runs across seeds or at a
-larger \code{n_boot}, or read a truncation level that caps the weight.
+larger \code{n_boot}, or look at the results for a truncation level that caps the
+weights.
 
 The estimators respond differently to limited support. G-computation does
 not use the fitted treatment mechanism, so truncation leaves its estimates

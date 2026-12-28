@@ -52,8 +52,8 @@ full history.}
 the diagnostic requires exposures detected as continuous. Set
 \code{exposure_type = "continuous"} to override detection for numeric doses with
 few distinct values. Each exposure column must be numeric and contain at
-least two distinct values. An error names every incompatible column at
-once, rather than the first one it meets.}
+least two distinct values. If more than one column is incompatible, the
+error lists all of them.}
 }
 \value{
 An \code{hdr_result} object, an S7 subclass of \link{positivity_diagnostic}.
@@ -70,7 +70,7 @@ ratio of Bao and Schomaker (2025) separately at each time point. It
 conditions the current exposure on baseline covariates, current covariates,
 and the exposure and covariate history selected by \code{lag}. This follows the
 sequential conditioning approach used by sequential positivity regression
-trees (sPoRT, Chatton et al.). The results describe support at individual
+trees (sPoRT, Chatton et al., 2025). The results describe support at individual
 time points.
 }
 \details{
@@ -83,9 +83,8 @@ time-varying covariates for each time point within the \code{lag} history window
 and the exposures at earlier time points within that window. With the default
 \code{lag = Inf} the full history enters.
 
-Because each time point is treated separately, a support gap that moves a
-stratum's supported dose away from a target is isolated to the time point
-where it occurs. The default normal estimator's HDR is a single interval, so
+Because each time point is treated separately, a support gap at one time
+point appears only in that time point's results. The default normal estimator's HDR is a single interval, so
 it can obscure gaps between modes at a single time point, as for
 \code{\link[=check_hdr]{check_hdr()}}.
 

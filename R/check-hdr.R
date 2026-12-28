@@ -81,9 +81,9 @@ hdr_result <- new_class(
 #'   than one value.
 #' @param .covariates The covariate columns, selected with tidyselect. Numeric,
 #'   logical, factor, and character columns are accepted, and each reaches the
-#'   density estimator's formula as it was selected. Encoding a non-numeric
-#'   column is the estimator's work, which the default estimator leaves to
-#'   [stats::lm()].
+#'   density estimator's formula as it was selected. The estimator is
+#'   responsible for encoding a non-numeric column; the default estimator
+#'   leaves this to [stats::lm()].
 #' @param mass The HDR probability mass, a single value strictly between 0 and 1.
 #'   Defaults to `0.95`.
 #' @param values A numeric vector of target exposure values at which to evaluate
@@ -725,7 +725,7 @@ hdr_ratios <- function(density_estimator, fitted, analysis, targets) {
 #' conditions the current exposure on baseline covariates, current covariates,
 #' and the exposure and covariate history selected by `lag`. This follows the
 #' sequential conditioning approach used by sequential positivity regression
-#' trees (sPoRT, Chatton et al.). The results describe support at individual
+#' trees (sPoRT, Chatton et al., 2025). The results describe support at individual
 #' time points.
 #'
 #' @details
@@ -738,9 +738,8 @@ hdr_ratios <- function(density_estimator, fitted, analysis, targets) {
 #' and the exposures at earlier time points within that window. With the default
 #' `lag = Inf` the full history enters.
 #'
-#' Because each time point is treated separately, a support gap that moves a
-#' stratum's supported dose away from a target is isolated to the time point
-#' where it occurs. The default normal estimator's HDR is a single interval, so
+#' Because each time point is treated separately, a support gap at one time
+#' point appears only in that time point's results. The default normal estimator's HDR is a single interval, so
 #' it can obscure gaps between modes at a single time point, as for
 #' [check_hdr()].
 #'
@@ -776,8 +775,8 @@ hdr_ratios <- function(density_estimator, fitted, analysis, targets) {
 #'   the diagnostic requires exposures detected as continuous. Set
 #'   `exposure_type = "continuous"` to override detection for numeric doses with
 #'   few distinct values. Each exposure column must be numeric and contain at
-#'   least two distinct values. An error names every incompatible column at
-#'   once, rather than the first one it meets.
+#'   least two distinct values. If more than one column is incompatible, the
+#'   error lists all of them.
 #'
 #' @return An `hdr_result` object, an S7 subclass of [positivity_diagnostic].
 #'   Its `@results` tibble has one row per time point and target value with

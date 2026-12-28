@@ -61,7 +61,7 @@
 #'
 #' sniff_violations(res)
 #'
-#' # Unit rows are available but are never the default.
+#' # Unit rows are not included by default.
 #' sniff_violations(res, scope = "unit")
 #' @export
 sniff_violations <- new_generic(
@@ -186,9 +186,10 @@ method(sniff_violations, positivity_diagnostic) <- function(
 
 #' The prevalence cut behind each reported PoRT subgroup
 #'
-#' A sequential run resolves one threshold per wave, and the censoring side
-#' resolves its own from the uncensored-so-far risk sets, so a row's cut is
-#' looked up by the wave and the side it came from rather than taken from the
+#' A sequential run resolves one threshold per time point, and the censoring
+#' side resolves its own from the uncensored-so-far risk sets, so a row's cut is
+#' looked up by the time point and the side it came from rather than taken from
+#' the
 #' run as a whole. A low-support subgroup crossed one of the two cuts, `beta`
 #' on the lower tail or `1 - beta` on the upper one, and it is the cut it
 #' crossed that is reported. `beta` is below one half, so the tail is read off

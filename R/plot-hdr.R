@@ -4,8 +4,8 @@
 #'
 #' The plot shows the non-overlap ratio \eqn{\hat{\tau}(a)}, the proportion of
 #' observed covariate profiles whose estimated highest-density region (HDR)
-#' excludes each target dose `a`. The horizontal reference line at zero
-#' indicates that every estimated region contains the target. For sequential
+#' excludes each target dose `a`. The dashed line at zero marks where every
+#' estimated region contains the target. For sequential
 #' results, color distinguishes time points. [pull_plot_data()] returns the
 #' tibble this view draws.
 #'

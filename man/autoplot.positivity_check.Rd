@@ -17,9 +17,8 @@ Combining the plots requires the \pkg{patchwork} package. The combined
 result is still a \link[ggplot2:ggplot]{ggplot2::ggplot} and can be built on further. To draw one
 diagnostic without \pkg{patchwork}, specify its name.
 
-A diagnostic is named the way \code{\link[=names]{names()}} lists it and \code{$} extracts it, which is
-also the name the printed report heads its sections with, so a reader can go
-from a section straight to its plot.
+Name a diagnostic as \code{\link[=names]{names()}} lists it. The same names head the sections of
+the printed report.
 }
 \section{Arguments}{
 

@@ -43,8 +43,8 @@ extrapolation_result <- new_class(
 #'
 #' The Gower distance between two rows is the mean over covariates of a
 #' per-covariate distance: for a numeric covariate, the absolute difference
-#' divided by the pooled sample range; for a factor or character covariate, one
-#' when the categories differ and zero when they agree. Distances therefore lie
+#' divided by the pooled sample range; for a factor, character, or logical
+#' covariate, one when the values differ and zero when they agree. Distances therefore lie
 #' in `[0, 1]` and mixed covariate types combine on a common scale. Because the
 #' denominator is the sample range, a single extreme covariate value rescales
 #' every distance on that axis.
@@ -114,15 +114,16 @@ extrapolation_result <- new_class(
 #'
 #'   [summary()] aggregates the results by exposure group, returning one row per
 #'   exposure level with the columns `exposure`, `n`, `mean_gower_min`,
-#'   `prop_supported` (the one geometric variability fraction described in
-#'   Details), and `prop_in_hull` (the fraction inside the opposite group's
+#'   `prop_supported` (the proportion of observations with an opposite-group
+#'   unit within one geometric variability; see Details), and `prop_in_hull` (the fraction inside the opposite group's
 #'   hull, `NA` when the hull test did not run).
 #'
 #'   [generics::glance()] returns a one-row tibble with `n` (the sample size),
 #'   `nearby`, `geometric_variability`, `mean_frac_nearby`, `prop_supported`,
 #'   `hull_run` (kept logical), and `prop_in_hull`, which is `NA` when the hull
-#'   test did not run. The two readings, `prop_supported` and `prop_in_hull`,
-#'   answer different questions and are both reported.
+#'   test did not run. `prop_supported` measures distance to the nearest
+#'   opposite-group unit and `prop_in_hull` measures hull membership, so both
+#'   are reported.
 #'
 #' @references
 #' King G, Zeng L (2006). The Dangers of Extreme Counterfactuals.

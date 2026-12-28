@@ -109,8 +109,8 @@ which the exposure is drawn independently of the covariates. Each of
 recomputes \eqn{\hat{\phi}} at the same candidate points. If a resampled
 exposure produces a rank-deficient design matrix, as a bootstrap draw on a
 few-valued exposure can, the inverse required by the leverage formula is
-undefined. The function then resamples the exposure and raises a
-\code{positively_rank_error} after 100 consecutive rank-deficient draws. The
+undefined. The function then draws the exposure again, and raises a
+\code{positively_rank_error} if 100 draws in a row are rank deficient. The
 observed \eqn{\hat{\phi}} is compared against the \code{conf_level} quantile of
 this null distribution; when it exceeds that quantile, \code{exceeds_null} is
 \code{TRUE}. Factor covariates enter the design over their observed levels, so a

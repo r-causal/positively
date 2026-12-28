@@ -100,8 +100,9 @@ This interpretation assumes that treatment continues after initiation.
 \details{
 Data are supplied in wide form, one row per subject with one exposure column
 per time point. Under \code{strategy = "stratified"} the risk set at time \eqn{t}
-is the set of subjects still following the rule. For a monotone binary
-treatment these are the subjects who have not yet initiated treatment, that
+is the set of subjects still following the treatment regime, which for a
+monotone binary treatment means the subjects who have not yet initiated
+treatment, that
 is, those whose immediately preceding treatment is the untreated level; every
 subject with an observed time-1 exposure is in the risk set at the first time
 point. Restricting to these subjects is what reveals a violation that pooling
@@ -122,8 +123,8 @@ it determines the untreated reference level once from the pooled values and
 uses that level throughout the analysis. An \code{NA} exposure, for example one a
 censored subject carries after leaving the study, affects neither.
 
-Only a binary exposure invokes the restriction to subjects who have not yet
-initiated treatment. For other exposure types, the exposure risk set
+The restriction to subjects who have not yet initiated treatment applies
+only to a binary exposure. For other exposure types, the exposure risk set
 includes all subjects who meet the observation and censoring requirements.
 Declaring a binary treatment as categorical or continuous changes the risk
 set and can obscure limited support for treatment initiation; the trees can
@@ -132,10 +133,10 @@ one. Declare a non-binary type on a binary exposure only when you intend to
 drop the restriction.
 
 For a continuous exposure, \code{breaks} must span every non-missing exposure
-value pooled across all time points, including values that no risk set
-reads, such as a value recorded after the subject was censored. A value
-outside the outer cut points is therefore an error even when no tree would
-ever read it; use \code{-Inf} and \code{Inf} as the outer cut points to accept any
+value pooled across all time points, including values outside every risk
+set, such as a value recorded after the subject was censored. A value
+outside the outer cut points is therefore an error even when no tree uses
+it; use \code{-Inf} and \code{Inf} as the outer cut points to accept any
 value.
 
 If a risk set is empty or too small to evaluate the rule, for example after

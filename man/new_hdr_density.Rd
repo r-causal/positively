@@ -86,8 +86,9 @@ Membership of a target \code{a} in the HDR at row \eqn{j} is the test
 
 \code{fit()} and \code{density()} receive the analysis data as a data frame holding the
 exposure and the covariate columns as they were selected, so a factor or
-character covariate arrives as a factor or character column. Encoding those
-columns is the estimator's work. \code{\link[=hdr_density_normal]{hdr_density_normal()}} leaves it to
+character covariate arrives as a factor or character column. The estimator
+is responsible for encoding those columns. \code{\link[=hdr_density_normal]{hdr_density_normal()}} leaves it
+to
 \code{\link[stats:lm]{stats::lm()}}, which expands them into contrast terms from the formula; an
 estimator that needs a numeric design matrix should build one with
 \code{\link[stats:model.matrix]{stats::model.matrix()}}.

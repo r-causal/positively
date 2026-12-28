@@ -42,13 +42,13 @@ whiskers, which the view draws as points. The estimator variant covers
 them and is left to the scatter view.
 \item \code{"histogram"}, \code{"ecdf"}, and \code{"density"} return the individual results,
 one row per observation and intervention, with \code{intervention} as a
-factor whose levels follow the order the interventions were given in. The
-label is what separates the interventions rather than \code{value}, which a
-function intervention varies from observation to observation.
-\item \code{"scatter"} returns the whole estimator results tibble. The view draws the
-rows of finite \code{ideal_weight} in one layer and the infinite rows in
-another, and both are read off \code{ideal_weight}. It needs the estimator
-variant, and asking for it after a data-variant run is an error.
+factor whose levels follow the order the interventions were given in.
+Interventions are identified by their label rather than by \code{value},
+because \code{value} varies across observations for a function intervention.
+\item \code{"scatter"} returns the whole estimator results tibble. The view draws
+rows with a finite \code{ideal_weight} in one layer and rows with an infinite
+\code{ideal_weight} in another. It needs the estimator variant, and asking for
+it after a data-variant run is an error.
 }
 
 For a \code{\link[=check_density_ratios]{check_density_ratios()}} result:
@@ -57,7 +57,7 @@ For a \code{\link[=check_density_ratios]{check_density_ratios()}} result:
 columns \code{time} and \code{ratio}, one row per observation and time point.
 \item \code{"cumulative"} returns the cumulative-product quantiles and maximum, one
 row per time point and statistic, with \code{series} naming the summary as the
-legend does. It needs a time-varying input.
+legend does. It needs ratios supplied as a matrix or an \pkg{lmtp} fit.
 }
 
 For a \code{\link[=check_eta_bias]{check_eta_bias()}} result:

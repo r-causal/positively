@@ -71,6 +71,6 @@ res <- check_positivity(
 
 sniff_violations(res)
 
-# Unit rows are available but are never the default.
+# Unit rows are not included by default.
 sniff_violations(res, scope = "unit")
 }

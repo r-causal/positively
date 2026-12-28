@@ -17,7 +17,8 @@
 #' [generics::glance()] returns a one-row [tibble][tibble::tibble] holding the
 #' single column `n`, the sample size, because a subclass that adds no
 #' statistics of its own has nothing else to report. Each diagnostic overrides
-#' it to state its own statistics beside `n`, typed as they are computed.
+#' it to report its own statistics beside `n`, each with the type it is
+#' computed in.
 #'
 #' The default [summary()] method returns one row per selected numeric
 #' statistic, with the columns `statistic`, `value`, and `threshold`. It
@@ -258,7 +259,7 @@ non_statistic_columns <- function() {
 #' containment test, which has no numeric cutoff. A
 #' named entry can also resolve to `NA` on its own: `common_beta()` returns `NA`
 #' when a sequential run settled on a different prevalence threshold at each
-#' wave, so there is no one number to state.
+#' time point, so there is no one number to state.
 #'
 #' The generic is deliberately unexported, so the pairings are a
 #' package-internal facility. A diagnostic subclassed outside positively can
