@@ -6969,6 +6969,48 @@ test_that("the dropped-draw warning for a continuous exposure lists no empty lev
   expect_match(conditionMessage(warned), "estimator function", fixed = TRUE)
 })
 
+test_that("the non-finite estimate explanation names only causes that apply", {
+  local_quiet()
+  state <- new.env(parent = emptyenv())
+  flaky <- function(.data) {
+    state$calls <- state$calls + 1L
+    if (state$calls %% 5L == 0L) {
+      stop("no estimate on this draw")
+    }
+    0.25
+  }
+  # An estimator function's non-finite value is its own return, so neither a
+  # fitted probability nor a weight can be the cause, for either exposure type.
+  state$calls <- 0L
+  binary <- expect_warning(
+    fit_eta(sim_eta_good(n = 150, seed = 1), flaky, n_boot = 20),
+    class = "positively_degenerate_boot_warning"
+  )
+  state$calls <- 0L
+  continuous <- expect_warning(
+    fit_eta(
+      sim_eta_continuous(n = 150, seed = 1),
+      flaky,
+      exposure_type = "continuous",
+      n_boot = 20
+    ),
+    class = "positively_degenerate_boot_warning"
+  )
+  for (warned in list(binary, continuous)) {
+    expect_no_match(
+      conditionMessage(warned),
+      "fitted probability",
+      fixed = TRUE
+    )
+    expect_no_match(conditionMessage(warned), "weight", fixed = TRUE)
+    expect_match(
+      conditionMessage(warned),
+      "estimator function returned",
+      fixed = TRUE
+    )
+  }
+})
+
 test_that("the dropped-draw warning reports a sweep's count as the largest per cell", {
   local_quiet()
   severe <- withr::with_seed(4, {
