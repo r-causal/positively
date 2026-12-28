@@ -7080,6 +7080,35 @@ test_that("a run whose every draw fails aborts", {
   expect_match(conditionMessage(err), "draw", fixed = TRUE)
 })
 
+test_that("the all-draws-dropped error names only causes that apply", {
+  local_quiet()
+  # An estimator function's non-finite value is its own return, so neither a
+  # fitted probability nor a weight can be the cause, for either exposure type.
+  always_missing <- function(.data) NA_real_
+  binary <- expect_error(
+    fit_eta(sim_eta_good(n = 150, seed = 1), always_missing, n_boot = 5),
+    class = "positively_degenerate_boot_error"
+  )
+  continuous <- expect_error(
+    fit_eta(
+      sim_eta_continuous(n = 150, seed = 1),
+      always_missing,
+      exposure_type = "continuous",
+      n_boot = 5
+    ),
+    class = "positively_degenerate_boot_error"
+  )
+  for (err in list(binary, continuous)) {
+    expect_no_match(conditionMessage(err), "fitted probability", fixed = TRUE)
+    expect_no_match(conditionMessage(err), "weight", fixed = TRUE)
+    expect_match(
+      conditionMessage(err),
+      "estimator function returned",
+      fixed = TRUE
+    )
+  }
+})
+
 # Dropped draws are reported the same way whatever dropped them, so the two
 # blocks below state the reporting on a built-in run, where a severe practical
 # violation is what leaves an estimate non-finite.
