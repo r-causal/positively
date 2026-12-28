@@ -116,7 +116,8 @@ the same dose. An intervention can instead be a rule applied to the
 dose each observation already received. Passing `values` a list that mixes
 single values with functions of the observed exposure evaluates both kinds of
 intervention in one call. Each function needs a name, which becomes the label
-for its intervention. A single value is labeled with the value itself.
+for its intervention. A single value without a name is labeled with the value
+itself.
 
 ```{r edp-shift}
 shift <- check_edp(

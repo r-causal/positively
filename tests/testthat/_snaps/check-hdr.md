@@ -191,7 +191,7 @@
       Error in `check_hdr()`:
       ! `check_hdr()` needs `.exposure` to take more than one value.
       x `exposure` is constant.
-      i The non-overlap ratio compares covariate profiles at a common target dose, and the target grid spans the observed exposure range. With one observed dose, there is one target and the fitted density has no width, so the ratio would report that dose as supported at every profile.
+      i The non-overlap ratio compares covariate profiles at a common target dose. With one observed dose, the fitted conditional density has no width, and the ratio carries no information about which doses each profile supports.
 
 # the flat-at-one non-overlap messages are stable
 
@@ -200,7 +200,7 @@
     Condition
       Warning in `check_hdr()`:
       The non-overlap ratio is 1 throughout the observed exposure range.
-      i The exposure is close to a deterministic function of the columns it is conditioned on, so no covariate profile's highest-density region reaches another profile's dose.
+      i The exposure is close to a deterministic function of the columns it is conditioned on, so no covariate profile's highest density region reaches another profile's dose.
       i The ratio is computed correctly, but it reflects the width of the fitted conditional density rather than a comparison between profiles.
 
 ---
@@ -211,7 +211,7 @@
     Condition
       Warning in `check_hdr_seq()`:
       The non-overlap ratio is 1 throughout the observed exposure range of time points 2 and 3.
-      i The exposure is close to a deterministic function of the columns it is conditioned on, so no covariate profile's highest-density region reaches another profile's dose.
+      i The exposure is close to a deterministic function of the columns it is conditioned on, so no covariate profile's highest density region reaches another profile's dose.
       i The ratio is computed correctly, but it reflects the width of the fitted conditional density rather than a comparison between profiles.
 
 # check_hdr_seq() argument validation messages are stable
@@ -338,7 +338,7 @@
       Error in `check_hdr_seq()`:
       ! `check_hdr_seq()` needs `.exposures` to take more than one value.
       x `a1` and `a3` are constant.
-      i The non-overlap ratio compares covariate profiles at a common target dose, and the target grid spans the observed exposure range. With one observed dose, there is one target and the fitted density has no width, so the ratio would report that dose as supported at every profile.
+      i The non-overlap ratio compares covariate profiles at a common target dose. With one observed dose, the fitted conditional density has no width, and the ratio carries no information about which doses each profile supports.
 
 # the HDR label and headline are stable
 

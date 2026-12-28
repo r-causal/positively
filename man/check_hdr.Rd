@@ -58,10 +58,10 @@ carries the properties \verb{@mass} and \verb{@density_estimator}.
 targets.
 }
 \description{
-\code{check_hdr()} computes the highest-density-region (HDR) non-overlap ratio of
+\code{check_hdr()} computes the highest density region (HDR) non-overlap ratio of
 Bao and Schomaker (2025) for continuous exposures. For a common target
 exposure value, it reports the proportion of observed covariate rows whose
-estimated conditional highest-density region excludes that value.
+estimated conditional highest density region excludes that value.
 }
 \details{
 For a continuous exposure \eqn{A} with covariates \eqn{L} and covariate

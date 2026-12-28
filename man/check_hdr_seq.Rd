@@ -65,13 +65,13 @@ columns \code{time}, \code{value}, and \code{nonoverlap}.
 time point rather than any one of them.
 }
 \description{
-\code{check_hdr_seq()} calculates the highest-density region (HDR) non-overlap
+\code{check_hdr_seq()} calculates the highest density region (HDR) non-overlap
 ratio of Bao and Schomaker (2025) separately at each time point. It
 conditions the current exposure on baseline covariates, current covariates,
 and the exposure and covariate history selected by \code{lag}. This follows the
 sequential conditioning approach used by sequential positivity regression
-trees (sPoRT, Chatton et al., 2025). The results describe support at individual
-time points.
+trees (sPoRT, Chatton et al., 2025). The results describe support at
+individual time points.
 }
 \details{
 Data are supplied in wide form, one row per subject with one exposure column
@@ -84,9 +84,9 @@ and the exposures at earlier time points within that window. With the default
 \code{lag = Inf} the full history enters.
 
 Because each time point is treated separately, a support gap at one time
-point appears only in that time point's results. The default normal estimator's HDR is a single interval, so
-it can obscure gaps between modes at a single time point, as for
-\code{\link[=check_hdr]{check_hdr()}}.
+point appears only in that time point's results. The default normal
+estimator's HDR is a single interval, so it can obscure gaps between modes
+at a single time point, as for \code{\link[=check_hdr]{check_hdr()}}.
 
 \code{check_hdr_seq()} evaluates the narrow-density warning criterion described
 in \code{\link[=check_hdr]{check_hdr()}} separately at each time point, using that time point's

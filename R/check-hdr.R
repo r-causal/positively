@@ -28,10 +28,10 @@ hdr_result <- new_class(
 
 #' Diagnose positivity for continuous exposures with HDR non-overlap
 #'
-#' `check_hdr()` computes the highest-density-region (HDR) non-overlap ratio of
+#' `check_hdr()` computes the highest density region (HDR) non-overlap ratio of
 #' Bao and Schomaker (2025) for continuous exposures. For a common target
 #' exposure value, it reports the proportion of observed covariate rows whose
-#' estimated conditional highest-density region excludes that value.
+#' estimated conditional highest density region excludes that value.
 #'
 #' @details
 #' For a continuous exposure \eqn{A} with covariates \eqn{L} and covariate
@@ -301,10 +301,9 @@ validate_exposure_variation <- function(
       "{.fn {fn}} needs {.arg {arg_name}} to take more than one value.",
       x = "{.arg {constant}} {?is/are} constant.",
       i = "The non-overlap ratio compares covariate profiles at a common target
-           dose, and the target grid spans the observed exposure range. With
-           one observed dose, there is one target and the fitted density has no
-           width, so the ratio would report that dose as supported at every
-           profile."
+           dose. With one observed dose, the fitted conditional density has no
+           width, and the ratio carries no information about which doses each
+           profile supports."
     ),
     error_class = "positively_variance_error",
     call = call
@@ -395,7 +394,7 @@ warn_flat_nonoverlap <- function(times = NULL, call = rlang::caller_env()) {
     c(
       headline,
       i = "The exposure is close to a deterministic function of the columns it
-           is conditioned on, so no covariate profile's highest-density region
+           is conditioned on, so no covariate profile's highest density region
            reaches another profile's dose.",
       i = "The ratio is computed correctly, but it reflects the width of the
            fitted conditional density rather than a comparison between
@@ -720,13 +719,13 @@ hdr_ratios <- function(density_estimator, fitted, analysis, targets) {
 
 #' Diagnose sequential positivity for continuous exposures with HDR non-overlap
 #'
-#' `check_hdr_seq()` calculates the highest-density region (HDR) non-overlap
+#' `check_hdr_seq()` calculates the highest density region (HDR) non-overlap
 #' ratio of Bao and Schomaker (2025) separately at each time point. It
 #' conditions the current exposure on baseline covariates, current covariates,
 #' and the exposure and covariate history selected by `lag`. This follows the
 #' sequential conditioning approach used by sequential positivity regression
-#' trees (sPoRT, Chatton et al., 2025). The results describe support at individual
-#' time points.
+#' trees (sPoRT, Chatton et al., 2025). The results describe support at
+#' individual time points.
 #'
 #' @details
 #' Data are supplied in wide form, one row per subject with one exposure column
@@ -739,9 +738,9 @@ hdr_ratios <- function(density_estimator, fitted, analysis, targets) {
 #' `lag = Inf` the full history enters.
 #'
 #' Because each time point is treated separately, a support gap at one time
-#' point appears only in that time point's results. The default normal estimator's HDR is a single interval, so
-#' it can obscure gaps between modes at a single time point, as for
-#' [check_hdr()].
+#' point appears only in that time point's results. The default normal
+#' estimator's HDR is a single interval, so it can obscure gaps between modes
+#' at a single time point, as for [check_hdr()].
 #'
 #' `check_hdr_seq()` evaluates the narrow-density warning criterion described
 #' in [check_hdr()] separately at each time point, using that time point's

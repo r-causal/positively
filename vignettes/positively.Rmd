@@ -86,8 +86,8 @@ check <- check_positivity(pos_violations, exposure, c(x1, x2, region))
 The message reports that the exposure was detected as binary. For a binary
 exposure the default set is three diagnostics: effective data points (`edp`),
 positivity regression trees (`port`), and an extrapolation check
-(`extrapolation`). `check_positivity()` returns a container that holds every
-diagnostic it ran. Printing the container gives a report.
+(`extrapolation`). Printing `check`, the container that holds these
+diagnostics, gives a report.
 
 ```{r print}
 check
@@ -248,8 +248,8 @@ support under that intervention.
 autoplot(edp, type = "histogram")
 ```
 
-To compare the results with the known problems, the code below labels each
-observation with the problem it belongs to. We label subjects in the
+To compare the results with the known problems, we label each observation with
+the problem it belongs to, or `elsewhere` if it belongs to none. We label subjects in the
 structural subgroup, `region == "b"` with `x2 > 1`, first. Among the remaining
 subjects, we label those below the full-sample fifth percentile of `x1` as
 `x1 lower tail` and those above the full-sample ninety-fifth percentile as

@@ -53,15 +53,17 @@ variability). It also carries the scalar properties
 \code{\link[=summary]{summary()}} aggregates the results by exposure group, returning one row per
 exposure level with the columns \code{exposure}, \code{n}, \code{mean_gower_min},
 \code{prop_supported} (the proportion of observations with an opposite-group
-unit within one geometric variability; see Details), and \code{prop_in_hull} (the fraction inside the opposite group's
-hull, \code{NA} when the hull test did not run).
+unit within one geometric variability; see Details), and \code{prop_in_hull}
+(the fraction inside the opposite group's hull, \code{NA} when the hull test
+did not run).
 
 \code{\link[generics:glance]{generics::glance()}} returns a one-row tibble with \code{n} (the sample size),
 \code{nearby}, \code{geometric_variability}, \code{mean_frac_nearby}, \code{prop_supported},
 \code{hull_run} (kept logical), and \code{prop_in_hull}, which is \code{NA} when the hull
-test did not run. \code{prop_supported} measures distance to the nearest
-opposite-group unit and \code{prop_in_hull} measures hull membership, so both
-are reported.
+test did not run. \code{prop_supported} is the proportion of observations with
+an opposite-group unit within one geometric variability, and
+\code{prop_in_hull} is the proportion inside the opposite group's convex hull.
+The two measure support in different ways, so both are reported.
 }
 \description{
 \code{check_extrapolation()} implements the extrapolation diagnostics of King and
@@ -80,10 +82,10 @@ and Zeng (2006).
 The Gower distance between two rows is the mean over covariates of a
 per-covariate distance: for a numeric covariate, the absolute difference
 divided by the pooled sample range; for a factor, character, or logical
-covariate, one when the values differ and zero when they agree. Distances therefore lie
-in \verb{[0, 1]} and mixed covariate types combine on a common scale. Because the
-denominator is the sample range, a single extreme covariate value rescales
-every distance on that axis.
+covariate, one when the values differ and zero when they agree. Distances
+therefore lie in \verb{[0, 1]} and mixed covariate types combine on a common
+scale. Because the denominator is the sample range, a single extreme
+covariate value rescales every distance on that axis.
 
 Geometric variability is half the mean of all entries in the Gower distance
 matrix, the quantity of Cuadras and Arenas (1990) that the WhatIf software

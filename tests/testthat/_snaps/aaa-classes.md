@@ -51,7 +51,7 @@
       3 rows, 2 columns
       
       i Use `sniff_violations()` to see what was found, `$edp` to extract a
-      diagnostic, and `summary()` to see every statistic.
+      diagnostic, and `summary()` for a table of each diagnostic's statistics.
 
 # the report is stable
 
@@ -76,5 +76,5 @@
       Data variant over 2 intervention values; edp 0.238 to 78.554
       
       i Use `sniff_violations()` to see what was found, `$port` to extract a
-      diagnostic, and `summary()` to see every statistic.
+      diagnostic, and `summary()` for a table of each diagnostic's statistics.
 

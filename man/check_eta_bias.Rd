@@ -310,8 +310,8 @@ model, which are the g-computation contrasts
 \eqn{\psi_a = \frac{1}{n}\sum_i [\bar{Q}_n(a, W_i) - \bar{Q}_n(a_0, W_i)]},
 one per non-reference level \eqn{a}. Because a saturated model places no
 restrictions on the counterfactual means, these contrasts do not depend on a
-working model. For an exposure coded 0/1, the single contrast is
-\eqn{\psi_1}.
+working model. For an exposure coded 0/1 with the default reference level,
+0, the single contrast is \eqn{\psi_1}.
 
 For a continuous exposure, the estimand is the coefficients, other than the
 intercept, of the marginal structural working model that \code{msm_formula}
@@ -393,9 +393,9 @@ and its Monte Carlo standard error is the standard deviation of the
 bootstrap estimates divided by the square root of the number of retained
 draws. A bootstrap draw whose estimate is non-finite carries no information,
 and is dropped with a warning before the summaries are formed. For a
-discrete exposure, a draw in which no observation has some exposure level is
-also dropped from every contrast involving that level, whichever estimator
-is diagnosed.
+discrete exposure, a draw that leaves an exposure level empty is also
+dropped from every contrast involving that level, whichever estimator is
+diagnosed.
 
 The two spreads answer different questions. The Monte Carlo standard error
 is the simulation error of the bias estimate itself: it says how precisely
@@ -435,14 +435,13 @@ A stabilized normal density ratio has a finite second moment only while the
 marginal variance of the exposure stays below twice its conditional
 variance, that is while the treatment model explains less than half of the
 exposure's variance. Under the fitted mechanism both variances are known, so
-whether its weights cross that line is known exactly, and \code{check_eta_bias()}
-prints a note when an uncapped inverse probability weighting run crosses it.
-Past the line the
-uncapped weights have an infinite second moment, so the bootstrap estimates
-can be heavy-tailed and their mean, standard deviation, and Monte Carlo
-error can settle slowly as \code{n_boot} grows. Compare runs across seeds or at a
-larger \code{n_boot}, or look at the results for a truncation level that caps the
-weights.
+whether the condition holds is known exactly. When it fails,
+\code{check_eta_bias()} prints a note for an inverse probability weighting run
+that includes an uncapped truncation level. The uncapped weights then have
+an infinite second moment, so the bootstrap estimates can be heavy-tailed,
+and their mean, standard deviation, and Monte Carlo error can settle slowly
+as \code{n_boot} grows. Compare runs across seeds or at a larger \code{n_boot}, or
+look at the results for a truncation level that caps the weights.
 
 The estimators respond differently to limited support. G-computation does
 not use the fitted treatment mechanism, so truncation leaves its estimates

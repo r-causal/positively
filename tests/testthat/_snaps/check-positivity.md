@@ -28,7 +28,7 @@
       of 200 fall in the opposite hull
       
       i Use `sniff_violations()` to see what was found, `$port` to extract a
-      diagnostic, and `summary()` to see every statistic.
+      diagnostic, and `summary()` for a table of each diagnostic's statistics.
 
 # the classed errors are stable
 

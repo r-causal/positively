@@ -304,8 +304,8 @@ the whole exposure would hide.
 `truncation_upper` is missing on both rows because truncation for more than two
 levels applies no upper bound. The paragraph on truncation below explains why.
 
-G-computation, which does not divide by the fitted probabilities, is within two
-Monte Carlo standard errors of zero on both terms.
+G-computation does not divide by the fitted probabilities, and its estimated
+bias is within two Monte Carlo standard errors of zero for both terms.
 
 ```{r dose-gcomp, eval = requireNamespace("dplyr", quietly = TRUE) && requireNamespace("nnet", quietly = TRUE), message = FALSE}
 set.seed(1)

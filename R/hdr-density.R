@@ -26,7 +26,7 @@ hdr_density <- new_class(
 #' Construct a conditional-density estimator for the HDR diagnostic
 #'
 #' `new_hdr_density()` creates a conditional-density estimator for
-#' [check_hdr()] and [check_hdr_seq()], which compute the highest-density
+#' [check_hdr()] and [check_hdr_seq()], which compute the highest density
 #' region (HDR) non-overlap ratio of Bao and Schomaker (2025). Supply functions
 #' to fit the model and evaluate its conditional density. You may also supply a
 #' function that calculates the HDR cutoff directly. Otherwise, the diagnostic
@@ -166,7 +166,7 @@ new_hdr_density <- function(
 #' The default normal conditional-density estimator for HDR non-overlap
 #'
 #' `hdr_density_normal()` constructs the default conditional-density estimator
-#' for highest-density region (HDR) non-overlap in [check_hdr()] and
+#' for highest density region (HDR) non-overlap in [check_hdr()] and
 #' [check_hdr_seq()]. It fits a normal linear model of the exposure on the
 #' covariates with a common residual standard deviation and supplies a
 #' closed-form HDR threshold.

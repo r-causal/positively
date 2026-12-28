@@ -3,13 +3,13 @@
 \name{autoplot.hdr_result}
 \alias{autoplot.hdr_result}
 \alias{plot.hdr_result}
-\title{Plot highest-density region non-overlap}
+\title{Plot highest density region non-overlap}
 \value{
 A \link[ggplot2:ggplot]{ggplot2::ggplot} object.
 }
 \description{
 The plot shows the non-overlap ratio \eqn{\hat{\tau}(a)}, the proportion of
-observed covariate profiles whose estimated highest-density region (HDR)
+observed covariate profiles whose estimated highest density region (HDR)
 excludes each target dose \code{a}. The dashed line at zero marks where every
 estimated region contains the target. For sequential
 results, color distinguishes time points. \code{\link[=pull_plot_data]{pull_plot_data()}} returns the

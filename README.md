@@ -71,7 +71,7 @@ check
 #> Data variant over 2 intervention values; edp 0.013 to 144.662
 #> 
 #> ℹ Use `sniff_violations()` to see what was found, `$port` to extract a
-#> diagnostic, and `summary()` to see every statistic.
+#> diagnostic, and `summary()` for a table of each diagnostic's statistics.
 ```
 
 `sniff_violations()` combines the findings from all diagnostics into one

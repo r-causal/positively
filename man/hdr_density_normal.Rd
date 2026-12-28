@@ -11,7 +11,7 @@ An \code{hdr_density} estimator object.
 }
 \description{
 \code{hdr_density_normal()} constructs the default conditional-density estimator
-for highest-density region (HDR) non-overlap in \code{\link[=check_hdr]{check_hdr()}} and
+for highest density region (HDR) non-overlap in \code{\link[=check_hdr]{check_hdr()}} and
 \code{\link[=check_hdr_seq]{check_hdr_seq()}}. It fits a normal linear model of the exposure on the
 covariates with a common residual standard deviation and supplies a
 closed-form HDR threshold.

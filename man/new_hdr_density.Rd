@@ -47,7 +47,7 @@ An \code{hdr_density} estimator object.
 }
 \description{
 \code{new_hdr_density()} creates a conditional-density estimator for
-\code{\link[=check_hdr]{check_hdr()}} and \code{\link[=check_hdr_seq]{check_hdr_seq()}}, which compute the highest-density
+\code{\link[=check_hdr]{check_hdr()}} and \code{\link[=check_hdr_seq]{check_hdr_seq()}}, which compute the highest density
 region (HDR) non-overlap ratio of Bao and Schomaker (2025). Supply functions
 to fit the model and evaluate its conditional density. You may also supply a
 function that calculates the HDR cutoff directly. Otherwise, the diagnostic

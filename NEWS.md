@@ -12,8 +12,8 @@ well as time-varying treatments.
   every type, `check_extrapolation()` for binary exposures, and
   `check_hat_values()` and `check_hdr()` for continuous exposures.
   `check_eta_bias()` needs an outcome and `check_density_ratios()` needs
-  density ratios you supply, so you call them separately. `sniff_violations()` collects the
-  findings from a set of diagnostics into one table.
+  density ratios you supply, so you call them separately. `sniff_violations()`
+  collects the findings from a set of diagnostics into one table.
 
 * Point-treatment diagnostics:
 

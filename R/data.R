@@ -28,9 +28,10 @@
 #' The practical problem comes from the strong dependence of exposure on `x1`.
 #' For example,
 #' `glm(exposure ~ x1 + x2 + region, data = pos_violations, family = binomial())`
-#' gives fitted probabilities below 0.01 in the lower tail of `x1` and above
-#' 0.99 in the upper tail, yet a few subjects in each tail receive the less
-#' likely exposure level. Treatment is nearly deterministic in the tails without
+#' gives fitted probabilities below 0.01 for 52 subjects, none of them exposed,
+#' and above 0.99 for 35 subjects, one of them unexposed. Across the lowest
+#' tenth of `x1`, 1 of 100 subjects is exposed, and across the highest tenth, 9
+#' of 100 are unexposed. Treatment is nearly deterministic in the tails without
 #' being structurally impossible.
 #'
 #' @source Simulated by `data-raw/make-datasets.R` in the package source

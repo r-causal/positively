@@ -83,8 +83,8 @@ eta_bias_result <- new_class(
 #' \eqn{\psi_a = \frac{1}{n}\sum_i [\bar{Q}_n(a, W_i) - \bar{Q}_n(a_0, W_i)]},
 #' one per non-reference level \eqn{a}. Because a saturated model places no
 #' restrictions on the counterfactual means, these contrasts do not depend on a
-#' working model. For an exposure coded 0/1, the single contrast is
-#' \eqn{\psi_1}.
+#' working model. For an exposure coded 0/1 with the default reference level,
+#' 0, the single contrast is \eqn{\psi_1}.
 #'
 #' For a continuous exposure, the estimand is the coefficients, other than the
 #' intercept, of the marginal structural working model that `msm_formula`
@@ -166,9 +166,9 @@ eta_bias_result <- new_class(
 #' bootstrap estimates divided by the square root of the number of retained
 #' draws. A bootstrap draw whose estimate is non-finite carries no information,
 #' and is dropped with a warning before the summaries are formed. For a
-#' discrete exposure, a draw in which no observation has some exposure level is
-#' also dropped from every contrast involving that level, whichever estimator
-#' is diagnosed.
+#' discrete exposure, a draw that leaves an exposure level empty is also
+#' dropped from every contrast involving that level, whichever estimator is
+#' diagnosed.
 #'
 #' The two spreads answer different questions. The Monte Carlo standard error
 #' is the simulation error of the bias estimate itself: it says how precisely
@@ -208,14 +208,13 @@ eta_bias_result <- new_class(
 #' marginal variance of the exposure stays below twice its conditional
 #' variance, that is while the treatment model explains less than half of the
 #' exposure's variance. Under the fitted mechanism both variances are known, so
-#' whether its weights cross that line is known exactly, and `check_eta_bias()`
-#' prints a note when an uncapped inverse probability weighting run crosses it.
-#' Past the line the
-#' uncapped weights have an infinite second moment, so the bootstrap estimates
-#' can be heavy-tailed and their mean, standard deviation, and Monte Carlo
-#' error can settle slowly as `n_boot` grows. Compare runs across seeds or at a
-#' larger `n_boot`, or look at the results for a truncation level that caps the
-#' weights.
+#' whether the condition holds is known exactly. When it fails,
+#' `check_eta_bias()` prints a note for an inverse probability weighting run
+#' that includes an uncapped truncation level. The uncapped weights then have
+#' an infinite second moment, so the bootstrap estimates can be heavy-tailed,
+#' and their mean, standard deviation, and Monte Carlo error can settle slowly
+#' as `n_boot` grows. Compare runs across seeds or at a larger `n_boot`, or
+#' look at the results for a truncation level that caps the weights.
 #'
 #' The estimators respond differently to limited support. G-computation does
 #' not use the fitted treatment mechanism, so truncation leaves its estimates
@@ -3361,11 +3360,30 @@ eta_bias_bootstrap <- function(
       call = call
     )
   }
+  # Draws are dropped per term and truncation level, so when there are several
+  # of them the count reported is the largest, a bound on every one.
   n_dropped <- max(n_boot - n_valid)
   if (n_dropped > 0) {
+    # Only the reasons that can apply to this run are listed: a continuous
+    # exposure has no level to leave empty, and only an estimator supplied as a
+    # function can raise an error that drops a draw.
+    reasons <- c(
+      if (!continuous) "left an exposure level empty",
+      "gave a non-finite estimate",
+      if (custom) "made the estimator function raise an error"
+    )
+    several_cells <- length(n_valid) > 1
+    headline <- if (several_cells) {
+      "Dropped up to {n_dropped} of {n_boot} bootstrap draws that {.or {reasons}}."
+    } else {
+      "Dropped {n_dropped} of {n_boot} bootstrap draws that {.or {reasons}}."
+    }
     warn(
       c(
-        "Dropped {n_dropped} of {n_boot} bootstrap draws that left an exposure level empty, gave a non-finite estimate, or made the estimator function raise an error.",
+        headline,
+        i = if (several_cells) {
+          "The count is the largest for any one term and truncation level, since a draw can be dropped from one and kept for another."
+        },
         i = "A non-finite estimate arises when a fitted probability is exactly 0 or 1 or when a weight is degenerate."
       ),
       warning_class = "positively_degenerate_boot_warning",

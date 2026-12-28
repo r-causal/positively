@@ -161,7 +161,7 @@
       Geometric variability: 0.121
       Nearby radius (1 x geometric variability): 0.121
       Mean fraction nearby: 0.002
-      With an opposite-group unit within one geometric variability: 4 of 60
+      Within one geometric variability of the opposite group: 4 of 60
       Convex-hull test: not run
 
 ---
@@ -180,7 +180,7 @@
       Geometric variability: 0.121
       Nearby radius (1 x geometric variability): 0.121
       Mean fraction nearby: 0.002
-      With an opposite-group unit within one geometric variability: 4 of 60
+      Within one geometric variability of the opposite group: 4 of 60
       In opposite-group hull: 0 of 60
 
 # the print method is stable
@@ -195,7 +195,7 @@
       Geometric variability: 0.108
       Nearby radius (1 x geometric variability): 0.108
       Mean fraction nearby: 0.076
-      With an opposite-group unit within one geometric variability: 188 of 200
+      Within one geometric variability of the opposite group: 188 of 200
       In opposite-group hull: 129 of 200
 
 # the extrapolation label and headline are stable
