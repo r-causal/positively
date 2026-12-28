@@ -478,6 +478,26 @@ test_that("the rank-failure hint points to a null method that cannot fail", {
   expect_false(grepl("null_method = \"", conditionMessage(condition)))
 })
 
+test_that("the rank-failure hint offers more observations as a second remedy", {
+  # Wide enough that the hint does not wrap.
+  withr::local_options(cli.width = 200)
+  covariates <- matrix(c(1, 0, 1, 0, 1), ncol = 1)
+  err <- expect_error(
+    draw_null_gram_inverse(
+      function() rep(1, 5),
+      covariates,
+      null_method = "permutation"
+    ),
+    class = "positively_rank_error"
+  )
+  expect_match(
+    conditionMessage(err),
+    "or use more observations.",
+    fixed = TRUE
+  )
+  expect_no_match(conditionMessage(err), "never rank deficient", fixed = TRUE)
+})
+
 # ---- Declared exposure type ------------------------------------------------
 
 test_that("a declared continuous type runs the diagnostic on a coarse dose", {

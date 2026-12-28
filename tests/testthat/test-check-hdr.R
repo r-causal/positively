@@ -766,6 +766,24 @@ test_that("check_hdr() aborts on a constant exposure", {
   )
 })
 
+test_that("the constant-exposure error explains the one-dose case plainly", {
+  local_quiet()
+  withr::local_options(cli.width = 200)
+  declared <- tibble::tibble(
+    exposure = rep(3, 50),
+    l = seq(-1, 1, length.out = 50)
+  )
+  err <- expect_error(
+    check_hdr(declared, exposure, l, exposure_type = "continuous"),
+    class = "positively_variance_error"
+  )
+  expect_match(
+    conditionMessage(err),
+    "With one observed dose, there is one target and the fitted density has no width",
+    fixed = TRUE
+  )
+})
+
 test_that("check_hdr_seq() names every constant wave in one abort", {
   local_quiet()
   withr::local_options(cli.width = 200)

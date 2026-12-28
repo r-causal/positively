@@ -4575,6 +4575,77 @@ test_that("a span says how many levels have no estimate", {
   )
 })
 
+test_that("a sweep across terms counts its combinations with no estimate", {
+  skip_on_cran()
+  local_quiet()
+  skip_if_not_installed("nnet")
+  data <- sim_eta_categorical(n = 300, seed = 1)
+  swept <- fit_eta(
+    data,
+    "ipw",
+    exposure_type = "categorical",
+    truncation_grid = c(0, 0.05, 0.1),
+    n_boot = 10
+  )
+  results <- swept@results
+  results$bias[c(2, 4)] <- NaN
+  results$bias_to_sd[c(2, 4)] <- NaN
+  swept@results <- results
+  headline <- rendered_text(diagnostic_headline(swept))
+  expect_match(
+    headline,
+    "no estimate at 2 of 6 term and truncation-level combinations",
+    fixed = TRUE
+  )
+  expect_no_match(headline, "reading", fixed = TRUE)
+})
+
+test_that("a character outcome is a type error that names the outcome", {
+  local_quiet()
+  withr::local_options(cli.width = 200)
+  data <- sim_eta_violation(n = 100, seed = 1)
+  data$y <- as.character(round(data$y))
+  err <- expect_error(
+    fit_eta(data, "gcomp", n_boot = 2),
+    class = "positively_type_error"
+  )
+  expect_match(
+    conditionMessage(err),
+    "`.outcome` must be numeric.",
+    fixed = TRUE
+  )
+  expect_no_match(conditionMessage(err), "covariate", fixed = TRUE)
+})
+
+test_that("a model that cannot be fitted names check_eta_bias() as the fitter", {
+  local_quiet()
+  withr::local_options(cli.width = 200)
+  data <- sim_eta_violation(n = 100, seed = 1)
+  data$neg <- -abs(data$x1) - 1
+  # log() of a negative column is not finite on any row, so no row is left to
+  # fit the outcome model to.
+  err <- expect_error(
+    withr::with_seed(
+      1,
+      check_eta_bias(
+        data,
+        a,
+        y,
+        c(x1, neg),
+        estimator = "gcomp",
+        n_boot = 2,
+        outcome_formula = y ~ a + log(neg)
+      )
+    ),
+    class = "positively_formula_error"
+  )
+  expect_match(
+    conditionMessage(err),
+    "`check_eta_bias()` could not fit one of its models.",
+    fixed = TRUE
+  )
+})
+
 test_that("a dotted formula expands the way a model would expand it", {
   skip_on_cran()
   local_quiet()

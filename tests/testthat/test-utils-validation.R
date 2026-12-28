@@ -163,3 +163,37 @@ test_that("an unknown column raises a classed selection error from every sequent
     )
   }
 })
+
+test_that("a non-numeric column error names the argument and not covariates", {
+  # Wide enough that the bullets the expectations below match do not wrap.
+  withr::local_options(cli.width = 200)
+  data <- data.frame(y = c("a", "b"), z = c("c", "d"))
+
+  one <- expect_error(
+    validate_numeric_columns(data, "y", ".outcome"),
+    class = "positively_type_error"
+  )
+  expect_match(
+    conditionMessage(one),
+    "`.outcome` must be numeric.",
+    fixed = TRUE
+  )
+  expect_match(conditionMessage(one), "\"y\" is not numeric.", fixed = TRUE)
+  expect_no_match(conditionMessage(one), "covariate", fixed = TRUE)
+
+  several <- expect_error(
+    validate_numeric_columns(data, c("y", "z"), ".exposures"),
+    class = "positively_type_error"
+  )
+  expect_match(
+    conditionMessage(several),
+    "`.exposures` must be numeric.",
+    fixed = TRUE
+  )
+  expect_match(
+    conditionMessage(several),
+    "\"y\" and \"z\" are not numeric.",
+    fixed = TRUE
+  )
+  expect_no_match(conditionMessage(several), "covariate", fixed = TRUE)
+})
