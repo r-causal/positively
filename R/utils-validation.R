@@ -413,9 +413,9 @@ validate_numeric_columns <- function(
   if (length(non_numeric) > 0) {
     abort(
       c(
-        "{.arg {arg_name}} must select numeric columns.",
+        "{.arg {arg_name}} must be numeric.",
         x = "{.val {non_numeric}} {?is/are} not numeric.",
-        i = "Encode factor or character covariates as numeric indicators first."
+        i = "Convert {cli::qty(length(non_numeric))}{?it/them} to numbers first."
       ),
       error_class = "positively_type_error",
       call = call

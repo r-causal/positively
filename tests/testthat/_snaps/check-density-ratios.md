@@ -22,8 +22,8 @@
       check_density_ratios(m)
     Condition
       Error in `check_density_ratios()`:
-      ! The cumulative product of the density ratios left double range.
-      x The time-point product overflowed to a non-finite value at time point 2.
+      ! The cumulative product of the density ratios is too large to store.
+      x It overflowed at time point 2.
       i Rescale or inspect the ratios before summarizing the cumulative weights.
 
 # the print method is stable
@@ -241,8 +241,8 @@
       ggplot2::autoplot(res_point, type = "cumulative")
     Condition
       Error in `autoplot.positively::density_ratios_result`:
-      ! `type = "cumulative"` requires a time-varying (matrix) input.
-      i This result summarizes a point treatment with a single time point.
+      ! `type = "cumulative"` needs ratios supplied as a matrix or an lmtp fit.
+      i This result summarizes a numeric vector of ratios.
 
 ---
 

@@ -449,7 +449,7 @@ method(print, positivity_check) <- function(x, ...) {
       # unwrapped by default, so it is asked for the wrapping every other line in
       # the report already gets.
       cli::cli_alert_info(
-        "{.fn sniff_violations} for what was found, {.code {accessor}} to extract a diagnostic, {.fn summary} for every statistic.",
+        "Use {.fn sniff_violations} to see what was found, {.code {accessor}} to extract a diagnostic, and {.fn summary} to see every statistic.",
         wrap = TRUE
       )
     }

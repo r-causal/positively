@@ -870,8 +870,9 @@ validate_eta_estimand_args <- function(
       c(
         "{.arg estimator} {.val aipw} is not available for a continuous
          exposure.",
-        i = "The augmentation term integrates the outcome residual over the
-             exposure grid, which this path does not compute.",
+        i = "The augmented estimator's correction is a sum over exposure
+             levels, so it is available only for a binary or categorical
+             exposure.",
         i = "Use {.val ipw} or {.val gcomp}."
       ),
       error_class = "positively_args_error",
@@ -984,8 +985,8 @@ resolve_weight_truncation_levels <- function(
   if (!is.null(truncation)) {
     abort(
       c(
-        "{.arg truncation} is a pair of probability bounds, and a continuous
-         exposure weights by a density ratio rather than by a probability.",
+        "{.arg truncation} is a pair of probability bounds, but the weights for
+         a continuous exposure are density ratios, not probabilities.",
         i = "Use {.arg truncation_grid} to cap the stabilized weight at a
              quantile of its own distribution."
       ),
@@ -1277,8 +1278,8 @@ eta_check_formula_rows <- function(
   data,
   formula_shown,
   hint = paste(
-    "Add a vector of one value per row to {.arg .covariates} and refer to it",
-    "by its column name."
+    "Add the vector to {.arg .data} as a column, select it in",
+    "{.arg .covariates}, and refer to it by its column name."
   ),
   failed = c(
     "{.arg {arg}} could not be evaluated on the columns the model is fitted on.",
@@ -1368,9 +1369,10 @@ eta_check_formula_rows <- function(
     c(
       "{.arg {arg}} must read its variables from the columns the model is fitted on.",
       x = paste(
-        "In {.code {formula_shown}}, {.code {read}} {?does/do} not follow the",
-        "rows of the data, so {?it reads/they read} values from outside those",
-        "columns, from the order of the rows, or at random."
+        "In {.code {formula_shown}}, {.code {read}} {?does/do} not line up with",
+        "the rows of the data: {?it comes/they come} from outside those",
+        "columns, {?depends/depend} on the order of the rows, or {?is/are}",
+        "random."
       ),
       i = paste(
         "Each bootstrap draw resamples the rows of the data, and values from",
@@ -1639,8 +1641,8 @@ eta_check_formula_points <- function(
   working_model <- identical(names(data), exposure_name)
   if (working_model) {
     where <- paste(
-      "The working model is evaluated at the nodes of the projection rule,",
-      "which are not as many values as the observed rows."
+      "The working model is evaluated at a different number of exposure",
+      "values than there are observed rows."
     )
     moves <- paste(
       "In {.code {formula_shown}}, {.code {read}} {?changes/change} at a",
@@ -1668,7 +1670,8 @@ eta_check_formula_points <- function(
     )
     summary <- paste(
       "A summary such as {.fn mean} or {.fn median} of a covariate would be",
-      "taken over those rows rather than over the rows the fit read."
+      "taken over those rows rather than over the rows the model was fitted",
+      "on."
     )
     constant <- paste(
       "Compute the summary once and use it as a constant, as in",
@@ -3356,8 +3359,8 @@ eta_bias_bootstrap <- function(
   if (n_dropped > 0) {
     warn(
       c(
-        "Dropped {n_dropped} of {n_boot} bootstrap draws that left an exposure level empty or gave a non-finite estimate.",
-        i = "Such draws arise when a bootstrap exposure leaves a level empty, when a fitted probability is exactly 0 or 1, or when a weight is degenerate."
+        "Dropped {n_dropped} of {n_boot} bootstrap draws that left an exposure level empty, gave a non-finite estimate, or made the estimator function raise an error.",
+        i = "A non-finite estimate arises when a fitted probability is exactly 0 or 1 or when a weight is degenerate."
       ),
       warning_class = "positively_degenerate_boot_warning",
       call = call
@@ -4280,7 +4283,7 @@ eta_fitters_formula <- function(
         formula_shown <- deparse1(formula)
         abort(
           c(
-            "A model the diagnostic fits could not be fitted.",
+            "{.fn check_eta_bias} could not fit one of its models.",
             x = "{.code {formula_shown}} could not be fitted to {nrow(design)} row{?s}."
           ),
           error_class = "positively_formula_error",
@@ -4932,7 +4935,8 @@ eta_note_weight_variance <- function(observed, caps) {
     "{marginal_shown}, is at least twice the conditional variance,",
     "{conditional_shown}. Uncapped inverse probability weighting estimates",
     "can be heavy-tailed, so their bias and spread can settle slowly as",
-    "{.arg n_boot} grows; a {.arg truncation_grid} level caps the weight."
+    "{.arg n_boot} grows. Add a positive {.arg truncation_grid} level to cap",
+    "the weights."
   ))
   invisible(NULL)
 }
@@ -5137,7 +5141,7 @@ method(diagnostic_headline, eta_bias_result) <- function(x) {
   note <- if (n_levels > 1 && n_terms == 1) {
     eta_missing_note(results)
   } else if (n_levels > 1) {
-    eta_missing_note(results, "reading")
+    eta_missing_note(results, "term and truncation-level combination")
   } else {
     ""
   }

@@ -139,7 +139,7 @@
       -- Hat values ------------------------------------------------------------------
       Exposure: "dose" (continuous)
       Observations: 150
-      Null: permutation (50 reps), cutoff 2p/n
+      Null: permutation (50 replicates), cutoff 2p/n
       phi-hat: 0.188
       Null 0.95 quantile: 0.059
       Exceeds null: TRUE
@@ -155,5 +155,5 @@
       writeLines(diagnostic_headline(res))
     Output
       phi-hat 0.188 exceeds the 0.95 permutation-null quantile of 0.059
-      537 of 2850 unit-value pairs above the 2p/n cutoff (50 reps)
+      537 of 2850 candidate points above the 2p/n cutoff (50 null replicates)
 

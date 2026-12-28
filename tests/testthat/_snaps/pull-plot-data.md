@@ -22,8 +22,8 @@
       pull_plot_data(res, type = "cumulative")
     Condition
       Error in `pull_plot_data()`:
-      ! `type = "cumulative"` requires a time-varying (matrix) input.
-      i This result summarizes a point treatment with a single time point.
+      ! `type = "cumulative"` needs ratios supplied as a matrix or an lmtp fit.
+      i This result summarizes a numeric vector of ratios.
 
 ---
 
@@ -31,8 +31,8 @@
       ggplot2::autoplot(res, type = "cumulative")
     Condition
       Error in `autoplot.positively::density_ratios_result`:
-      ! `type = "cumulative"` requires a time-varying (matrix) input.
-      i This result summarizes a point treatment with a single time point.
+      ! `type = "cumulative"` needs ratios supplied as a matrix or an lmtp fit.
+      i This result summarizes a numeric vector of ratios.
 
 # pull_plot_data() and autoplot() refuse the sweep view alike
 

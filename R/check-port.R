@@ -1178,7 +1178,7 @@ port_reading_rule <- function(thresholds, alpha, quantity = "prevalence") {
   single <- common_beta(thresholds)
   if (length(resolved) == 0) {
     cli::format_inline(
-      "Rule: {quantity} at or below an unresolved threshold, or at or above one minus it, among subgroups of at least {size}% of the sample"
+      "Rule: no {quantity} threshold, as every time point was skipped"
     )
   } else if (!is.na(single)) {
     bounds <- signif(c(single, 1 - single), 3)
@@ -1253,7 +1253,7 @@ method(print, port_result) <- function(x, ...) {
     beta_finite <- x@beta[is.finite(x@beta)]
     if (length(unique(beta_finite)) <= 1) {
       value <- if (length(beta_finite) == 0) {
-        "not resolved"
+        "none (every time point was skipped)"
       } else {
         signif(beta_finite[[1]], 3)
       }

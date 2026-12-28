@@ -1303,7 +1303,7 @@ test_that("the print method is stable", {
 
 # ---- Display methods -------------------------------------------------------
 
-# 537 of the 2,850 unit-value pairs clear the leverage cutoff. Both counts come
+# 537 of the 2,850 candidate points clear the leverage cutoff. Both counts come
 # from the observed fit, so they are fixed by the data seed; the null draw is
 # seeded as well so that the quantile the headline compares against is
 # reproducible.

@@ -301,9 +301,10 @@ validate_exposure_variation <- function(
       "{.fn {fn}} needs {.arg {arg_name}} to take more than one value.",
       x = "{.arg {constant}} {?is/are} constant.",
       i = "The non-overlap ratio compares covariate profiles at a common target
-           dose, and the target grid spans the observed exposure range. One
-           observed dose leaves one target and a fitted density with no width,
-           so the ratio would report that dose as supported at every profile."
+           dose, and the target grid spans the observed exposure range. With
+           one observed dose, there is one target and the fitted density has no
+           width, so the ratio would report that dose as supported at every
+           profile."
     ),
     error_class = "positively_variance_error",
     call = call
@@ -396,8 +397,9 @@ warn_flat_nonoverlap <- function(times = NULL, call = rlang::caller_env()) {
       i = "The exposure is close to a deterministic function of the columns it
            is conditioned on, so no covariate profile's highest-density region
            reaches another profile's dose.",
-      i = "The reading is correct, but it is set by the width of the fitted
-           conditional density rather than by any comparison between profiles."
+      i = "The ratio is computed correctly, but it reflects the width of the
+           fitted conditional density rather than a comparison between
+           profiles."
     ),
     warning_class = "positively_degenerate_density_warning",
     call = call
@@ -1091,7 +1093,7 @@ validate_conditioning_sets <- function(
       abort(
         c(
           "{.arg .covariates} and {.arg .baseline} must not include an exposure at its own time point.",
-          x = "{.val {own_exposure}} conditions its own model at time {t}."
+          x = "{.val {own_exposure}} is in its own conditioning set at time {t}."
         ),
         error_class = "positively_selection_error",
         call = call

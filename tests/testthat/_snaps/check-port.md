@@ -49,7 +49,7 @@
       Exposure: "exposure" (binary)
       Observations: 1
       Parameters: alpha = 0.05, gamma = 2
-      Prevalence threshold beta: not resolved
+      Prevalence threshold beta: none (every time point was skipped)
       Subgroups: 0 reported, 0 with low support
 
 # check_port() argument validation messages are stable

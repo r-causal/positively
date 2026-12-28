@@ -203,8 +203,8 @@ check_density_ratios.matrix <- function(
     points <- as.character(overflow)
     abort(
       c(
-        "The cumulative product of the density ratios left double range.",
-        x = "The time-point product overflowed to a non-finite value at {cli::qty(points)}time point{?s} {points}.",
+        "The cumulative product of the density ratios is too large to store.",
+        x = "It overflowed at {cli::qty(points)}time point{?s} {points}.",
         i = "Rescale or inspect the ratios before summarizing the cumulative weights."
       ),
       error_class = "positively_range_error"

@@ -23,8 +23,8 @@
         n_boot = 50))
     Condition
       Warning in `check_eta_bias()`:
-      Dropped 2 of 50 bootstrap draws that left an exposure level empty or gave a non-finite estimate.
-      i Such draws arise when a bootstrap exposure leaves a level empty, when a fitted probability is exactly 0 or 1, or when a weight is degenerate.
+      Dropped 2 of 50 bootstrap draws that left an exposure level empty, gave a non-finite estimate, or made the estimator function raise an error.
+      i A non-finite estimate arises when a fitted probability is exactly 0 or 1 or when a weight is degenerate.
 
 # the continuous truncation grid messages are stable
 
@@ -292,7 +292,7 @@
     Condition
       Error in `check_eta_bias()`:
       ! `estimator` "aipw" is not available for a continuous exposure.
-      i The augmentation term integrates the outcome residual over the exposure grid, which this path does not compute.
+      i The augmented estimator's correction is a sum over exposure levels, so it is available only for a binary or categorical exposure.
       i Use "ipw" or "gcomp".
 
 ---
@@ -301,7 +301,7 @@
       check_eta_bias(data, a, y, c(x1, x2), truncation = c(0.05, 0.95), n_boot = 10)
     Condition
       Error in `check_eta_bias()`:
-      ! `truncation` is a pair of probability bounds, and a continuous exposure weights by a density ratio rather than by a probability.
+      ! `truncation` is a pair of probability bounds, but the weights for a continuous exposure are density ratios, not probabilities.
       i Use `truncation_grid` to cap the stabilized weight at a quantile of its own distribution.
 
 ---
@@ -512,9 +512,9 @@
     Condition
       Error in `check_eta_bias()`:
       ! `exposure_formula` must read its variables from the columns the model is fitted on.
-      x In `a ~ z + x2`, `z` does not follow the rows of the data, so it reads values from outside those columns, from the order of the rows, or at random.
+      x In `a ~ z + x2`, `z` does not line up with the rows of the data: it comes from outside those columns, depends on the order of the rows, or is random.
       i Each bootstrap draw resamples the rows of the data, and values from outside them would not be resampled with them.
-      i Add a vector of one value per row to `.covariates` and refer to it by its column name.
+      i Add the vector to `.data` as a column, select it in `.covariates`, and refer to it by its column name.
 
 ---
 
@@ -524,7 +524,7 @@
     Condition
       Error in `check_eta_bias()`:
       ! `msm_formula` must read its variables from the columns the model is fitted on.
-      x In `~a + w`, `w` does not follow the rows of the data, so it reads values from outside those columns, from the order of the rows, or at random.
+      x In `~a + w`, `w` does not line up with the rows of the data: it comes from outside those columns, depends on the order of the rows, or is random.
       i Each bootstrap draw resamples the rows of the data, and values from outside them would not be resampled with them.
       i The working model is a function of the exposure alone, so it reads no other column.
 
@@ -553,9 +553,9 @@
     Condition
       Error in `check_eta_bias()`:
       ! `exposure_formula` must read its variables from the columns the model is fitted on.
-      x In `a ~ head(zl, 200) + x2`, `head(zl, 200)` does not follow the rows of the data, so it reads values from outside those columns, from the order of the rows, or at random.
+      x In `a ~ head(zl, 200) + x2`, `head(zl, 200)` does not line up with the rows of the data: it comes from outside those columns, depends on the order of the rows, or is random.
       i Each bootstrap draw resamples the rows of the data, and values from outside them would not be resampled with them.
-      i Add a vector of one value per row to `.covariates` and refer to it by its column name.
+      i Add the vector to `.data` as a column, select it in `.covariates`, and refer to it by its column name.
 
 # a formula that cannot be evaluated on the data is a classed error
 
@@ -565,7 +565,7 @@
       Error in `check_eta_bias()`:
       ! `exposure_formula` could not be evaluated on the columns the model is fitted on.
       x Evaluating `a ~ short + x2` on them raised the error below.
-      i Add a vector of one value per row to `.covariates` and refer to it by its column name.
+      i Add the vector to `.data` as a column, select it in `.covariates`, and refer to it by its column name.
       Caused by error in `model.frame.default()`:
       ! variable lengths differ (found for 'short')
 
@@ -638,7 +638,7 @@
       Error in `check_eta_bias()`:
       ! `outcome_formula` must evaluate each row on the values of that row.
       x In `y ~ a * I(x1 - mean(x1)) + x2`, `I(x1 - mean(x1))` changes at a row when only other rows change, so it summarizes a column over the rows the model is evaluated at.
-      i The outcome model of a continuous exposure is evaluated on the distinct rows of each resample, rows other than those it was fitted on. A summary such as `mean()` or `median()` of a covariate would be taken over those rows rather than over the rows the fit read.
+      i The outcome model of a continuous exposure is evaluated on the distinct rows of each resample, rows other than those it was fitted on. A summary such as `mean()` or `median()` of a covariate would be taken over those rows rather than over the rows the model was fitted on.
       i Compute the summary once and use it as a constant, as in `center <- mean(x)` with `I(x - center)`, or use a term that holds it fixed, such as `scale()`, `poly()`, or `splines::ns()`.
 
 # a summary of the exposure's count in a working model is a classed error
@@ -649,7 +649,7 @@
       Error in `check_eta_bias()`:
       ! `msm_formula` must evaluate each row on the values of that row.
       x In `~I(a/length(a))`, `I(a/length(a))` changes at a value when only the number of values changes, so it summarizes the exposure over the values the model is evaluated at.
-      i The working model is evaluated at the nodes of the projection rule, which are not as many values as the observed rows. A summary such as `length()` or `sum()` of the exposure would be taken over those values rather than over the observed exposure.
+      i The working model is evaluated at a different number of exposure values than there are observed rows. A summary such as `length()` or `sum()` of the exposure would be taken over those values rather than over the observed exposure.
       i Compute the summary once and use it as a constant, as in `n_obs <- length(a)` with `I(a / n_obs)`.
 
 # a formula that cannot be evaluated on part of the rows is a classed error
@@ -707,7 +707,7 @@
       ! `exposure_formula` must read its variables from the columns the model is fitted on.
       x `a ~ in_order(x1) + x2` could be evaluated on the rows of the data in order but not on the same rows reordered, so it reads values from outside those columns or from the order of the rows.
       i Each bootstrap draw resamples the rows of the data, and values from outside them would not be resampled with them.
-      i Add a vector of one value per row to `.covariates` and refer to it by its column name.
+      i Add the vector to `.data` as a column, select it in `.covariates`, and refer to it by its column name.
       Caused by error in `in_order()`:
       ! the rows are out of order
 
@@ -746,7 +746,7 @@
     Code
       res <- fit_eta(data, "ipw", exposure_type = "continuous", n_boot = 5)
     Message
-      i The stabilized weights have no finite variance under the fitted treatment mechanism: the marginal variance of the exposure, 3.05, is at least twice the conditional variance, 1.13. Uncapped inverse probability weighting estimates can be heavy-tailed, so their bias and spread can settle slowly as `n_boot` grows; a `truncation_grid` level caps the weight.
+      i The stabilized weights have no finite variance under the fitted treatment mechanism: the marginal variance of the exposure, 3.05, is at least twice the conditional variance, 1.13. Uncapped inverse probability weighting estimates can be heavy-tailed, so their bias and spread can settle slowly as `n_boot` grows. Add a positive `truncation_grid` level to cap the weights.
 
 # the function-estimator argument messages are stable
 

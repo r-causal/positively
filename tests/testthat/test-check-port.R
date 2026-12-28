@@ -1415,7 +1415,7 @@ test_that("the point print method is stable", {
 
 test_that("the print method reports an unresolved beta", {
   # When every per-time beta is non-finite, as arises if all sequential time
-  # points are skipped, the threshold prints as not resolved.
+  # points are skipped, the threshold prints as none.
   res <- make_port_result(beta = NA_real_)
   expect_snapshot(print(res))
 })

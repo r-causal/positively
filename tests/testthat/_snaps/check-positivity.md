@@ -27,8 +27,8 @@
       197 of 200 have an opposite-exposure unit within one geometric variability; 180
       of 200 fall in the opposite hull
       
-      i `sniff_violations()` for what was found, `$port` to extract a diagnostic,
-      `summary()` for every statistic.
+      i Use `sniff_violations()` to see what was found, `$port` to extract a
+      diagnostic, and `summary()` to see every statistic.
 
 # the classed errors are stable
 
@@ -124,7 +124,7 @@
         port = list(alpha = 1.5)))
     Condition
       Error in `check_positivity()`:
-      ! `check_port()` failed while composing diagnostics.
+      ! `check_port()` failed while `check_positivity()` was running it.
       Caused by error in `check_port()`:
       ! `alpha` must be between 0 and 1, exclusive.
       x Found 1.5.

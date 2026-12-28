@@ -470,7 +470,7 @@ draw_null_gram_inverse <- function(
   hint <- if (identical(null_method, "gaussian")) {
     "Check the covariates for a pattern the exposure cannot vary within, or supply more observations."
   } else {
-    "This happens when the exposure takes few distinct values relative to the covariate patterns; try {.code null_method = \"gaussian\"}, whose draws are never rank deficient, or more observations."
+    "This happens when the exposure takes few distinct values relative to the covariate patterns; try {.code null_method = \"gaussian\"}, whose continuous draws avoid this, or use more observations."
   }
   abort(
     c(
@@ -523,7 +523,7 @@ method(diagnostic_headline, hat_values_result) <- function(x) {
       "phi-hat {round(x@phi_hat, 3)} {comparison} the {x@params$conf_level} {x@params$null_method}-null quantile of {round(x@null_quantile, 3)}"
     ),
     cli::format_inline(
-      "{sum(high_leverage)} of {n_candidates} unit-value pair{?s} above the {x@params$threshold}p/n cutoff ({x@params$null_reps} rep{?s})"
+      "{sum(high_leverage)} of {n_candidates} candidate point{?s} above the {x@params$threshold}p/n cutoff ({x@params$null_reps} null replicate{?s})"
     )
   )
 }
@@ -536,7 +536,7 @@ method(print, hat_values_result) <- function(x, ...) {
     cli::cli_text("Exposure: {.val {x@exposure}} ({x@exposure_type})")
     cli::cli_text("Observations: {x@n}")
     cli::cli_text(
-      "Null: {x@params$null_method} ({x@params$null_reps} reps), cutoff {x@params$threshold}p/n"
+      "Null: {x@params$null_method} ({x@params$null_reps} replicates), cutoff {x@params$threshold}p/n"
     )
     cli::cli_text("phi-hat: {round(x@phi_hat, 3)}")
     cli::cli_text(

@@ -330,8 +330,8 @@ density_ratios_require_cumulative <- function(x, call = rlang::caller_env()) {
   if (!any(grepl("^cumulative_", x@results$statistic))) {
     abort(
       c(
-        "{.code type = \"cumulative\"} requires a time-varying (matrix) input.",
-        i = "This result summarizes a point treatment with a single time point."
+        "{.code type = \"cumulative\"} needs ratios supplied as a matrix or an {.pkg lmtp} fit.",
+        i = "This result summarizes a numeric vector of ratios."
       ),
       error_class = "positively_type_error",
       call = call

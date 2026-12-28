@@ -349,8 +349,8 @@ resolve_hull <- function(hull, n_numeric, call = rlang::caller_env()) {
     if (n_numeric > hull_max_p) {
       warn(
         c(
-          "The convex-hull test is degenerate above {hull_max_p} numeric covariates.",
-          i = "{n_numeric} numeric covariates were supplied; membership will be near zero."
+          "The convex-hull test may be uninformative with more than {hull_max_p} numeric covariates.",
+          i = "With {n_numeric} numeric covariates, few observations may fall inside the hull even when the groups overlap well."
         ),
         warning_class = "positively_hull_dimension_warning",
         call = call
@@ -361,7 +361,7 @@ resolve_hull <- function(hull, n_numeric, call = rlang::caller_env()) {
   # hull is NULL: run automatically only when the test is defensible.
   if (n_numeric > hull_max_p) {
     alert_info(
-      "Skipping the convex-hull test: {n_numeric} numeric covariates exceed the maximum of {hull_max_p}."
+      "Skipping the convex-hull test: it runs automatically only with up to {hull_max_p} numeric covariates, and {n_numeric} were supplied. Set {.code hull = TRUE} to run it anyway."
     )
     return(FALSE)
   }
@@ -469,13 +469,13 @@ method(print, extrapolation_result) <- function(x, ...) {
     cli::cli_text("Observations: {x@n}")
     cli::cli_text("Geometric variability: {round(gv, 3)}")
     cli::cli_text(
-      "Nearby radius ({x@params$nearby} x gv): {round(x@params$nearby * gv, 3)}"
+      "Nearby radius ({x@params$nearby} x geometric variability): {round(x@params$nearby * gv, 3)}"
     )
     cli::cli_text(
       "Mean fraction nearby: {round(mean(results$frac_nearby), 3)}"
     )
     cli::cli_text(
-      "Nearest opposite within one geometric variability: {n_supported} of {x@n}"
+      "With an opposite-group unit within one geometric variability: {n_supported} of {x@n}"
     )
     if (x@hull_run) {
       n_in_hull <- sum(results$in_hull)

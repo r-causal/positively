@@ -216,7 +216,7 @@ check_positivity <- function(
       ),
       error = function(cnd) {
         abort(
-          "{.fn {child_fn}} failed while composing diagnostics.",
+          "{.fn {child_fn}} failed while {.fn check_positivity} was running it.",
           error_class = "positively_composition_error",
           parent = cnd,
           .envir = environment()

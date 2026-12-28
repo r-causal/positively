@@ -152,16 +152,16 @@
     Code
       check_extrapolation(data, exposure, tidyselect::starts_with("x"))
     Message
-      i Skipping the convex-hull test: 13 numeric covariates exceed the maximum of 10.
+      i Skipping the convex-hull test: it runs automatically only with up to 10 numeric covariates, and 13 were supplied. Set `hull = TRUE` to run it anyway.
     Output
       
       -- Extrapolation ---------------------------------------------------------------
       Exposure: "exposure" (binary)
       Observations: 60
       Geometric variability: 0.121
-      Nearby radius (1 x gv): 0.121
+      Nearby radius (1 x geometric variability): 0.121
       Mean fraction nearby: 0.002
-      Nearest opposite within one geometric variability: 4 of 60
+      With an opposite-group unit within one geometric variability: 4 of 60
       Convex-hull test: not run
 
 ---
@@ -170,17 +170,17 @@
       check_extrapolation(data, exposure, tidyselect::starts_with("x"), hull = TRUE)
     Condition
       Warning in `check_extrapolation()`:
-      The convex-hull test is degenerate above 10 numeric covariates.
-      i 13 numeric covariates were supplied; membership will be near zero.
+      The convex-hull test may be uninformative with more than 10 numeric covariates.
+      i With 13 numeric covariates, few observations may fall inside the hull even when the groups overlap well.
     Output
       
       -- Extrapolation ---------------------------------------------------------------
       Exposure: "exposure" (binary)
       Observations: 60
       Geometric variability: 0.121
-      Nearby radius (1 x gv): 0.121
+      Nearby radius (1 x geometric variability): 0.121
       Mean fraction nearby: 0.002
-      Nearest opposite within one geometric variability: 4 of 60
+      With an opposite-group unit within one geometric variability: 4 of 60
       In opposite-group hull: 0 of 60
 
 # the print method is stable
@@ -193,9 +193,9 @@
       Exposure: "exposure" (binary)
       Observations: 200
       Geometric variability: 0.108
-      Nearby radius (1 x gv): 0.108
+      Nearby radius (1 x geometric variability): 0.108
       Mean fraction nearby: 0.076
-      Nearest opposite within one geometric variability: 188 of 200
+      With an opposite-group unit within one geometric variability: 188 of 200
       In opposite-group hull: 129 of 200
 
 # the extrapolation label and headline are stable
