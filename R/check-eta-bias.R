@@ -3354,7 +3354,7 @@ eta_bias_bootstrap <- function(
       c(
         "Every bootstrap draw was dropped, leaving no estimate to compare against the truth.",
         i = "A draw is dropped when it leaves an exposure level empty, when its estimate is not finite, or when an estimator supplied as a function raises an error on it.",
-        i = "A non-finite estimate arises when a fitted probability is exactly 0 or 1, or when a weight is degenerate."
+        i = eta_nonfinite_cause(continuous, custom, estimator)
       ),
       error_class = "positively_degenerate_boot_error",
       call = call
