@@ -779,7 +779,7 @@ test_that("the constant-exposure error explains the one-dose case plainly", {
   )
   expect_match(
     conditionMessage(err),
-    "With one observed dose, there is one target and the fitted density has no width",
+    "With one observed dose, the fitted conditional density has no width",
     fixed = TRUE
   )
 })

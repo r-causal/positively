@@ -6906,6 +6906,113 @@ test_that("a draw the estimator function fails on is dropped", {
   expect_match(printed_text(res), "(4 dropped)", fixed = TRUE)
 })
 
+test_that("the dropped-draw warning names the estimator function only for a function estimator", {
+  local_quiet()
+  severe <- withr::with_seed(4, {
+    n <- 25
+    x1 <- stats::rnorm(n)
+    a <- stats::rbinom(n, 1L, stats::plogis(2 + 2 * x1))
+    y <- a + x1 + stats::rnorm(n)
+    tibble::tibble(a = a, y = y, x1 = x1)
+  })
+  builtin <- expect_warning(
+    withr::with_seed(
+      1,
+      check_eta_bias(severe, a, y, x1, estimator = "ipw", n_boot = 50)
+    ),
+    class = "positively_degenerate_boot_warning"
+  )
+  # A built-in estimator is not a function the caller wrote, so the warning
+  # does not suggest one raised an error.
+  expect_no_match(conditionMessage(builtin), "estimator function", fixed = TRUE)
+  expect_match(conditionMessage(builtin), "exposure level empty", fixed = TRUE)
+
+  state <- new.env(parent = emptyenv())
+  state$calls <- 0L
+  flaky <- function(.data) {
+    state$calls <- state$calls + 1L
+    if (state$calls %% 5L == 0L) {
+      stop("no estimate on this draw")
+    }
+    0.25
+  }
+  custom <- expect_warning(
+    fit_eta(sim_eta_good(n = 150, seed = 1), flaky, n_boot = 20),
+    class = "positively_degenerate_boot_warning"
+  )
+  expect_match(conditionMessage(custom), "estimator function", fixed = TRUE)
+})
+
+test_that("the dropped-draw warning for a continuous exposure lists no empty level", {
+  local_quiet()
+  state <- new.env(parent = emptyenv())
+  state$calls <- 0L
+  flaky <- function(.data) {
+    state$calls <- state$calls + 1L
+    if (state$calls %% 5L == 0L) {
+      stop("no estimate on this draw")
+    }
+    0.25
+  }
+  # A continuous exposure has no levels to leave empty, so that reason is not
+  # offered.
+  warned <- expect_warning(
+    fit_eta(
+      sim_eta_continuous(n = 150, seed = 1),
+      flaky,
+      exposure_type = "continuous",
+      n_boot = 20
+    ),
+    class = "positively_degenerate_boot_warning"
+  )
+  expect_no_match(conditionMessage(warned), "exposure level", fixed = TRUE)
+  expect_match(conditionMessage(warned), "estimator function", fixed = TRUE)
+})
+
+test_that("the dropped-draw warning reports a sweep's count as the largest per cell", {
+  local_quiet()
+  severe <- withr::with_seed(4, {
+    n <- 25
+    x1 <- stats::rnorm(n)
+    a <- stats::rbinom(n, 1L, stats::plogis(2 + 2 * x1))
+    y <- a + x1 + stats::rnorm(n)
+    tibble::tibble(a = a, y = y, x1 = x1)
+  })
+  single <- expect_warning(
+    withr::with_seed(
+      1,
+      check_eta_bias(severe, a, y, x1, estimator = "ipw", n_boot = 50)
+    ),
+    class = "positively_degenerate_boot_warning"
+  )
+  expect_match(conditionMessage(single), "Dropped 2 of 50", fixed = TRUE)
+  expect_no_match(conditionMessage(single), "up to", fixed = TRUE)
+
+  swept <- expect_warning(
+    withr::with_seed(
+      1,
+      check_eta_bias(
+        severe,
+        a,
+        y,
+        x1,
+        estimator = "ipw",
+        truncation_grid = c(0, 0.05, 0.1),
+        n_boot = 50
+      )
+    ),
+    class = "positively_degenerate_boot_warning"
+  )
+  # Each truncation level drops its own draws, so one count across the sweep
+  # can only be the largest of them.
+  expect_match(conditionMessage(swept), "Dropped up to", fixed = TRUE)
+  expect_match(
+    conditionMessage(swept),
+    "any one term and truncation level",
+    fixed = TRUE
+  )
+})
+
 test_that("a run whose every draw fails aborts", {
   local_quiet()
   data <- sim_eta_good(n = 150, seed = 1)
