@@ -7011,6 +7011,18 @@ test_that("the non-finite estimate explanation names only causes that apply", {
   }
 })
 
+test_that("the non-finite estimate explanation follows the estimator and exposure type", {
+  cause <- eta_nonfinite_cause
+  expect_match(cause(FALSE, FALSE, "ipw"), "fitted probability", fixed = TRUE)
+  expect_match(cause(FALSE, FALSE, "aipw"), "fitted probability", fixed = TRUE)
+  expect_match(cause(FALSE, FALSE, "gcomp"), "fitted outcome", fixed = TRUE)
+  expect_match(cause(TRUE, FALSE, "ipw"), "stabilized weight", fixed = TRUE)
+  expect_no_match(cause(TRUE, FALSE, "ipw"), "fitted probability", fixed = TRUE)
+  expect_match(cause(TRUE, FALSE, "gcomp"), "outcome model", fixed = TRUE)
+  expect_no_match(cause(TRUE, FALSE, "gcomp"), "weight", fixed = TRUE)
+  expect_match(cause(TRUE, TRUE, "ipw"), "estimator function", fixed = TRUE)
+})
+
 test_that("the dropped-draw warning reports a sweep's count as the largest per cell", {
   local_quiet()
   severe <- withr::with_seed(4, {

@@ -24,7 +24,7 @@
     Condition
       Warning in `check_eta_bias()`:
       Dropped 2 of 50 bootstrap draws that left an exposure level empty or gave a non-finite estimate.
-      i A non-finite estimate arises when a fitted probability is exactly 0 or 1 or when a weight is degenerate.
+      i A non-finite estimate arises when a fitted probability is exactly 0 or 1 or a weight is degenerate.
 
 # the continuous truncation grid messages are stable
 

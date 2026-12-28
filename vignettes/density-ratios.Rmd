@@ -96,8 +96,9 @@ heavy_ratios
 ```
 
 Its upper quantiles climb steeply, a small fraction of ratios exceed ten, and
-its effective sample size is roughly one-fifth of the nominal sample size. A weighted estimate using these ratios
-could be sensitive to a small number of observations.
+its effective sample size is roughly one-fifth of the nominal sample size. A
+weighted estimate using these ratios could be sensitive to a small number of
+observations.
 
 The `autoplot()` method draws the distribution of the raw ratios. The long
 right tail is the visual counterpart of the low effective sample size.

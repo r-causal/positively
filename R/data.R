@@ -29,8 +29,8 @@
 #' For example,
 #' `glm(exposure ~ x1 + x2 + region, data = pos_violations, family = binomial())`
 #' gives fitted probabilities below 0.01 for 52 subjects, none of them exposed,
-#' and above 0.99 for 35 subjects, one of them unexposed. Across the lowest
-#' tenth of `x1`, 1 of 100 subjects is exposed, and across the highest tenth, 9
+#' and above 0.99 for 35 subjects, one of them unexposed. In the lowest
+#' tenth of `x1`, 1 of 100 subjects is exposed, and in the highest tenth, 9
 #' of 100 are unexposed. Treatment is nearly deterministic in the tails without
 #' being structurally impossible.
 #'

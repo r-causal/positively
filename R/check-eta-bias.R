@@ -3384,7 +3384,7 @@ eta_bias_bootstrap <- function(
         i = if (several_cells) {
           "The count is the largest for any one term and truncation level, since a draw can be dropped from one and kept for another."
         },
-        i = "A non-finite estimate arises when a fitted probability is exactly 0 or 1 or when a weight is degenerate."
+        i = eta_nonfinite_cause(continuous, custom, estimator)
       ),
       warning_class = "positively_degenerate_boot_warning",
       call = call
@@ -3400,6 +3400,36 @@ eta_bias_bootstrap <- function(
     boot_estimates = boot_estimates,
     n_valid = n_valid
   )
+}
+
+#' Explain what makes an estimate non-finite for the run at hand
+#'
+#' Each estimator reads different inputs, so only the cause that can apply is
+#' named: the value an estimator function returns is its own, a weighting
+#' estimator divides by a fitted probability or reads a stabilized weight, and
+#' g-computation reads the outcome model alone.
+#'
+#' @param continuous Whether the exposure is continuous.
+#' @param custom Whether the estimator is a function the caller supplied.
+#' @param estimator One of `"ipw"`, `"gcomp"`, or `"aipw"`.
+#'
+#' @return A single string.
+#' @keywords internal
+#' @noRd
+eta_nonfinite_cause <- function(continuous, custom, estimator) {
+  if (custom) {
+    return("A non-finite estimate here is one the estimator function returned.")
+  }
+  cause <- if (estimator == "gcomp" && continuous) {
+    "the outcome model is undefined at some exposure value or its projection onto the working model is not unique"
+  } else if (estimator == "gcomp") {
+    "a fitted outcome is not finite"
+  } else if (continuous) {
+    "a stabilized weight is degenerate"
+  } else {
+    "a fitted probability is exactly 0 or 1 or a weight is degenerate"
+  }
+  paste0("A non-finite estimate arises when ", cause, ".")
 }
 
 #' Identify the contrasts with an exposure level a draw does not hold

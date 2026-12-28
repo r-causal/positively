@@ -249,11 +249,11 @@ autoplot(edp, type = "histogram")
 ```
 
 To compare the results with the known problems, we label each observation with
-the problem it belongs to, or `elsewhere` if it belongs to none. We label subjects in the
-structural subgroup, `region == "b"` with `x2 > 1`, first. Among the remaining
-subjects, we label those below the full-sample fifth percentile of `x1` as
-`x1 lower tail` and those above the full-sample ninety-fifth percentile as
-`x1 upper tail`. These percentile-based groups approximate the regions of
+the problem it belongs to, or `elsewhere` if it belongs to none. We label
+subjects in the structural subgroup, `region == "b"` with `x2 > 1`, first. Among
+the remaining subjects, we label those below the full-sample fifth percentile of
+`x1` as `x1 lower tail` and those above the full-sample ninety-fifth percentile
+as `x1 upper tail`. These percentile-based groups approximate the regions of
 interest and need not coincide with the PoRT rules. The labels are keyed by
 `.id`, the row identifier in the per-observation results of `check_edp()` and
 `check_extrapolation()`, so they can be joined to both sets of results below.

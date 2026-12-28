@@ -224,7 +224,7 @@ For a monotone binary treatment, the restriction to untreated subjects changes
 the risk set at each time point, and the risk set shrinks over time. With
 `beta = "gruber"`, the threshold at each time point is resolved from the size of
 that risk set, so a smaller risk set has a larger prevalence threshold.
-In the continuous example above, which has no initiation restriction and no
+In the `sport` example above, which has no initiation restriction and no
 censoring indicators, the exposure risk set at each time point includes every
 subject with an observed exposure at that time point. The `autoplot()` method
 facets by time point, and each facet shows the thresholds applied at its own
