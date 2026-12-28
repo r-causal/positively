@@ -20,7 +20,7 @@ knitr::opts_chunk$set(
 [![R-CMD-check](https://github.com/r-causal/positively/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/r-causal/positively/actions/workflows/R-CMD-check.yaml)
 <!-- badges: end -->
 
-positively provides diagnostics for positivity violations and extrapolation in causal inference. Causal effect estimates rest on the positivity assumption, which requires that, within each covariate stratum of the target population, the exposure levels under study have positive probability for a discrete exposure or positive conditional density for a continuous exposure. Limited support can produce extreme weights and unstable estimates in inverse probability weighting. With outcome regression, it can require predictions for exposure and covariate combinations that are poorly represented in the data. Both approaches can yield biased estimates.
+positively provides diagnostics for positivity violations and extrapolation in causal inference. Causal effect estimates rest on the positivity assumption, which requires that, within each covariate stratum of the target population, the exposure levels under study have positive probability for a discrete exposure or positive conditional density for a continuous exposure. Limited support can produce extreme weights and unstable estimates in inverse probability weighting. With outcome regression, the model may have to predict outcomes for exposure and covariate combinations that are poorly represented in the data. Both approaches can yield biased estimates.
 
 ## Installation
 
@@ -54,7 +54,7 @@ check
 sniff_violations(check)
 ```
 
-The positivity regression tree (PoRT) algorithm, stored as `port` in the result, describes each reported subgroup with a rule based on the covariates. Extract it with `check$port` and use `tidy()` to retrieve one row per subgroup. A subgroup has `low_support = TRUE` if it contains at least a fraction `alpha` of the sample and its exposure prevalence is at most `beta` or at least `1 - beta`.
+The positivity regression tree (PoRT) diagnostic describes each reported subgroup with a rule based on the covariates. Its result is stored as `port`, so you can extract it with `check$port` and use `tidy()` to get one row per subgroup. A subgroup has `low_support = TRUE` if it contains at least a fraction `alpha` of the sample and its exposure prevalence is at most `beta` or at least `1 - beta`.
 
 ```{r port-low-support, message = FALSE}
 library(dplyr)

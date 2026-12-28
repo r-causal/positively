@@ -24,9 +24,9 @@ covariate stratum of the target population. For a discrete exposure, this means
 positive conditional probability. For a continuous exposure, it means positive
 conditional density at the relevant values. Limited support can produce extreme
 weights and unstable estimates in inverse probability weighting. With outcome
-regression, it can require predictions for exposure and covariate combinations
-that are poorly represented in the data. Both approaches can yield biased
-estimates.
+regression, the model may have to predict outcomes for exposure and covariate
+combinations that are poorly represented in the data. Both approaches can yield
+biased estimates.
 
 Positivity problems come in two kinds, and they call for different responses. A
 structural positivity violation occurs when an exposure level is impossible for
@@ -67,8 +67,7 @@ with `region == "b"` and `x2 > 1`, so no subject in that subgroup is exposed.
 The second is practical: exposure depends steeply on `x1`, so a fitted
 propensity score falls below 0.01 in the lower tail of `x1` and rises above 0.99
 in the upper tail, while both exposure levels remain observed in the sample as a
-whole. Because the simulation mechanism is known, we can compare the reported
-regions with the structural and practical problems built into the data.
+whole.
 
 ## Running `check_positivity()`
 
@@ -87,7 +86,8 @@ check <- check_positivity(pos_violations, exposure, c(x1, x2, region))
 The message reports that the exposure was detected as binary. For a binary
 exposure the default set is three diagnostics: effective data points (`edp`),
 positivity regression trees (`port`), and an extrapolation check
-(`extrapolation`). Printing the container gives a report.
+(`extrapolation`). `check_positivity()` returns a container that holds every
+diagnostic it ran. Printing the container gives a report.
 
 ```{r print}
 check
@@ -98,7 +98,7 @@ covariates. Each diagnostic then has a section named after the result you can
 extract. Diagnostics with findings appear first, and the rest follow in the
 order they were requested.
 
-The positivity regression tree (PoRT) section reports how many subgroups were
+The positivity regression tree (PoRT) section gives the number of subgroups
 reported, how many have low support, and the criteria for low support. The
 extrapolation section reports the geometric variability that sets its distance
 scale, the number of observations with an opposite-group neighbor within that
@@ -121,8 +121,8 @@ summary(check)
 ```
 
 `sniff_violations(check)` returns only findings, one row per finding across
-all diagnostics. Its `threshold` column gives the cutoff resolved for this run
-rather than a package default. A PoRT subgroup flagged for low prevalence shows
+all diagnostics. Its `threshold` column gives the cutoff used in this call,
+not the package default. A PoRT subgroup flagged for low prevalence shows
 `beta`, and one flagged for high prevalence under the low-support rule shows
 `1 - beta`. A convex-hull membership test has no numeric cutoff, so its row
 reports `NA`. A diagnostic without findings contributes no rows. An empty result
@@ -223,7 +223,10 @@ compares the resulting exposure and covariate profile with every observed row.
 Each row contributes a similarity weight between zero and one, and EDP is the
 sum of those weights, so it ranges from zero up to the sample size. A smaller
 value indicates less local support under the selected kernel settings. For a
-binary exposure the candidate values are the two levels, 0 and 1.
+binary exposure the candidate values are the two levels, 0 and 1. "Data
+variant" in the printed report refers to this default form of EDP;
+`variant = "estimator"` instead computes separate measures for the outcome and
+treatment models of an estimator.
 
 ```{r edp}
 edp <- check_edp(pos_violations, exposure, c(x1, x2, region))
@@ -245,8 +248,8 @@ support under that intervention.
 autoplot(edp, type = "histogram")
 ```
 
-The known problems make the comparison concrete. The following labels each
-observation by the known problem it belongs to. We label subjects in the
+To compare the results with the known problems, the code below labels each
+observation with the problem it belongs to. We label subjects in the
 structural subgroup, `region == "b"` with `x2 > 1`, first. Among the remaining
 subjects, we label those below the full-sample fifth percentile of `x1` as
 `x1 lower tail` and those above the full-sample ninety-fifth percentile as
@@ -402,7 +405,8 @@ The other vignettes go deeper into each area:
   `vignette("port-and-sport")`, covers subgroup trees, tuning `alpha`, `beta`,
   and `gamma`, and the longitudinal and censoring variants.
 - *Estimator-focused diagnostics*, `vignette("estimator-focused")`, covers
-  ETA.Bias and g-computation extrapolation.
+  `check_eta_bias()`, which estimates an estimator's bias under limited
+  support, and extrapolation in g-computation.
 - *Density ratios and modified treatment policies*,
   `vignette("density-ratios")`, covers `check_density_ratios()` with hand-built
   ratios and with a fitted longitudinal model.

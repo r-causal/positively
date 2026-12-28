@@ -49,9 +49,9 @@ estimation error, and a sample mean near one does not establish adequate
 support. Inspect the upper quantiles, the maximum, and the Kish effective sample
 size $(\sum_i r_i)^2 / \sum_i r_i^2$, which equals the sample size when the
 ratios are equal and positive and declines as a few large weights come to
-dominate. Petersen and colleagues (2012) recommend inspecting the weight
-distribution for this reason: near violations of positivity surface as a heavy
-upper tail. At an observed treatment value with a positive denominator, a zero
+dominate. Petersen et al. (2012) recommend inspecting the weight
+distribution, because near violations of positivity show up as a heavy upper
+tail. At an observed treatment value with a positive denominator, a zero
 ratio means that the intervention density is zero.
 
 ## A hand-built point-treatment example
@@ -73,7 +73,7 @@ heavy_tail <- heavy_tail / mean(heavy_tail)
 ```
 
 Passing the well-behaved ratios prints a compact numeric summary: the number of
-ratios and time points, the mean, the median and the upper quantiles, the
+ratios and time points, the mean, the median, the upper quantiles, the
 maximum, the proportion of ratios above each threshold, the proportion that are
 exactly zero, and the Kish effective sample size as a fraction of the sample
 size.
@@ -82,7 +82,7 @@ size.
 check_density_ratios(well_behaved)
 ```
 
-The mean is one, as construction guarantees. The quantiles sit close together,
+The mean is one by construction. The quantiles sit close together,
 the maximum is a small multiple of the median, and the vector has relatively
 little weight concentration, so its effective sample size retains most of the
 1000 observations.
@@ -95,7 +95,7 @@ heavy_ratios <- check_density_ratios(heavy_tail)
 heavy_ratios
 ```
 
-The second vector has the same mean, but its upper quantiles climb steeply, a
+Its upper quantiles climb steeply, a
 small fraction of ratios exceed ten, and its effective sample size is roughly
 one-fifth of the nominal sample size. A weighted estimate using these ratios
 could be sensitive to a small number of observations.
@@ -113,7 +113,7 @@ A mean below one can arise from sampling variation, estimation error, or
 intervention probability outside the observed support. Exact-zero ratios have a
 separate interpretation. For treatment-only ratios, they occur at observed
 treatment values to which the intervention assigns zero density. Ratios that
-also reflect censoring, as those from lmtp do, need a different interpretation;
+also reflect censoring, as those from lmtp can, need a different interpretation;
 the lmtp section below explains why. The following example rescales 500 ratios
 to mean one and then sets 40 of them to zero to illustrate how this affects the
 reported mean and `prop_zero`. It does not simulate a particular cause of a
@@ -128,9 +128,8 @@ degenerate[sample(500, 40)] <- 0
 check_density_ratios(degenerate)
 ```
 
-The mean now prints below one, at 0.924. The proportion of exact-zero ratios is
-reported as the `prop_zero` statistic, which the long summary from `tidy()`
-exposes directly.
+The printed mean is now below one, at 0.924. The proportion of exact-zero
+ratios is the `prop_zero` statistic, which you can also get from `tidy()`.
 
 ```{r degenerate-tidy, eval = requireNamespace("dplyr", quietly = TRUE)}
 tidy(check_density_ratios(degenerate)) |>
@@ -234,7 +233,7 @@ such a row carries a ratio of exactly zero and `prop_zero` counts it. Finally,
 lmtp trims the stored ratios at their 0.999 quantile by default, so the maximum
 and the upper quantiles describe the trimmed ratios.
 
-```{r lmtp-plot, eval = requireNamespace("lmtp", quietly = TRUE), fig.alt = "Cumulative-product quantiles of lmtp density ratios across four time points, showing the spread of the history weight widening over time."}
+```{r lmtp-plot, eval = requireNamespace("lmtp", quietly = TRUE), fig.alt = "Cumulative-product quantiles of lmtp density ratios across four time points, with the spread of the cumulative ratios widening over time."}
 autoplot(check_density_ratios(fit), type = "cumulative")
 ```
 

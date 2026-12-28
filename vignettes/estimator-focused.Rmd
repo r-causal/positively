@@ -68,8 +68,8 @@ estimator rather than of the data-generating mechanism, so the bootstrap
 exposure is always drawn from the untruncated propensity, and differences
 across truncation levels reflect the truncation rule.
 
-`check_eta_bias()` requires an outcome, so `check_positivity()` never runs it,
-and we call it separately. `pos_violations` has no outcome, so we add a
+`check_eta_bias()` requires an outcome, so `check_positivity()` does not run
+it, and we call it separately. `pos_violations` has no outcome, so we add a
 simulated continuous outcome that depends on the exposure and the covariates,
 with a true average treatment effect of one.
 
@@ -125,8 +125,8 @@ the simulation error of the bias estimate, so it says whether `n_boot` draws
 were enough to distinguish the bias from simulation noise, and it shrinks as
 `n_boot` grows. The bootstrap standard deviation is the spread of the estimator
 under the fitted mechanism at this sample size, and it does not shrink with
-`n_boot`. The bias read against it describes the size of the bias relative to
-the estimator's variability.
+`n_boot`. Dividing the bias by it, as `bias_to_sd` does, shows how large the
+bias is relative to the estimator's variability.
 
 ```{r eta-ipw-results}
 print(tidy(eta_ipw), width = Inf)
@@ -304,7 +304,7 @@ the whole exposure would hide.
 `truncation_upper` is missing on both rows because truncation for more than two
 levels applies no upper bound. The paragraph on truncation below explains why.
 
-G-computation, which never divides by the fitted probabilities, sits within two
+G-computation, which does not divide by the fitted probabilities, is within two
 Monte Carlo standard errors of zero on both terms.
 
 ```{r dose-gcomp, eval = requireNamespace("dplyr", quietly = TRUE) && requireNamespace("nnet", quietly = TRUE), message = FALSE}
@@ -327,8 +327,9 @@ bind_rows(
 ```
 
 The `type = "bootstrap"` plot gives each term its own row of facets, marked with
-the truth that term is aimed at. The two distributions sit differently against
-their dashed lines, which is the same reading the table gives.
+the truth that term is aimed at. The `low - none` distribution is centered on
+its dashed line, and the `high - none` distribution is to the right of its
+line, which matches the biases in the table.
 
 ```{r dose-bootstrap, eval = requireNamespace("dplyr", quietly = TRUE) && requireNamespace("nnet", quietly = TRUE), fig.alt = "Histograms of bootstrap estimates for the inverse-probability-weighting estimator, one row per contrast. The low versus none row is a tall peak centered on its dashed truth line, and the high versus none row sits to the right of its dashed line with a long left tail."}
 autoplot(dose_ipw, type = "bootstrap")
@@ -345,10 +346,10 @@ propensity has one free coordinate, so a grid entry `g` bounds it into
 simplex, and a grid entry raises every probability below `g` up to `g` and then
 renormalizes the row to sum to one, matching `propensity::ps_trunc()`. The
 renormalization can leave the raised probabilities somewhat below `g`, but they
-stay bounded away from zero, so every weight denominator is too, and the
-function applies and reports no upper bound. A grid entry has to sit below
-`1 / k` for an exposure with `k` levels, since `k` probabilities raised to
-`1 / k` already fill the simplex.
+stay bounded away from zero, and so does every weight denominator. For that
+reason `check_eta_bias()` applies no upper bound and reports none. A grid entry
+has to sit below `1 / k` for an exposure with `k` levels, since `k`
+probabilities raised to `1 / k` already fill the simplex.
 
 ```{r dose-sweep, eval = requireNamespace("dplyr", quietly = TRUE) && requireNamespace("nnet", quietly = TRUE), message = FALSE}
 set.seed(1)
@@ -364,7 +365,8 @@ dose_sweep <- check_eta_bias(
 print(tidy(dose_sweep), width = Inf)
 ```
 
-The rows run through the sweep once per term. Across the grid, the estimated
+The table lists the four truncation levels for `low - none`, then the same
+four for `high - none`. Across the grid, the estimated
 bias for `high - none` more than quadruples, while the absolute bias for
 `low - none` remains below 0.1. The bootstrap standard deviation falls on both
 terms as the bound tightens, as it did in the binary sweep.
@@ -418,9 +420,9 @@ The term is named `dose`, the one non-intercept coefficient of the default
 working model, and the truth is that coefficient under the observed fit: the
 counterfactual mean outcome curve is projected onto the working model by least
 squares, weighting each dose by the normal density with the mean and variance of
-the observed dose. That normal distribution is the marginal the uncapped
-stabilized weight reweights the data to, so the truth is the target the
-weighting estimator aims at. The outcome model here is linear in the dose, so
+the observed dose. The uncapped stabilized weights reweight the data toward
+that normal distribution, so this truth is what the weighting estimator
+targets. The outcome model here is linear in the dose, so
 the projection returns its dose coefficient whatever the weighting.
 
 The note above the printout concerns the weights. A stabilized normal density
@@ -486,8 +488,8 @@ Truncation also differs for a continuous exposure. There is no probability to
 bound, so a positive grid entry `g` caps the stabilized weight at the `1 - g`
 quantile of the weights under the observed fit, held fixed across the bootstrap
 draws, and an entry of zero applies no cap. The augmented estimator is
-unavailable for a continuous exposure, and `truncation` and `reference_level`
-are errors rather than being ignored.
+unavailable for a continuous exposure, and supplying `truncation` or
+`reference_level` gives an error instead of being ignored.
 
 ```{r infusion-sweep, message = FALSE}
 set.seed(1)
@@ -524,8 +526,8 @@ true data-generating process, and it does not correct the estimate.
 ## Extrapolation as the g-computation view of positivity
 
 G-computation predicts each observation's outcome under both exposure levels and
-averages the predicted contrasts. It never divides by the propensity, so it does
-not produce the extreme weights that limited support creates for inverse
+averages the predicted contrasts. It does not divide by the propensity, so it
+does not produce the extreme weights that limited support creates for inverse
 probability weighting. Limited support still matters. Where the opposite
 exposure group has few observations near a covariate profile, the prediction
 under the opposite exposure may be particularly sensitive to the outcome model.
@@ -557,8 +559,8 @@ and the `prop_supported` summary always use one geometric variability.
 
 Three per-observation statistics are reported: `gower_min`, the distance to the
 nearest opposite-group observation; `gower_mean`, the mean distance to the
-opposite group; and `frac_nearby`, the fraction of the opposite group within the
-`frac_nearby` radius.
+opposite group; and `frac_nearby`, the fraction of the opposite group within
+`nearby` geometric variabilities.
 
 ```{r extrapolation-results}
 tidy(extrapolation)

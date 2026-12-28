@@ -17,8 +17,8 @@ stratum of the target population, the exposure levels under study have
 positive probability for a discrete exposure or positive conditional
 density for a continuous exposure. Limited support can produce extreme
 weights and unstable estimates in inverse probability weighting. With
-outcome regression, it can require predictions for exposure and
-covariate combinations that are poorly represented in the data. Both
+outcome regression, the model may have to predict outcomes for exposure
+and covariate combinations that are poorly represented in the data. Both
 approaches can yield biased estimates.
 
 ## Installation
@@ -70,8 +70,8 @@ check
 #> ── edp ─────────────────────────────────────────────────────────────────────────
 #> Data variant over 2 intervention values; edp 0.013 to 144.662
 #> 
-#> ℹ `sniff_violations()` for what was found, `$port` to extract a diagnostic,
-#> `summary()` for every statistic.
+#> ℹ Use `sniff_violations()` to see what was found, `$port` to extract a
+#> diagnostic, and `summary()` to see every statistic.
 ```
 
 `sniff_violations()` combines the findings from all diagnostics into one
@@ -90,9 +90,9 @@ sniff_violations(check)
 #> 5 extrapolation overall  outside the opposite-…   216 prop_in_… 0.784     NA
 ```
 
-The positivity regression tree (PoRT) algorithm, stored as `port` in the
-result, describes each reported subgroup with a rule based on the
-covariates. Extract it with `check$port` and use `tidy()` to retrieve
+The positivity regression tree (PoRT) diagnostic describes each reported
+subgroup with a rule based on the covariates. Its result is stored as
+`port`, so you can extract it with `check$port` and use `tidy()` to get
 one row per subgroup. A subgroup has `low_support = TRUE` if it contains
 at least a fraction `alpha` of the sample and its exposure prevalence is
 at most `beta` or at least `1 - beta`.

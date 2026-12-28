@@ -106,9 +106,9 @@ qualify for a low-support flag. In this sample of 1,000 subjects,
 least 100. At the higher setting, the upper `x1` subgroup (53 subjects) and the
 structural subgroup (69 subjects) are too small, so only the lower `x1` tail
 receives a low-support flag. A node that fails the low-support rule is reported
-only when it is terminal; otherwise the report descends to the nodes beneath
-it. The structural subgroup is a terminal node, so it is still reported, now
-with `low_support` set to `FALSE`. The upper `x1` subgroup is an internal node,
+only when it is terminal; otherwise PoRT reports the nodes beneath it instead.
+The structural subgroup is a terminal node, so it is still reported, now with
+`low_support` set to `FALSE`. The upper `x1` subgroup is an internal node,
 so it is replaced by the terminal nodes beneath it, which are reported without
 a flag.
 
@@ -160,7 +160,7 @@ each bin against all other bins. A low-support rule identifies a sufficiently
 large subgroup in which membership in that bin is rare or nearly universal. The
 number of quantile bins is set by `n_bins`, and explicit cut points can be
 supplied through `breaks`, which overrides `n_bins`.
-The following runs PoRT on the time-1 exposure `a1` from the longitudinal
+The next example runs PoRT on the time-1 exposure `a1` from the longitudinal
 dataset, conditioning on the baseline covariate `l0`, with four quantile bins.
 
 ```{r continuous}
@@ -178,8 +178,8 @@ particular doses, see `vignette("continuous-exposures")`.
 
 ## Sequential violations with sPoRT
 
-A treatment that varies over time raises a problem the point diagnostic cannot
-see. A violation at a later time point can be masked by subjects who were
+When treatment varies over time, the point diagnostic can miss a problem. A
+violation at a later time point can be masked by subjects who were
 already treated and carry that treatment forward. The sPoRT algorithm of
 Chatton et al. (2025) applies PoRT separately at each time point. Under
 `strategy = "stratified"`, the default, it fits trees at each time point among
@@ -223,14 +223,13 @@ tidy(sport) |>
 For a monotone binary treatment, the restriction to untreated subjects changes
 the risk set at each time point, and the risk set shrinks over time. With
 `beta = "gruber"`, the threshold at each time point is resolved from the size of
-that risk set, so a smaller risk set has a larger prevalence threshold. The
-exposures in this dataset are continuous, so the initiation restriction does
-not apply, and the exposure risk set at each time point includes every subject
-with an observed exposure. The `autoplot()` method facets by time point, and
-each facet shows the thresholds applied at its own time point. With
-`low_support_only = TRUE` only the low-support subgroups are drawn, and a facet
-without bars means that no reported subgroup met the low-support criteria at
-that time point.
+that risk set, so a smaller risk set has a larger prevalence threshold.
+Without the initiation restriction, the exposure risk set at each time point
+includes every subject with an observed exposure. The `autoplot()` method
+facets by time point, and each facet shows the thresholds applied at its own
+time point. With `low_support_only = TRUE` only the low-support subgroups are
+drawn, and a facet without bars means that no reported subgroup met the
+low-support criteria at that time point.
 
 ```{r sport-plot, fig.height = 6, fig.alt = "Faceted horizontal bar charts of low-support PoRT subgroup prevalence, one facet per time point, against per-time dashed reference lines."}
 autoplot(sport, low_support_only = TRUE)
@@ -284,7 +283,7 @@ probability of censoring falls at or below `beta`. `check_port_seq()` applies
 the two-sided rule, so it also reports subgroups where censoring is nearly
 certain. For a no-censoring intervention the upper tail is the one that limits
 support: such a subgroup has little chance of remaining uncensored. A
-lower-tail finding reports that censoring is rare in that subgroup at that time
+lower-tail finding means that censoring is rare in that subgroup at that time
 point, so interpret `prevalence` in relation to the intervention of interest.
 Supplying `.censoring` also restricts each exposure risk set to subjects who are
 still uncensored, since a subject censored earlier has no observed exposure to

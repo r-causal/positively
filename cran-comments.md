@@ -2,16 +2,16 @@
 
 0 errors | 0 warnings | 1 note
 
-* This is a new submission. The note is the incoming feasibility check's
-  "New submission".
+* This is a new submission. The one note is the "New submission" note from
+  the incoming feasibility check.
 
 ## Dependencies
 
-positively imports causalgenerics and requires causalgenerics (>= 0.2.0),
-which is on CRAN. It is the first release of causalgenerics that exports
-`detect_exposure_type()`, which positively uses to classify exposures.
+positively imports causalgenerics (>= 0.2.0), which is on CRAN. Version 0.2.0
+is the first to export `detect_exposure_type()`, the function positively uses
+to classify exposures.
 
-propensity is suggested, with propensity (>= 0.1.0). One test compares
+positively suggests propensity (>= 0.1.0). One test compares
 positively's stabilized weights for a continuous exposure with those of
 propensity 0.2.0, which is on CRAN, and skips under earlier versions.
 

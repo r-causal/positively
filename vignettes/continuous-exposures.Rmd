@@ -111,12 +111,12 @@ of this comparison depends on the targets and bandwidths.
 
 ### Shifting each observation away from the dose it received
 
-A candidate value asks what the support looks like when every observation is
-moved to the same dose. An intervention can instead be a rule applied to the
+A single candidate value shows the support when every observation is moved to
+the same dose. An intervention can instead be a rule applied to the
 dose each observation already received. Passing `values` a list that mixes
 single values with functions of the observed exposure evaluates both kinds of
-intervention in one call. Each function needs a name, which labels its
-intervention; a single value labels itself.
+intervention in one call. Each function needs a name, which becomes the label
+for its intervention. A single value is labeled with the value itself.
 
 ```{r edp-shift}
 shift <- check_edp(
@@ -199,7 +199,7 @@ outside what this analysis measures.
 
 ## Highest density region non-overlap
 
-`check_hdr()` estimates the highest-density region (HDR) non-overlap ratio of
+`check_hdr()` estimates the highest density region (HDR) non-overlap ratio of
 Bao and Schomaker (2025). At each target dose, it reports the fraction of
 observed covariate profiles whose fitted conditional HDR excludes that dose. By
 default, each HDR contains 95% of the fitted conditional probability. The ratio
@@ -329,10 +329,10 @@ set.seed(4)
 check_positivity(coarse, dose, l, exposure_type = "continuous")
 ```
 
-`check_hdr()` supports only continuous exposures, so `"binary"` is an invalid
-argument for that function. `check_positivity()` accepts `"binary"` as an
-argument but requires the exposure column to have exactly two distinct values.
-The following call fails because this dose has eight.
+`check_hdr()` supports only continuous exposures, so it rejects
+`exposure_type = "binary"`. `check_positivity()` accepts `"binary"`, but only
+when the exposure column has exactly two distinct values. This call fails
+because the dose has eight.
 
 ```{r coarse-wrong, error = TRUE}
 check_positivity(coarse, dose, l, exposure_type = "binary")
@@ -344,9 +344,8 @@ check_positivity(coarse, dose, l, exposure_type = "binary")
 conditioning each exposure on the available exposure and covariate history. It
 accepts the same wide-format data used above, for example
 `check_hdr_seq(pos_violations_long, c(a1, a2, a3), list(l0, l1, l2))`. See
-`?check_hdr_seq` for the conditioning-set and target-grid definitions. The
-vignette `vignette("port-and-sport")` illustrates a tree-based approach to
-sequential support.
+`?check_hdr_seq` for the conditioning-set and target-grid definitions.
+`vignette("port-and-sport")` shows a tree-based approach to sequential support.
 
 ## Where to go next
 
