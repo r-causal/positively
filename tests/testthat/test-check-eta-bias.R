@@ -7015,8 +7015,13 @@ test_that("the non-finite estimate explanation follows the estimator and exposur
   cause <- eta_nonfinite_cause
   expect_match(cause(FALSE, FALSE, "ipw"), "fitted probability", fixed = TRUE)
   expect_match(cause(FALSE, FALSE, "aipw"), "fitted probability", fixed = TRUE)
-  expect_match(cause(FALSE, FALSE, "gcomp"), "fitted outcome", fixed = TRUE)
+  expect_match(
+    cause(FALSE, FALSE, "gcomp"),
+    "refit outcome model",
+    fixed = TRUE
+  )
   expect_match(cause(TRUE, FALSE, "ipw"), "stabilized weight", fixed = TRUE)
+  expect_match(cause(TRUE, FALSE, "ipw"), "working-model fit", fixed = TRUE)
   expect_no_match(cause(TRUE, FALSE, "ipw"), "fitted probability", fixed = TRUE)
   expect_match(cause(TRUE, FALSE, "gcomp"), "outcome model", fixed = TRUE)
   expect_no_match(cause(TRUE, FALSE, "gcomp"), "weight", fixed = TRUE)

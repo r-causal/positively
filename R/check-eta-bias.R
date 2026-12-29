@@ -3436,9 +3436,9 @@ eta_nonfinite_cause <- function(continuous, custom, estimator) {
   cause <- if (estimator == "gcomp" && continuous) {
     "the outcome model is undefined at some exposure value or its projection onto the working model is not unique"
   } else if (estimator == "gcomp") {
-    "a fitted outcome is not finite"
+    "the refit outcome model predicts a non-finite value"
   } else if (continuous) {
-    "a stabilized weight is degenerate"
+    "a stabilized weight is degenerate or the weighted working-model fit is not unique"
   } else {
     "a fitted probability is exactly 0 or 1 or a weight is degenerate"
   }
