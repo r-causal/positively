@@ -812,7 +812,7 @@
     Condition
       Error in `check_eta_bias()`:
       ! Every bootstrap draw was dropped, leaving no estimate to compare against the truth.
-      i A draw is dropped when it leaves an exposure level empty, when its estimate is not finite, or when an estimator supplied as a function raises an error on it.
+      i Each draw was dropped because it left an exposure level empty, gave a non-finite estimate, or made the estimator function raise an error.
       i A non-finite estimate here is one the estimator function returned.
 
 # the custom estimator print method is stable

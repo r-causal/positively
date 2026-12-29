@@ -3353,7 +3353,7 @@ eta_bias_bootstrap <- function(
     abort(
       c(
         "Every bootstrap draw was dropped, leaving no estimate to compare against the truth.",
-        i = "A draw is dropped when it leaves an exposure level empty, when its estimate is not finite, or when an estimator supplied as a function raises an error on it.",
+        i = "Each draw was dropped because it {.or {eta_drop_reasons(continuous, custom)}}.",
         i = eta_nonfinite_cause(continuous, custom, estimator)
       ),
       error_class = "positively_degenerate_boot_error",
@@ -3364,14 +3364,7 @@ eta_bias_bootstrap <- function(
   # of them the count reported is the largest, a bound on every one.
   n_dropped <- max(n_boot - n_valid)
   if (n_dropped > 0) {
-    # Only the reasons that can apply to this run are listed: a continuous
-    # exposure has no level to leave empty, and only an estimator supplied as a
-    # function can raise an error that drops a draw.
-    reasons <- c(
-      if (!continuous) "left an exposure level empty",
-      "gave a non-finite estimate",
-      if (custom) "made the estimator function raise an error"
-    )
+    reasons <- eta_drop_reasons(continuous, custom)
     several_cells <- length(n_valid) > 1
     headline <- if (several_cells) {
       "Dropped up to {n_dropped} of {n_boot} bootstrap draws that {.or {reasons}}."
@@ -3399,6 +3392,26 @@ eta_bias_bootstrap <- function(
     boot_sd = vapply(boot_estimates, stats::sd, numeric(1)),
     boot_estimates = boot_estimates,
     n_valid = n_valid
+  )
+}
+
+#' List the reasons a bootstrap draw can be dropped for the run at hand
+#'
+#' Only the reasons that can apply are listed: a continuous exposure has no
+#' level to leave empty, and only an estimator supplied as a function can raise
+#' an error that drops a draw.
+#'
+#' @param continuous Whether the exposure is continuous.
+#' @param custom Whether the estimator is a function the caller supplied.
+#'
+#' @return A character vector of reasons, each completing "a draw that ...".
+#' @keywords internal
+#' @noRd
+eta_drop_reasons <- function(continuous, custom) {
+  c(
+    if (!continuous) "left an exposure level empty",
+    "gave a non-finite estimate",
+    if (custom) "made the estimator function raise an error"
   )
 }
 
