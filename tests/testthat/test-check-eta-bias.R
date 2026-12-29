@@ -7109,6 +7109,38 @@ test_that("the all-draws-dropped error names only causes that apply", {
   }
 })
 
+test_that("the all-draws-dropped error lists the reasons the warning lists", {
+  local_quiet()
+  always_missing <- function(.data) NA_real_
+  binary <- expect_error(
+    fit_eta(sim_eta_good(n = 150, seed = 1), always_missing, n_boot = 5),
+    class = "positively_degenerate_boot_error"
+  )
+  continuous <- expect_error(
+    fit_eta(
+      sim_eta_continuous(n = 150, seed = 1),
+      always_missing,
+      exposure_type = "continuous",
+      n_boot = 5
+    ),
+    class = "positively_degenerate_boot_error"
+  )
+  # A discrete exposure can leave a level empty and an estimator function can
+  # raise an error, so both are named.
+  expect_match(
+    conditionMessage(binary),
+    "left an exposure level empty, gave a non-finite estimate, or made the estimator function raise an error",
+    fixed = TRUE
+  )
+  # A continuous exposure has no level to leave empty.
+  expect_no_match(conditionMessage(continuous), "exposure level", fixed = TRUE)
+  expect_match(
+    conditionMessage(continuous),
+    "gave a non-finite estimate or made the estimator function raise an error",
+    fixed = TRUE
+  )
+})
+
 # Dropped draws are reported the same way whatever dropped them, so the two
 # blocks below state the reporting on a built-in run, where a severe practical
 # violation is what leaves an estimate non-finite.
