@@ -91,3 +91,19 @@ alert_info <- function(.message, .envir = parent.frame()) {
   }
   invisible()
 }
+
+#' Build a formula from literal column names
+#'
+#' @param predictors A non-empty character vector of predictor column names.
+#' @param response The response column name.
+#'
+#' @return A two-sided formula in the calling environment.
+#' @keywords internal
+#' @noRd
+column_formula <- function(predictors, response) {
+  rhs <- Reduce(
+    function(lhs, rhs) call("+", lhs, rhs),
+    lapply(predictors, as.name)
+  )
+  stats::as.formula(call("~", as.name(response), rhs), env = parent.frame())
+}

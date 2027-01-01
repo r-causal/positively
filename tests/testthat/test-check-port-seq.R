@@ -1010,6 +1010,25 @@ test_that("the stratified risk set shrinks over time in the tidy output", {
   expect_true(all(diff(per_time_n) < 0))
 })
 
+test_that("check_port_seq() handles a non-syntactic covariate name", {
+  local_quiet()
+  data <- sim_port_seq()
+  plain <- check_port_seq(data, c(a1, a2, a3), list(c1))
+  names(data)[2] <- "2nd visit"
+  result <- check_port_seq(data, c(a1, a2, a3), list(`2nd visit`))
+
+  expected <- plain@results
+  expected$subgroup[expected$subgroup == "c1"] <- "2nd visit"
+  expected$description <- gsub(
+    "c1",
+    "2nd visit",
+    expected$description,
+    fixed = TRUE
+  )
+  expect_identical(result@results, expected)
+  expect_true("2nd visit" %in% result@results$subgroup)
+})
+
 test_that("the planted time-2 subgroup reads as low support", {
   local_quiet()
   data <- dgp_longitudinal_binary()

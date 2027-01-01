@@ -681,7 +681,7 @@ hdr_fit <- function(
   mass,
   call = rlang::caller_env()
 ) {
-  formula <- stats::reformulate(covariate_names, response = exposure_name)
+  formula <- column_formula(covariate_names, response = exposure_name)
   state <- density_estimator@fit(formula, analysis)
   cutoff <- hdr_thresholds(
     density_estimator,

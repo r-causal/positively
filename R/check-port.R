@@ -625,7 +625,7 @@ fit_port_tree <- function(response, covariate_data, control) {
   tree_data <- covariate_data
   tree_data[[response_name]] <- response
   rpart::rpart(
-    stats::reformulate(names(covariate_data), response = response_name),
+    column_formula(names(covariate_data), response = response_name),
     data = tree_data,
     method = "anova",
     control = control
@@ -724,7 +724,15 @@ port_tree_rows <- function(
   paths <- rpart::path.rpart(tree, nodes = nodes, print.it = FALSE)
   described <- lapply(nodes, function(node) {
     idx <- match(node, node_ids)
-    rule <- port_node_rule(paths[[as.character(node)]])
+    conditions <- paths[[as.character(node)]][-1L]
+    # Each condition uses the split variable at its parent node.
+    parents <- integer(length(conditions))
+    for (i in rev(seq_along(parents))) {
+      node <- node %/% 2L
+      parents[[i]] <- node
+    }
+    variables <- tree$frame$var[match(parents, node_ids)]
+    rule <- port_node_rule(conditions, variables)
     tibble::tibble(
       subgroup = rule$subgroup,
       description = rule$description,
@@ -739,19 +747,18 @@ port_tree_rows <- function(
 
 #' Turn a node path into a subgroup label and a human-readable rule
 #'
-#' @param path The character vector returned for one node by
-#'   [rpart::path.rpart()], beginning with `"root"`.
+#' @param conditions The non-root elements of a [rpart::path.rpart()] path.
+#' @param variables The corresponding split variable names from the tree.
 #'
 #' @return A list with `subgroup` (the covariates in the rule) and `description`
 #'   (the rule joined by ` & `).
 #' @keywords internal
 #' @noRd
-port_node_rule <- function(path) {
-  conditions <- path[path != "root"]
+port_node_rule <- function(conditions, variables) {
   if (length(conditions) == 0) {
     return(list(subgroup = "(overall)", description = "(overall)"))
   }
-  parsed <- parse_port_conditions(conditions)
+  parsed <- parse_port_conditions(conditions, variables)
   variables <- unique(parsed$variable)
   simplified <- unlist(lapply(variables, function(variable) {
     simplify_variable_conditions(parsed[parsed$variable == variable, ])
@@ -765,19 +772,21 @@ port_node_rule <- function(path) {
 #' Split `rpart` path conditions into variable, operator, and value
 #'
 #' @param conditions The non-root elements of a [rpart::path.rpart()] path.
+#' @param variables The corresponding split variable names from the tree.
 #'
 #' @return A data frame with `variable`, `operator`, and `value` columns.
 #' @keywords internal
 #' @noRd
-parse_port_conditions <- function(conditions) {
+parse_port_conditions <- function(conditions, variables) {
+  suffix <- substring(conditions, nchar(variables) + 1L)
   matches <- regmatches(
-    conditions,
-    regexec("^(.*?)(>=|<=|>|<|=)(.*)$", conditions)
+    suffix,
+    regexec("^(>=|<=|>|<|=)(.*)$", suffix)
   )
   data.frame(
-    variable = vapply(matches, function(m) trimws(m[[2]]), character(1)),
-    operator = vapply(matches, function(m) m[[3]], character(1)),
-    value = vapply(matches, function(m) trimws(m[[4]]), character(1)),
+    variable = variables,
+    operator = vapply(matches, function(m) m[[2]], character(1)),
+    value = vapply(matches, function(m) trimws(m[[3]]), character(1)),
     stringsAsFactors = FALSE
   )
 }

@@ -1072,6 +1072,46 @@ test_that("the numeric-grid cutoff reproduces the closed-form normal curve", {
 
 # ---- Pluggable-density flow ------------------------------------------------
 
+test_that("check_hdr() handles a non-syntactic covariate name", {
+  local_quiet()
+  data <- sim_hdr_linear(200)
+  values <- c(-1, 0, 1)
+  plain <- check_hdr(data, exposure, l, values = values)
+  names(data)[2] <- "log(x)"
+
+  expect_no_warning(
+    result <- check_hdr(data, exposure, `log(x)`, values = values)
+  )
+  expect_identical(result@results, plain@results)
+})
+
+test_that("check_hdr() handles a non-syntactic exposure name", {
+  local_quiet()
+  data <- sim_hdr_linear(200)
+  values <- c(-1, 0, 1)
+  estimator <- make_normal_like(with_threshold = TRUE)
+  plain <- check_hdr(
+    data,
+    exposure,
+    l,
+    values = values,
+    density_estimator = estimator
+  )
+  names(data)[1] <- "my dose"
+
+  expect_no_warning(
+    result <- check_hdr(
+      data,
+      `my dose`,
+      l,
+      values = values,
+      density_estimator = estimator
+    )
+  )
+  expect_identical(result@results, plain@results)
+  expect_output(print(result), "my dose", fixed = TRUE)
+})
+
 test_that("a custom estimator with a closed-form threshold round-trips", {
   local_quiet()
   # A user-supplied estimator that mirrors the default geometry must reproduce
