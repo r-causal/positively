@@ -651,6 +651,30 @@ test_that("a joint violation needs gamma = 2 to be found", {
   expect_true(uses_both(check_port(data, exposure, c(x1, x2), gamma = 2)))
 })
 
+test_that("a gamma = 2 tree uses both non-syntactic covariate names", {
+  local_quiet()
+  data <- sim_port_joint()
+  plain <- check_port(data, exposure, c(x1, x2), gamma = 2)
+  names(data)[2:3] <- c("blood pressure", "bmi>30")
+  result <- check_port(data, exposure, c(`blood pressure`, `bmi>30`), gamma = 2)
+
+  expected <- plain@results
+  for (column in c("subgroup", "description")) {
+    expected[[column]] <- gsub(
+      "x1",
+      "blood pressure",
+      expected[[column]],
+      fixed = TRUE
+    )
+    expected[[column]] <- gsub("x2", "bmi>30", expected[[column]], fixed = TRUE)
+  }
+  expect_identical(result@results, expected)
+  expect_true(any(
+    low_support_rows(result)$subgroup %in%
+      c("blood pressure, bmi>30", "bmi>30, blood pressure")
+  ))
+})
+
 # ---- Gruber default beta --------------------------------------------------
 
 test_that("beta = \"gruber\" resolves to 5 / (sqrt(n) * log(n))", {
@@ -1338,6 +1362,23 @@ test_that("a covariate named .port_response is handled like any other", {
     fixed = TRUE
   )))
 })
+
+for (covariate in c("blood pressure", "2nd visit", "bmi>30")) {
+  test_that(paste("check_port() handles a covariate named", covariate), {
+    local_quiet()
+    data <- port_anchor_data()
+    plain <- check_port(data, exposure, g)
+    names(data)[2] <- covariate
+    result <- check_port(data, exposure, tidyselect::all_of(covariate))
+
+    expected <- plain@results
+    expected$subgroup <- rep(covariate, nrow(expected))
+    expected$description <- sub("^g", covariate, expected$description)
+    expect_identical(result@results, expected)
+    expect_true(covariate %in% result@trees[[1]]$frame$var)
+    expect_identical(pull_plot_data(result)$description, expected$description)
+  })
+}
 
 # ---- Degenerate binning snapshots -----------------------------------------
 
